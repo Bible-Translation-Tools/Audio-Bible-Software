@@ -20,6 +20,7 @@ package org.bibletranslationtools.otter.common.domain.content
 
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import java.io.File
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioCue
@@ -63,7 +64,7 @@ class CreateChunks {
         workbook: Workbook,
         chapter: Chapter,
         chunks: List<AudioCue>
-    ) {
+    ): SaveResult<Unit> {
         val projectSlug = workbook.target.slug
         val chapterNumber = chapter.sort
 
@@ -71,7 +72,7 @@ class CreateChunks {
         val chunksToAdd = withContext(Dispatchers.IO) {
             buildChunkContent(workbook, chapterNumber, chunks).also { writeChunkFile(workbook, chapterNumber, it) }
         }
-        chapter.addChunks(chunksToAdd)
+        return chapter.addChunks(chunksToAdd)
     }
 
     private fun buildChunkContent(

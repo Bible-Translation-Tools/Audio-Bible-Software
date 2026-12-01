@@ -21,14 +21,15 @@ package org.bibletranslationtools.otter.common.domain.content
 import org.bibletranslationtools.otter.common.data.Chunkification
 import java.io.File
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.ProjectFilesAccessor
 import org.bibletranslationtools.otter.common.OTTER_JSON
 import org.bibletranslationtools.otter.common.data.CHUNKIFICATION
 
 class ResetChunks() {
     /** Deletes the chapter's chunks and their takes' rows in one transaction, then their audio. */
-    suspend fun resetChapter(accessor: ProjectFilesAccessor, chapter: Chapter) {
-        chapter.resetChunks()
+    suspend fun resetChapter(accessor: ProjectFilesAccessor, chapter: Chapter): SaveResult<Unit> {
+        return chapter.resetChunks()
     }
 
     private fun deleteChunkedSourceAudio(accessor: ProjectFilesAccessor, chapter: Chapter) {

@@ -26,6 +26,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -138,7 +140,8 @@ fun ChapterListScreen(
             uiState.workbook?.let { wb ->
                 onOpenChapterPlayback(wb.source.collectionId, wb.target.collectionId, sort, takeNumber)
             }
-        }
+        },
+        onSaveErrorShown = viewModel::dismissSaveError
     )
 
     if (showEditionChange) {
@@ -202,7 +205,8 @@ fun ChapterListContent(
     onReviewEdition: () -> Unit = {},
     onLanguagesClick: () -> Unit = {},
     onNewProjectClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {}
+    onSettingsClick: () -> Unit = {},
+    onSaveErrorShown: () -> Unit = {}
 ) {
     // The row a user taps to expand. Only one expanded at a time, mirroring
     // the original Recorder behaviour.
@@ -223,7 +227,17 @@ fun ChapterListContent(
         )
     }
 
+    // A change that was not saved (compiling, deleting a take): shown once, over the list.
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(uiState.saveError) {
+        uiState.saveError?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            onSaveErrorShown()
+        }
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             ProjectManagementTopBar(
                 onNewProjectClick = onNewProjectClick,

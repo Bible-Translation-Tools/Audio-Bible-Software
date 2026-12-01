@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
+import org.bibletranslationtools.shared.ui.failureMessage
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Take
@@ -67,6 +68,8 @@ data class ChapterListUiState(
     val chapters: List<ChapterUiModel> = emptyList(),
     val workbook: Workbook? = null,
     val error: String? = null,
+    /** A change the user made that was not saved; shown once, then cleared with [ChapterListViewModel.dismissSaveError]. */
+    val saveError: String? = null,
     /** The book's source edition, the editions it can move to, and its held-back chapters. */
     val editionState: BookEditionState? = null,
 
@@ -282,6 +285,10 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         }
     }
 
+    fun dismissSaveError() {
+        _uiState.update { it.copy(saveError = null) }
+    }
+
     /**
      * Merges a single chapter's UI model into the sorted chapter list, creating
      * it if it doesn't exist yet. Centralized so the two per-chapter streams
@@ -326,9 +333,10 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
             try {
                 // getOrCompile saves the compiled take and selects it in one step; the row's
                 // hasChapterTake follows the chapter's selectedFlow once that is saved.
-                withContext(Dispatchers.IO) {
+                val result = withContext(Dispatchers.IO) {
                     chapterTranslationBuilder.getOrCompile(workbook, chapter)
                 }
+                result.failureMessage()?.let { message -> _uiState.update { it.copy(saveError = message) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -426,7 +434,10 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         launchLogged {
             // Saved first; deleting the selected take clears the selection in the same step. Then
             // the row is updated from what is left.
-            chapter.audio.deleteTake(take)
+            chapter.audio.deleteTake(take).failureMessage()?.let { message ->
+                _uiState.update { it.copy(saveError = message) }
+                return@launchLogged
+            }
             val selected = chapter.audio.getSelectedTake()?.takeIf { !it.isDeleted() }
             updateChapterRow(chapter) {
                 it.copy(hasChapterTake = selected != null, chapterTakeNumber = selected?.number, takes = liveTakes(chapter))
@@ -449,7 +460,11 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
     /** Makes the take the chapter's player shows its selected take. */
     fun selectShownTake(chapter: Chapter) {
         val take = shownTake(chapter) ?: return
-        launchLogged { chapter.audio.selectTake(take) }
+        launchLogged {
+            chapter.audio.selectTake(take).failureMessage()?.let { message ->
+                _uiState.update { it.copy(saveError = message) }
+            }
+        }
     }
 
     private fun shownTake(chapter: Chapter): Take? {

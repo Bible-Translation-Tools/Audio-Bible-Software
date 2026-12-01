@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +32,6 @@ import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.content.Recordable
-import org.slf4j.LoggerFactory
 
 /**
  * A chapter: its own takes, and its chunks.
@@ -93,13 +91,7 @@ class Chapter(
             if (take.checkingState.status == CheckingStatus.UNCHECKED) return@forEach
             val current = withContext(Dispatchers.IO) { take.checksum() }
             if (current != take.checkingState.checksum) {
-                try {
-                    chunk.audio.setChecking(take, TakeCheckingState(CheckingStatus.UNCHECKED, null))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    LoggerFactory.getLogger(Chapter::class.java).error("Failed to reset a stale checking status", e)
-                }
+                chunk.audio.setChecking(take, TakeCheckingState(CheckingStatus.UNCHECKED, null))
             }
         }
     }
@@ -111,13 +103,13 @@ class Chapter(
     suspend fun chunkCount(): Int = chunks().count { it.contentType == ContentType.TEXT }
 
     /** Deletes the chapter's chunks and their takes. */
-    suspend fun resetChunks(): Unit = writer.save {
+    suspend fun resetChunks(): SaveResult<Unit> = writer.save {
         store.clearChunks(id)
         _state.value = ChapterState(chunks = emptyList(), loaded = true)
     }
 
     /** Adds [rows] as the chapter's chunks, linked to their source rows. */
-    suspend fun addChunks(rows: List<Content>): Unit = writer.save {
+    suspend fun addChunks(rows: List<Content>): SaveResult<Unit> = writer.save {
         store.addChunks(id, rows)
         _state.value = layoutState(store.loadChunks(id))
     }

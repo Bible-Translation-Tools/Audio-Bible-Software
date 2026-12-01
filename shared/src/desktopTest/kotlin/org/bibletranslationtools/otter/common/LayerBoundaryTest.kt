@@ -151,6 +151,7 @@ class LayerBoundaryTest {
             expected = setOf(
                 "primitives/ResourceMetadata.kt",
                 "primitives/Take.kt",
+                "workbook/SaveResult.kt",              // classifies missing-file exceptions
                 "workbook/Take.kt"
             ),
             actual = violations

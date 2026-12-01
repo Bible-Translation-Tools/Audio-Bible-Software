@@ -16,11 +16,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow as MutableStateFlowOf
+import org.bibletranslationtools.orature.services.OratureSaveMessages
 import org.bibletranslationtools.orature.services.OratureWorkbookDataStore
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.audio.DEFAULT_SAMPLE_RATE
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.device.AudioConfig
@@ -104,6 +106,7 @@ class OratureBlindDraftViewModel(
     private val playerFactory: AudioPlayerConnectionFactory by inject()
     private val recorderFactory: AudioRecorderConnectionFactory by inject()
     private val audioConfig: AudioConfig by inject()
+    private val saveMessages: OratureSaveMessages by inject()
 
     private val _uiState = MutableStateFlow(OratureBlindDraftUiState())
     val uiState: StateFlow<OratureBlindDraftUiState> = _uiState.asStateFlow()
@@ -436,6 +439,19 @@ class OratureBlindDraftViewModel(
     }
 
     /**
+     * Saves the recorded [take] into [chunk], selected, as an undoable action. When it is not saved
+     * the failure is shown and the file, which nothing refers to, is removed.
+     */
+    private suspend fun keepRecording(chunk: Chunk, take: Take) {
+        val op = TranslationTakeRecordAction(chunk, take, chunk.audio.getSelectedTake())
+        val result = saveMessages.report(actionHistory.execute(op))
+        if (result !is SaveResult.Saved) {
+            withContext(Dispatchers.IO) { runCatching { take.file.delete() } }
+        }
+        publishUndoRedo()
+    }
+
+    /**
      * Start a new recording. If an external recorder plugin is configured, launch it (JVM:
      * recordWithExternalPlugin); otherwise capture natively with the built-in recorder.
      */
@@ -490,15 +506,7 @@ class OratureBlindDraftViewModel(
             endPluginOpen()
             val hasAudio = runCatching { OratureAudioFile(take.file).totalFrames > 0 }.getOrDefault(false)
             if (hasAudio) {
-                try {
-                    val op = TranslationTakeRecordAction(chunk, take, chunk.audio.getSelectedTake())
-                    actionHistory.execute(op)
-                    onUndoableAction()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    logFailure("saving the recorded take", e)
-                }
+                keepRecording(chunk, take)
             } else {
                 runCatching { take.file.delete() }
             }
@@ -535,15 +543,7 @@ class OratureBlindDraftViewModel(
             if (hasAudio) {
                 // Insert as an undoable record action; the insert selects the new take as "best" in
                 // the same save. JVM: TranslationTakeRecordAction.
-                try {
-                    val op = TranslationTakeRecordAction(chunk, take, chunk.audio.getSelectedTake())
-                    actionHistory.execute(op)
-                    onUndoableAction()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    logFailure("saving the recorded take", e)
-                }
+                keepRecording(chunk, take)
             } else {
                 runCatching { take.file.delete() }
             }
@@ -587,9 +587,9 @@ class OratureBlindDraftViewModel(
         val take = takesById[id]?.let { chunk.audio.take(it.id) } ?: return
         launchLogged {
             val op = TranslationTakeSelectAction(chunk, take, chunk.audio.getSelectedTake())
-            actionHistory.execute(op)
-            onUndoableAction()
-            onChunk(chunk) // reload to reflect the new selection
+            saveMessages.report(actionHistory.execute(op))
+            publishUndoRedo()
+            onChunk(chunk) // reload to show the saved selection
             translationVm.onChunkTakesChanged()
         }
     }
@@ -602,8 +602,8 @@ class OratureBlindDraftViewModel(
         val wasSelected = chunk.audio.getSelectedTake() == take
         launchLogged {
             val op = TranslationTakeDeleteAction(chunk, take, wasSelected, ::handlePostDeleteTake)
-            actionHistory.execute(op)
-            onUndoableAction()
+            saveMessages.report(actionHistory.execute(op))
+            publishUndoRedo()
             onChunk(chunk)
             translationVm.onChunkTakesChanged()
         }
@@ -616,23 +616,15 @@ class OratureBlindDraftViewModel(
         chunk.audio.getAllTakes()
             .filter { !it.isDeleted() && it != deleted }
             .maxByOrNull { it.file.lastModified() }
-            ?.let {
-                try {
-                    chunk.audio.selectTake(it)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    logFailure("selecting another take after a delete", e)
-                }
-            }
+            ?.let { saveMessages.report(chunk.audio.selectTake(it)) }
     }
 
     fun undo() {
         if (!actionHistory.canUndo()) return
         runCatching { takePlayer?.pause() }
         launchLogged {
-            actionHistory.undo()
-            translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
+            saveMessages.report(actionHistory.undo())
+            publishUndoRedo()
             activeChunk?.let { onChunk(it) }
             translationVm.onChunkTakesChanged()
         }
@@ -642,15 +634,16 @@ class OratureBlindDraftViewModel(
         if (!actionHistory.canRedo()) return
         runCatching { takePlayer?.pause() }
         launchLogged {
-            actionHistory.redo()
-            translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
+            saveMessages.report(actionHistory.redo())
+            publishUndoRedo()
             activeChunk?.let { onChunk(it) }
             translationVm.onChunkTakesChanged()
         }
     }
 
-    private fun onUndoableAction() {
-        translationVm.updateChunkUndoRedo(canUndo = true, canRedo = false)
+    /** The page header's undo and redo follow this step's history as it now stands. */
+    private fun publishUndoRedo() {
+        translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = actionHistory.canRedo())
     }
 
     private fun stopAll() {

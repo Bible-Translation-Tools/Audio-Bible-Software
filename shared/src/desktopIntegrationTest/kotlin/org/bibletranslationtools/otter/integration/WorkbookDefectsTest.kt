@@ -40,13 +40,13 @@ class WorkbookDefectsTest {
     /** Rechunks chapter 1 of [project] into two chunks, as saving chunk markers does. */
     private suspend fun rechunk() {
         val chapter = env.chapter(env.workbook(project), 1)
-        chapter.resetChunks()
+        chapter.resetChunks().saved()
         chapter.addChunks(
             listOf(
                 Content(sort = 1, labelKey = "chunk", start = 1, end = 10, text = null, format = null, type = ContentType.TEXT, draftNumber = 0),
                 Content(sort = 2, labelKey = "chunk", start = 11, end = 25, text = null, format = null, type = ContentType.TEXT, draftNumber = 0)
             )
-        )
+        ).saved()
     }
 
     @Test
@@ -57,8 +57,8 @@ class WorkbookDefectsTest {
         val audio = env.verseChunk(workbook, 1, 1).audio
         val peerEdit = env.db.checkingStatusDao.fetchId(CheckingStatus.PEER_EDIT)
 
-        audio.setChecking(take, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum()))
-        audio.deleteTake(take)
+        audio.setChecking(take, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum())).saved()
+        audio.deleteTake(take).saved()
 
         assertNotNull(env.take(takeId).deletedTs, "the delete was not saved")
         assertEquals(peerEdit, env.take(takeId).checkingFk, "the delete put the old checking status back")
@@ -73,9 +73,9 @@ class WorkbookDefectsTest {
         val audio = env.verseChunk(workbook, 1, 1).audio
         val peerEdit = env.db.checkingStatusDao.fetchId(CheckingStatus.PEER_EDIT)
 
-        audio.deleteTake(take)
+        audio.deleteTake(take).saved()
         val deleted = assertNotNull(audio.take(take.id))
-        audio.setChecking(deleted, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum()))
+        audio.setChecking(deleted, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum())).saved()
 
         assertEquals(peerEdit, env.take(takeId).checkingFk, "the checking status was not saved")
         assertNotNull(env.take(takeId).deletedTs, "saving the checking status restored the take")
@@ -89,9 +89,9 @@ class WorkbookDefectsTest {
         val take = env.workbookTake(workbook, 1, 1, takeId)
         val audio = env.verseChunk(workbook, 1, 1).audio
 
-        audio.deleteTake(take)
+        audio.deleteTake(take).saved()
         assertNotNull(env.take(takeId).deletedTs, "the delete was not saved")
-        audio.restoreTake(take)
+        audio.restoreTake(take).saved()
         assertNull(env.take(takeId).deletedTs, "the undo was not saved")
         env.purgeDeletedTakesAsStartupDoes()
 

@@ -18,7 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.domain.content
 
-import kotlinx.coroutines.CancellationException
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
@@ -53,7 +53,7 @@ class SaveAudioAsNewTake(
     /**
      * @param audioFile the audio to copy into the new take; must exist
      * @param chunk the chunk being recorded, or null for a whole-chapter take
-     * @return the saved, selected take. A failed save removes the copied file and throws.
+     * @return the saved, selected take, or why it wasn't saved. A failed save removes the copied file.
      */
     suspend fun execute(
         workbook: Workbook,
@@ -61,7 +61,7 @@ class SaveAudioAsNewTake(
         chunk: Chunk?,
         recordable: Recordable,
         audioFile: File
-    ): Take {
+    ): SaveResult<Take> {
         val audio = recordable.audio
         val newTake = withContext(Dispatchers.IO) {
             if (!audioFile.exists()) {
@@ -90,13 +90,8 @@ class SaveAudioAsNewTake(
         }
 
         // Saved and selected in one transaction, so nothing can select it before it has an id.
-        return try {
-            audio.insertTake(newTake)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            withContext(Dispatchers.IO) { newTake.file.delete() }
-            throw e
-        }
+        val result = audio.insertTake(newTake)
+        if (result !is SaveResult.Saved) withContext(Dispatchers.IO) { newTake.file.delete() }
+        return result
     }
 }
