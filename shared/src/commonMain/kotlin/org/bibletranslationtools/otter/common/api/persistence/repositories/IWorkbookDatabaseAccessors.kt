@@ -18,32 +18,24 @@
  */
 package org.bibletranslationtools.otter.common.api.persistence.repositories
 
-import io.reactivex.Completable
 import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
-import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
 
 typealias ModelTake = org.bibletranslationtools.otter.common.data.primitives.Take
 
-interface IWorkbookDatabaseAccessors : WorkbookStore {
-    fun addContentForCollection(collection: Collection, chunks: List<Content>): Completable
+interface IWorkbookDatabaseAccessors {
     fun getChildren(collection: Collection): Single<List<Collection>>
     fun getCollectionMetaContent(collection: Collection): Single<Content>
-    fun getContentByCollection(collection: Collection): Single<List<Content>>
-    fun updateContent(content: Content): Completable
     fun getResources(content: Content, metadata: ResourceMetadata): Observable<Content>
     fun getResources(collection: Collection, metadata: ResourceMetadata): Observable<Content>
     fun getResourceMetadata(content: Content): List<ResourceMetadata>
     fun getResourceMetadata(collection: Collection): List<ResourceMetadata>
     fun getLinkedResourceMetadata(metadata: ResourceMetadata): List<ResourceMetadata>
     fun getSubtreeResourceMetadata(collection: Collection): List<ResourceMetadata>
-    fun insertTakeForContent(take: ModelTake, content: Content): Single<Int>
-    fun getTakeByContent(content: Content): Single<List<ModelTake>>
-    fun updateTake(take: ModelTake): Completable
     fun getSoftDeletedTakes(metadata: ResourceMetadata, projectSlug: String): Single<List<ModelTake>>
     fun getDerivedProject(sourceCollection: Collection): Maybe<Collection>
     fun getDerivedProjects(): Single<List<Collection>>

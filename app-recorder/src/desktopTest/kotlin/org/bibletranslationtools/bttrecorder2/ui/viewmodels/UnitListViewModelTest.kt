@@ -16,7 +16,6 @@ import kotlinx.coroutines.test.setMain
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.data.primitives.Collection
-import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
@@ -25,9 +24,12 @@ import org.bibletranslationtools.otter.common.data.workbook.Book
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.ChapterState
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
+import org.bibletranslationtools.otter.common.data.workbook.ChunkId
 import org.bibletranslationtools.otter.common.data.workbook.Take
+import org.bibletranslationtools.otter.common.data.workbook.TakeId
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
+import org.bibletranslationtools.otter.common.data.workbook.WorkbookWriter
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
 import org.bibletranslationtools.shared.preferences.ActiveNavState
 import org.bibletranslationtools.shared.preferences.IAppPreferences
@@ -86,6 +88,7 @@ class UnitListViewModelTest : KoinTest {
 
     /** Where the chunks' audio saves. Relaxed: a save succeeds unless a test says otherwise. */
     private val store: WorkbookStore = mockk(relaxed = true)
+    private val writer = WorkbookWriter()
     private var nextId = 1
 
     private val testDispatcher = StandardTestDispatcher()
@@ -125,18 +128,12 @@ class UnitListViewModelTest : KoinTest {
         format = MimeType.WAV,
         createdTimestamp = LocalDate.of(2026, 1, number.coerceIn(1, 28)),
         deletedTimestamp = if (deleted) LocalDate.now() else null,
-        id = nextId++
+        id = TakeId(nextId++)
     )
 
     /** A real [AssociatedAudio] holding [takes], [selected] selected, saving to [store]. */
     private fun audio(takes: List<Take> = emptyList(), selected: Take? = null) =
-        AssociatedAudio(row(), AudioState(takes, selected?.id), store)
-
-    /** A chunk's content row, which owns the audio's takes. */
-    private fun row() = Content(
-        sort = 1, labelKey = "verse", start = 1, end = 1, text = null, format = null,
-        type = ContentType.TEXT, draftNumber = 1, id = nextId++
-    )
+        AssociatedAudio(ChunkId(nextId++), AudioState(takes, selected?.id), store, writer)
 
     private fun chunk(
         sort: Int,
@@ -416,7 +413,7 @@ class UnitListViewModelTest : KoinTest {
         viewModel.selectCurrentTake(unit)
         advanceUntilIdle()
 
-        coVerify { store.selectTake(any(), second) }
+        coVerify { store.setSelected(chunkAudio.owner, second.id) }
         assertSame(second, chunkAudio.getSelectedTake(), "saved")
         val model = viewModel.uiState.value.units.single()
         assertSame(second, model.selectedTake, "and republished into ui state")
@@ -435,7 +432,7 @@ class UnitListViewModelTest : KoinTest {
             advanceUntilIdle()
 
             viewModel.cycleTake(unit, direction = 1)
-            coEvery { store.selectTake(any(), any()) } throws IllegalStateException("simulated save failure")
+            coEvery { store.setSelected(any(), any()) } throws IllegalStateException("simulated save failure")
             viewModel.selectCurrentTake(unit)
             advanceUntilIdle()
 
@@ -459,7 +456,7 @@ class UnitListViewModelTest : KoinTest {
             viewModel.deleteTake(unit, second)
             advanceUntilIdle()
 
-            coVerify { store.updateTake(any(), match { it.id == second.id && it.isDeleted() }, any()) }
+            coVerify { store.markDeleted(second.id!!, any(), any()) }
             assertEquals(0, viewModel.uiState.value.currentTakeIndices[5], "clamped to the last live take")
             assertEquals(1, viewModel.uiState.value.units.single().takes)
         }
