@@ -45,8 +45,7 @@ class WorkbookDescriptorRepositoryTest {
             collectionRepository,
             contentRepository,
             workbookRepository,
-            projectCompletionStatus,
-            testWriter(db)
+            projectCompletionStatus
         )
     }
 

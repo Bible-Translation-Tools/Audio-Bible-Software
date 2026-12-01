@@ -18,13 +18,13 @@
  */
 package org.bibletranslationtools.otter.common.persistence.repositories
 
-import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionOrder
 import org.bibletranslationtools.otter.common.persistence.entities.ResourceMetadataEntity
 import java.io.File
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionFingerprint
 import io.reactivex.Completable
 import io.reactivex.Single
+import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.rx2.await
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.collections.OtterTree
@@ -46,7 +46,6 @@ import org.wycliffeassociates.resourcecontainer.ResourceContainer
 
 class ResourceContainerRepository(
     private val database: DaoProvider,
-    private val databaseWriter: DatabaseWriter,
     private val collectionRepository: ICollectionRepository,
     private val contentRepository: IContentRepository,
     private val resourceRepository: IResourceRepository,
@@ -105,7 +104,7 @@ class ResourceContainerRepository(
                 e.castOrFindImportException()?.result ?: ImportResult.LOAD_RC_ERROR
             }
             .doFinally { rc.close() }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     /** The installed source (not a derived row) stored at [file], if any. */
@@ -220,7 +219,7 @@ class ResourceContainerRepository(
                 logger.error("Error in removeResourceContainer.", e)
             }
             .doFinally { resourceContainer.close() }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     override suspend fun importResourceContainerSuspend(

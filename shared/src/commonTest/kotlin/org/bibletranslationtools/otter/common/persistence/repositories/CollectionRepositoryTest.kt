@@ -53,7 +53,6 @@ class CollectionRepositoryTest {
 
         repository = CollectionRepository(
             db,
-            testWriter(db),
             directoryProvider,
             collectionMapper,
             metadataMapper,

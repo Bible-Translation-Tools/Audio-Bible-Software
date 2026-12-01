@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.persistence.repositories
 
-import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
 import io.reactivex.Completable
 import io.reactivex.Maybe
 import io.reactivex.Single
@@ -37,7 +36,6 @@ import org.wycliffeassociates.resourcecontainer.ResourceContainer
 
 class ResourceMetadataRepository(
     database: DaoProvider,
-    private val databaseWriter: DatabaseWriter,
     private val metadataMapper: ResourceMetadataMapper = ResourceMetadataMapper(),
     private val languageMapper: LanguageMapper = LanguageMapper()
 ) : IResourceMetadataRepository {
@@ -97,7 +95,7 @@ class ResourceMetadataRepository(
             .doOnError { e ->
                 logger.error("Error in insert for metadata: $metadata", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     override fun getAll(): Single<List<ResourceMetadata>> {
@@ -175,7 +173,7 @@ class ResourceMetadataRepository(
             .doOnError { e ->
                 logger.error("Error in updateSource for metadata: $metadata, source: $source", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     override fun update(obj: ResourceMetadata): Completable {
@@ -189,7 +187,7 @@ class ResourceMetadataRepository(
             .doOnError { e ->
                 logger.error("Error in update for metadata: $obj", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     override fun update(metadata: ResourceMetadata, rc: ResourceContainer): Completable {
@@ -213,7 +211,7 @@ class ResourceMetadataRepository(
             .doOnError { e ->
                 logger.error("Error in addLink for first: $firstMetadata, second: $secondMetadata", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     override fun removeLink(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata): Completable {
@@ -224,7 +222,7 @@ class ResourceMetadataRepository(
             .doOnError { e ->
                 logger.error("Error in removeLink for first: $firstMetadata, second: $secondMetadata", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     override fun delete(obj: ResourceMetadata): Completable {
@@ -235,7 +233,7 @@ class ResourceMetadataRepository(
             .doOnError { e ->
                 logger.error("Error in delete for metadata: $obj", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     override suspend fun getAllSuspend(): List<ResourceMetadata> = getAll().await()

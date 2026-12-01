@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.persistence.repositories
 
-import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
 import com.jakewharton.rxrelay2.BehaviorRelay
 import io.reactivex.Completable
 import io.reactivex.Observable
@@ -41,8 +40,7 @@ import java.lang.IllegalStateException
 import org.bibletranslationtools.otter.common.persistence.repositories.mapping.CollectionMapper
 
 class ContentRepository(
-    database: DaoProvider,
-    private val databaseWriter: DatabaseWriter
+    database: DaoProvider
 ) : IContentRepository {
     private val logger = LoggerFactory.getLogger(ContentRepository::class.java)
 
@@ -130,7 +128,7 @@ class ContentRepository(
                 }
                 logger.error("End source content", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     override fun deleteForCollection(
@@ -149,7 +147,7 @@ class ContentRepository(
                 collectionMapper.mapToEntity(chapterCollection),
                 typeId
             )
-        }.subscribeOn(databaseWriter.scheduler)
+        }
     }
 
     override fun delete(obj: Content): Completable {
@@ -160,7 +158,7 @@ class ContentRepository(
             .doOnError { e ->
                 logger.error("Error in delete for content: $obj", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     override fun getAll(): Single<List<Content>> {
@@ -202,7 +200,7 @@ class ContentRepository(
             .doOnError { e ->
                 logger.error("Error in insertForCollection for collection: $collection", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     /**
@@ -222,7 +220,7 @@ class ContentRepository(
             .doOnError { e ->
                 logger.error("Error in updateAll for ${content.size} content row(s)", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     override fun linkDerivedToSource(
@@ -239,7 +237,7 @@ class ContentRepository(
                     }
                 }
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     override fun update(obj: Content): Completable {
@@ -256,7 +254,7 @@ class ContentRepository(
             .doOnError { e ->
                 logger.error("Error in update for content: $obj", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
+            .subscribeOn(Schedulers.io())
     }
 
     /**
