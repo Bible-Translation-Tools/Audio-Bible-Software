@@ -17,6 +17,7 @@ import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.data.workbook.TakeId
 import org.bibletranslationtools.otter.common.data.workbook.TextItem
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
+import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
 import org.bibletranslationtools.otter.common.persistence.database.dao.DaoProvider
 import org.bibletranslationtools.otter.common.persistence.entities.ContentEntity
 import org.bibletranslationtools.otter.common.persistence.entities.TakeEntity
@@ -28,13 +29,16 @@ import java.time.LocalDate
 /**
  * The workbook's [WorkbookStore] over SQLite and the project's files.
  *
- * Writes run on [Dispatchers.IO], each as one transaction, and touch only the fields the change is
- * about. Files follow the rows: a take's audio is written before its row by the caller (into a file
- * it reserved), and audio is deleted only after its row is gone, so a failure can leave an unused
- * file behind but never a row pointing at a missing one.
+ * Writes run on the app-wide [DatabaseWriter] queue, each as one transaction, and touch only the
+ * fields the change is about. Files follow the rows: a take's audio is written before its row by the
+ * caller (into a file it reserved), and audio is deleted only after its row is gone, so a failure can
+ * leave an unused file behind but never a row pointing at a missing one.
+ *
+ * Reads run on [Dispatchers.IO], off the queue.
  */
 class SqlWorkbookStore(
-    private val database: DaoProvider
+    private val database: DaoProvider,
+    private val writer: DatabaseWriter
 ) : WorkbookStore {
 
     private val logger = LoggerFactory.getLogger(SqlWorkbookStore::class.java)
@@ -76,7 +80,7 @@ class SqlWorkbookStore(
         )
     }
 
-    override suspend fun addTake(owner: ElementId, take: Take): Take = write {
+    override suspend fun addTake(owner: ElementId, take: Take): Take = writer.write {
         val id = takeDao.insert(
             TakeEntity(
                 id = 0,
@@ -95,11 +99,11 @@ class SqlWorkbookStore(
         toTake(takeDao.fetchById(id))
     }
 
-    override suspend fun setSelected(owner: ElementId, take: TakeId?) = write {
+    override suspend fun setSelected(owner: ElementId, take: TakeId?) = writer.write {
         contentDao.updateSelectedTake(owner.contentRaw, take?.raw)
     }
 
-    override suspend fun markDeleted(take: TakeId, on: LocalDate, clearSelectionOf: ElementId?) = write {
+    override suspend fun markDeleted(take: TakeId, on: LocalDate, clearSelectionOf: ElementId?) = writer.write {
         takeDao.updateDeleted(take.raw, on.toString())
         clearSelectionOf?.let { owner ->
             if (contentDao.fetchById(owner.contentRaw).selectedTakeFk == take.raw) {
@@ -109,16 +113,16 @@ class SqlWorkbookStore(
         Unit
     }
 
-    override suspend fun restore(take: TakeId) = write {
+    override suspend fun restore(take: TakeId) = writer.write {
         takeDao.updateDeleted(take.raw, null)
     }
 
-    override suspend fun setChecking(take: TakeId, checking: TakeCheckingState) = write {
+    override suspend fun setChecking(take: TakeId, checking: TakeCheckingState) = writer.write {
         takeDao.updateChecking(take.raw, database.checkingStatusDao.fetchId(checking.status), checking.checksum)
     }
 
     override suspend fun clearChunks(chapter: ChapterId, type: ContentType) {
-        val files = write {
+        val files = writer.write {
             val typeId = database.contentTypeDao.fetchId(type)
             val takes = takeDao.fetchByCollectionId(chapter.raw, includeDeleted = true)
                 .filter { take -> contentDao.fetchById(take.contentFk).type_fk == typeId }
@@ -136,7 +140,7 @@ class SqlWorkbookStore(
     }
 
     override suspend fun addChunks(chapter: ChapterId, rows: List<Content>) {
-        write {
+        writer.write {
             val sources = database.collectionDao.fetchById(chapter.raw).sourceFk
                 ?.let { contentDao.fetchByCollectionId(it) }
                 .orEmpty()
@@ -149,10 +153,6 @@ class SqlWorkbookStore(
             }
         }
     }
-
-    /** Runs [block] as one transaction on [Dispatchers.IO] and returns its result. */
-    private suspend fun <T> write(block: () -> T): T =
-        withContext(Dispatchers.IO) { database.transactionResult(block) }
 
     private fun toTake(entity: TakeEntity) = Take(
         id = TakeId(entity.id),

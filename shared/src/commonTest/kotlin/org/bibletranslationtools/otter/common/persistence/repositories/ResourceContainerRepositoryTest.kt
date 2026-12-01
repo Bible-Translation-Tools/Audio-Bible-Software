@@ -57,6 +57,7 @@ class ResourceContainerRepositoryTest {
 
         repository = ResourceContainerRepository(
             db,
+            testWriter(db),
             collectionRepository,
             contentRepository,
             resourceRepository,
