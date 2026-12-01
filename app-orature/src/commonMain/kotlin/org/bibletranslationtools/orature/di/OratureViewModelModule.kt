@@ -4,7 +4,6 @@ import org.bibletranslationtools.orature.plugins.OraturePluginStore
 import org.bibletranslationtools.orature.services.OratureImportEvents
 import org.bibletranslationtools.orature.services.OratureProjectEvents
 import org.bibletranslationtools.orature.services.OratureProjectDeletion
-import org.bibletranslationtools.orature.services.OratureSaveMessages
 import org.bibletranslationtools.orature.services.OratureVerseMarkerEditor
 import org.bibletranslationtools.orature.services.OratureWorkbookDataStore
 import org.bibletranslationtools.orature.ui.OratureNavigationLock
@@ -30,8 +29,6 @@ val oratureViewModelModule = module {
     // App-scoped bus so a successful import (global Add Files drawer in the shell) refreshes home.
     single { OratureImportEvents() }
     single { OratureProjectEvents() }
-    // App-scoped channel for workbook saves that failed; the app root shows them as snackbars.
-    single { OratureSaveMessages() }
     // App-scoped project-deletion coordinator + pending-delete counter (guards project creation).
     single { OratureProjectDeletion() }
     // App-scoped registry of external-editor plugins (Settings → plugins; desktop-only).

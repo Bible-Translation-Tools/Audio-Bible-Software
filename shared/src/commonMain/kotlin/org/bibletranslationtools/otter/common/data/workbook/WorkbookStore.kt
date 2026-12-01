@@ -9,8 +9,8 @@ import java.time.LocalDate
  * and project files. The nodes call it from their own methods, so saving stays automatic for the code
  * that uses the workbook, and the node changes its in-memory state only after a call here returns.
  *
- * Every write is one transaction. A write that fails throws, and the node turns that into a
- * [SaveResult.Failed].
+ * Every write is one transaction. A write that fails throws, and the node passes the exception on
+ * to its caller.
  *
  * Implemented in `persistence/` over SQLite and the project's files.
  */

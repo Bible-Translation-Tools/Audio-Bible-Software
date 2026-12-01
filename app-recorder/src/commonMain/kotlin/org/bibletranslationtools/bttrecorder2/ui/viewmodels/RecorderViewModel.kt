@@ -24,9 +24,7 @@ import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
-import org.bibletranslationtools.shared.ui.failureMessage
 import org.bibletranslationtools.shared.audio.engine.SourceAudioPlayerController
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
 import org.bibletranslationtools.otter.common.device.AudioRecorderConnection
@@ -547,21 +545,11 @@ class RecorderViewModel(
                 }
                 commitStagedTake(stagedTakeFile, takeFile)
 
-                // Saved and selected in one step. Only a saved take moves on to playback; a take
-                // that was not saved has no row, so its file goes rather than lingering as a take.
-                val result = audio.insertTake(newTake)
-                if (result is SaveResult.Saved) {
-                    withContext(Dispatchers.Main) {
-                        _savedTakeEvents.tryEmit(result.value.number)
-                        resetSessionForTarget()
-                    }
-                } else {
-                    runCatching { takeFile.delete() }
-                    val failure = result.failureMessage() ?: getString(Res.string.err_save_recording)
-                    withContext(Dispatchers.Main) {
-                        _audioError.value = failure
-                        resetSessionForTarget()
-                    }
+                // Saved and selected in one step.
+                val saved = audio.insertTake(newTake)
+                withContext(Dispatchers.Main) {
+                    _savedTakeEvents.tryEmit(saved.number)
+                    resetSessionForTarget()
                 }
             } catch (e: Exception) {
                 e.printStackTrace()

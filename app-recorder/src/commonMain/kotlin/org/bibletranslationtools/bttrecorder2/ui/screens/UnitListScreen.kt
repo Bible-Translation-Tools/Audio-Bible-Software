@@ -17,8 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -114,8 +112,7 @@ fun UnitListScreen(
             if (workbook != null && chapter != null) {
                 onOpenPlayback(workbook.source.collectionId, workbook.target.collectionId, chapter.sort, unitSort, takeNumber)
             }
-        },
-        onSaveErrorShown = viewModel::dismissSaveError
+        }
     )
 }
 
@@ -132,8 +129,7 @@ fun UnitListContent(
     onLanguagesClick: () -> Unit = {},
     onBooksClick: () -> Unit = {},
     onNewProjectClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {},
-    onSaveErrorShown: () -> Unit = {}
+    onSettingsClick: () -> Unit = {}
 ) {
     var expandedUnitSort by remember { mutableStateOf<Int?>(null) }
     var isCardExpanded by rememberSaveable { mutableStateOf(true) }
@@ -141,15 +137,6 @@ fun UnitListContent(
     var query by rememberSaveable { mutableStateOf("") }
     val units = remember(uiState.units, sortDirection) {
         uiState.units.sortedBy { it.unit.sort }.let { if (sortDirection == SortDirection.DESC) it.reversed() else it }
-    }
-
-    // A change that was not saved (selecting or deleting a take): shown once, over the list.
-    val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(uiState.saveError) {
-        uiState.saveError?.let { message ->
-            snackbarHostState.showSnackbar(message)
-            onSaveErrorShown()
-        }
     }
     // Pending delete: lambda to invoke on confirmation
     var pendingDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -172,7 +159,6 @@ fun UnitListContent(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             ProjectManagementTopBar(
                 onNewProjectClick = onNewProjectClick,

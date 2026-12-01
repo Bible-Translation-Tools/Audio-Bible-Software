@@ -21,11 +21,9 @@ package org.bibletranslationtools.otter.common.domain.translation
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
-import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.data.workbook.UndoableChange
-import org.bibletranslationtools.otter.common.data.workbook.inOrder
 
 abstract class TranslationTakeAction(
     protected val chunk: Chunk,
@@ -40,25 +38,21 @@ class TranslationTakeRecordAction(
 
     private var savedTake: Take? = null
 
-    override suspend fun execute(): SaveResult<Unit> =
-        when (val result = chunk.audio.insertTake(take)) {
-            is SaveResult.Saved -> { savedTake = result.value; SaveResult.Saved(Unit) }
-            is SaveResult.Failed -> result
-            is SaveResult.Rejected -> result
-        }
-
-    override suspend fun undo(): SaveResult<Unit> {
-        val saved = savedTake ?: return SaveResult.Saved(Unit)
-        return inOrder(
-            { chunk.audio.deleteTake(saved) },
-            { previouslySelectedTake?.let { chunk.audio.selectTake(it) } ?: SaveResult.Saved(Unit) }
-        )
+    override suspend fun execute() {
+        savedTake = chunk.audio.insertTake(take)
     }
 
-    override suspend fun redo(): SaveResult<Unit> {
-        val saved = savedTake ?: return SaveResult.Saved(Unit)
+    override suspend fun undo() {
+        val saved = savedTake ?: return
+        chunk.audio.deleteTake(saved)
+        previouslySelectedTake?.let { chunk.audio.selectTake(it) }
+    }
+
+    override suspend fun redo() {
+        val saved = savedTake ?: return
         saved.file.setLastModified(System.currentTimeMillis())
-        return inOrder({ chunk.audio.restoreTake(saved) }, { chunk.audio.selectTake(saved) })
+        chunk.audio.restoreTake(saved)
+        chunk.audio.selectTake(saved)
     }
 }
 
@@ -69,18 +63,17 @@ class TranslationTakeDeleteAction(
     private val postDeleteCallback: suspend (Take, Boolean) -> Unit
 ) : TranslationTakeAction(chunk, take) {
 
-    override suspend fun execute(): SaveResult<Unit> {
-        val result = chunk.audio.deleteTake(take)
-        if (result is SaveResult.Saved) postDeleteCallback(take, isTakeSelected)
-        return result
+    override suspend fun execute() {
+        chunk.audio.deleteTake(take)
+        postDeleteCallback(take, isTakeSelected)
     }
 
-    override suspend fun undo(): SaveResult<Unit> {
+    override suspend fun undo() {
         take.file.setLastModified(System.currentTimeMillis())
-        return inOrder(
-            { chunk.audio.restoreTake(take) },
-            { if (isTakeSelected) chunk.audio.selectTake(take) else SaveResult.Saved(Unit) }
-        )
+        chunk.audio.restoreTake(take)
+        if (isTakeSelected) {
+            chunk.audio.selectTake(take)
+        }
     }
 
     override suspend fun redo() = execute()
@@ -91,13 +84,16 @@ class TranslationTakeSelectAction(
     take: Take,
     private val previouslySelectedTake: Take? = null
 ) : TranslationTakeAction(chunk, take) {
-    override suspend fun execute(): SaveResult<Unit> {
+    override suspend fun execute() {
         take.file.setLastModified(System.currentTimeMillis())
-        return chunk.audio.selectTake(take)
+        chunk.audio.selectTake(take)
     }
 
-    override suspend fun undo(): SaveResult<Unit> =
-        previouslySelectedTake?.let { chunk.audio.selectTake(it) } ?: SaveResult.Saved(Unit)
+    override suspend fun undo() {
+        previouslySelectedTake?.let {
+            chunk.audio.selectTake(it)
+        }
+    }
 
     override suspend fun redo() = execute()
 }
@@ -112,20 +108,18 @@ class TranslationTakeApproveAction(
     private var undoCallback: () -> Unit = {}
     private var redoCallback: () -> Unit = {}
 
-    override suspend fun execute(): SaveResult<Unit> {
-        return inOrder({ audio.setChecking(take, TakeCheckingState(checking, take.checksum())) })
+    override suspend fun execute() {
+        audio.setChecking(take, TakeCheckingState(checking, take.checksum()))
     }
 
-    override suspend fun undo(): SaveResult<Unit> {
-        val result = inOrder({ audio.setChecking(take, oldCheckingStage) })
-        if (result is SaveResult.Saved) undoCallback()
-        return result
+    override suspend fun undo() {
+        audio.setChecking(take, oldCheckingStage)
+        undoCallback()
     }
 
-    override suspend fun redo(): SaveResult<Unit> {
-        val result = execute()
-        if (result is SaveResult.Saved) redoCallback()
-        return result
+    override suspend fun redo() {
+        execute()
+        redoCallback()
     }
 
     fun setUndoCallback(op: () -> Unit) {

@@ -26,7 +26,6 @@ import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
-import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
@@ -43,9 +42,9 @@ class ChapterTranslationBuilder(
      * Compiles all chunks' takes into a single candidate take and compares it with
      * the currently selected take (chapter). If they are matching, the selected take
      * will be returned. Otherwise, the candidate take will be selected and returned.
-     * The take comes in the [SaveResult] of saving it.
+     * Throws if the take could not be saved.
      */
-    suspend fun getOrCompile(workbook: Workbook, chapter: Chapter): SaveResult<Take> {
+    suspend fun getOrCompile(workbook: Workbook, chapter: Chapter): Take {
         try {
             val takes = chapter.chunks()
                 .filter { it.hasSelectedAudio() }
@@ -62,10 +61,16 @@ class ChapterTranslationBuilder(
                     chapter.audio.setChecking(existing, TakeCheckingState(CheckingStatus.VERSE, existingChecksum))
                 } else {
                     val newTake = newChapterTake(workbook, chapter, compiled)
-                    chapter.audio.insertTake(newTake)
-                        .also { if (it !is SaveResult.Saved) withContext(Dispatchers.IO) { newTake.file.delete() } }
+                    try {
+                        chapter.audio.insertTake(newTake)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.IO) { newTake.file.delete() }
+                        throw e
+                    }
                 }
-                if (result is SaveResult.Saved) logger.info("Chapter ${chapter.sort} compiled successfully.")
+                logger.info("Chapter ${chapter.sort} compiled successfully.")
                 return result
             } finally {
                 withContext(Dispatchers.IO) { compiled.delete() }

@@ -53,7 +53,7 @@ class WorkbookBehaviourTest {
         val workbook = env.workbook(project)
         val chunk = env.verseChunk(workbook, 1, 1)
 
-        val take = chunk.audio.insertTake(env.newTake(project, 1, "new_v01_t1.wav")).saved()
+        val take = chunk.audio.insertTake(env.newTake(project, 1, "new_v01_t1.wav"))
 
         assertTrue(take in chunk.audio.getAllTakes(), "a recorded take is listed once it is saved")
         assertEquals(take, chunk.audio.getSelectedTake())
@@ -68,7 +68,7 @@ class WorkbookBehaviourTest {
         val take = env.workbookTake(workbook, 1, 1, first)
         val chunk = env.verseChunk(workbook, 1, 1)
 
-        chunk.audio.selectTake(take).saved()
+        chunk.audio.selectTake(take)
 
         assertEquals(take, chunk.audio.getSelectedTake(), "read back on the next line")
         assertEquals(first, env.selectedTakeOn(project, 1, 1), "the selection was not saved")
@@ -82,7 +82,7 @@ class WorkbookBehaviourTest {
         val chunk = env.verseChunk(workbook, 1, 1)
         assertEquals(take, chunk.audio.getSelectedTake(), "the selection loads with the chunk")
 
-        chunk.audio.deleteTake(take).saved()
+        chunk.audio.deleteTake(take)
 
         assertNull(chunk.audio.getSelectedTake(), "read back on the next line")
         assertTrue(chunk.audio.take(take.id)!!.isDeleted())
@@ -98,7 +98,7 @@ class WorkbookBehaviourTest {
         val chunk = env.verseChunk(workbook, 1, 1)
         val passed = env.db.checkingStatusDao.fetchId(CheckingStatus.PEER_EDIT)
 
-        val approved = chunk.audio.setChecking(take, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum())).saved()
+        val approved = chunk.audio.setChecking(take, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum()))
 
         assertEquals(CheckingStatus.PEER_EDIT, approved.checkingState.status)
         assertEquals(CheckingStatus.PEER_EDIT, chunk.checkingStatus())
@@ -113,8 +113,8 @@ class WorkbookBehaviourTest {
         val before = chapter.chunkCount()
         assertTrue(before > 2, "the verse-by-verse project starts with one row per verse")
 
-        chapter.resetChunks().saved()
-        chapter.addChunks(twoChunks()).saved()
+        chapter.resetChunks()
+        chapter.addChunks(twoChunks())
 
         assertEquals(listOf(1 to 10, 11 to 25), textRanges(chapter))
         assertEquals(2, env.chunkCount(project, 1))

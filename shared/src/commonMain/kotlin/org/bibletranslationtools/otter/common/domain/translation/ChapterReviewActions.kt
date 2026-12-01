@@ -4,12 +4,10 @@ import kotlin.reflect.KClass
 import org.bibletranslationtools.otter.common.data.audio.AudioMarker
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
-import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.domain.IUndoable
 import org.bibletranslationtools.otter.common.data.workbook.UndoableChange
-import org.bibletranslationtools.otter.common.data.workbook.inOrder
 import org.bibletranslationtools.otter.common.domain.model.MarkerPlacementModel
 
 /** [ofType] optionally targets a SPECIFIC marker type (e.g. Book or Chapter) instead of just the
@@ -83,30 +81,22 @@ class TakeEditAction(
     private var undoCallback: () -> Unit = {}
     private var redoCallback: () -> Unit = {}
 
-    override suspend fun execute(): SaveResult<Unit> {
-        return inOrder(
-            { audio.setChecking(newTake, TakeCheckingState(CheckingStatus.VERSE, newTake.checksum())) },
-            { audio.deleteTake(oldTake) }
-        )
+    override suspend fun execute() {
+        audio.setChecking(newTake, TakeCheckingState(CheckingStatus.VERSE, newTake.checksum()))
+        audio.deleteTake(oldTake)
     }
 
-    override suspend fun undo(): SaveResult<Unit> {
-        val result = inOrder(
-            { audio.restoreTake(oldTake) },
-            { audio.selectTake(oldTake) },
-            { audio.deleteTake(newTake) }
-        )
-        if (result is SaveResult.Saved) undoCallback()
-        return result
+    override suspend fun undo() {
+        audio.restoreTake(oldTake)
+        audio.selectTake(oldTake)
+        audio.deleteTake(newTake)
+        undoCallback()
     }
 
-    override suspend fun redo(): SaveResult<Unit> {
-        val result = inOrder(
-            { audio.selectTake(newTake) },
-            { audio.deleteTake(oldTake) }
-        )
-        if (result is SaveResult.Saved) redoCallback()
-        return result
+    override suspend fun redo() {
+        audio.selectTake(newTake)
+        audio.deleteTake(oldTake)
+        redoCallback()
     }
 
     fun setUndoCallback(op: () -> Unit) { undoCallback = op }

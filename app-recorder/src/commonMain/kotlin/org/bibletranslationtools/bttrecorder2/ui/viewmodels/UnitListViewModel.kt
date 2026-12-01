@@ -15,7 +15,6 @@ import kotlinx.coroutines.launch
 import org.bibletranslationtools.shared.preferences.IAppPreferences
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
-import org.bibletranslationtools.shared.ui.failureMessage
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
@@ -23,7 +22,6 @@ import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
 import org.bibletranslationtools.otter.common.device.IAudioPlayer
-import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -62,8 +60,6 @@ data class UnitListUiState(
     val chapter: Chapter? = null,
     val workbook: Workbook? = null,
     val error: String? = null,
-    /** A change the user made that was not saved; shown once, then cleared with [UnitListViewModel.dismissSaveError]. */
-    val saveError: String? = null,
     val isPlaying: Boolean = false,
     val playbackProgress: Float = 0f,
     val currentPlayingTake: Take? = null,
@@ -303,14 +299,6 @@ class UnitListViewModel(
             }
         }
 
-    fun dismissSaveError() {
-        _uiState.update { it.copy(saveError = null) }
-    }
-
-    private suspend fun showIfFailed(result: SaveResult<*>) {
-        result.failureMessage()?.let { message -> _uiState.update { it.copy(saveError = message) } }
-    }
-
     override fun onCleared() {
         super.onCleared()
         audioPlayer?.release()
@@ -399,7 +387,7 @@ class UnitListViewModel(
     fun selectCurrentTake(unit: Chunk) {
         val take = getCurrentViewedTake(unit) ?: return
         // Saved first; the card's checkmark follows the unit's saved state through loadUnits.
-        launchLogged { showIfFailed(unit.audio.selectTake(take)) }
+        launchLogged { unit.audio.selectTake(take) }
     }
 
     fun deleteTake(unit: Chunk, take: Take) {
@@ -413,7 +401,7 @@ class UnitListViewModel(
 
         // Saved first. Deleting the selected take also deselects it, in the same step; the row and
         // its browse index follow the unit's saved state through loadUnits.
-        launchLogged { showIfFailed(unit.audio.deleteTake(take)) }
+        launchLogged { unit.audio.deleteTake(take) }
         _uiState.update { state ->
             state.copy(
                 isPlaying = if (playingSame) false else state.isPlaying,

@@ -19,7 +19,6 @@
 package org.bibletranslationtools.otter.common.domain.narration
 
 import kotlinx.coroutines.withContext
-import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import io.reactivex.Completable
 import kotlinx.coroutines.flow.Flow
 import io.reactivex.disposables.CompositeDisposable
@@ -92,13 +91,21 @@ class Narration(
     /**
      * Where the chapter-take changes of narration's own (synchronous) undo history are saved: one at
      * a time, in the order the actions ran. Not cancelled by [close], so a reset that was just made is
-     * still saved; a failure shows in the workbook's save status.
+     * still saved; a failure is logged.
      */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val saveScope = CoroutineScope(Dispatchers.Default.limitedParallelism(1) + SupervisorJob())
 
     private fun saveInOrder(change: suspend () -> Unit) {
-        saveScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { change() }
+        saveScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            try {
+                change()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("Failed to save a chapter take change", e)
+            }
+        }
     }
 
     val audioReader: AudioFileReader
@@ -617,7 +624,7 @@ class Narration(
      * Bounces the narrated chapter into a new take and saves it, selected. The take is returned once
      * its audio is in place and it is saved.
      */
-    suspend fun createChapterTakeWithAudio(): SaveResult<Take> {
+    suspend fun createChapterTakeWithAudio(): Take {
         val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
         val newTake = withContext(Dispatchers.IO) {
             val takeNumber = chapter.audio.getNewTakeNumber()
@@ -634,16 +641,16 @@ class Narration(
             tempFile.deleteOnExit()
             take
         }
-        val result = chapter.audio.insertTake(newTake)
-        if (result is SaveResult.Saved) takeToModify = result.value
-        return result
+        val saved = chapter.audio.insertTake(newTake)
+        takeToModify = saved
+        return saved
     }
 
     /**
      * Saves a new, selected chapter take and starts writing the narrated audio into it in the
      * background; the take is returned without waiting for that.
      */
-    suspend fun createChapterTake(): SaveResult<Take> {
+    suspend fun createChapterTake(): Take {
         val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
         val take = withContext(Dispatchers.IO) {
             val takeNumber = chapter.audio.getNewTakeNumber()
@@ -652,23 +659,18 @@ class Narration(
             val takeFile = File(parentDir, takeName)
             Take(takeFile.name, takeFile, takeNumber, MimeType.WAV, LocalDate.now())
         }
-        val result = chapter.audio.insertTake(take)
-        if (result is SaveResult.Saved) {
-            takeToModify = result.value
-            NarrationTakeModifier.modifyAudioData(result.value, chapterRepresentation.getAudioFileReader(), activeVerses)
-        }
-        return result
+        val saved = chapter.audio.insertTake(take)
+        takeToModify = saved
+        NarrationTakeModifier.modifyAudioData(saved, chapterRepresentation.getAudioFileReader(), activeVerses)
+        return saved
     }
 
-    suspend fun deleteChapterTake(deleteAudioFile: Boolean = false): SaveResult<Unit> {
-        val selected = chapter.audio.getSelectedTake() ?: return SaveResult.Saved(Unit)
+    suspend fun deleteChapterTake(deleteAudioFile: Boolean = false) {
+        val selected = chapter.audio.getSelectedTake() ?: return
         logger.info("Deleting chapter take")
-        val result = chapter.audio.deleteTake(selected)
-        if (result is SaveResult.Saved) {
-            if (deleteAudioFile) withContext(Dispatchers.IO) { selected.file.delete() }
-            takeToModify = null
-        }
-        return result
+        chapter.audio.deleteTake(selected)
+        if (deleteAudioFile) withContext(Dispatchers.IO) { selected.file.delete() }
+        takeToModify = null
     }
 
     fun scrollAudio(delta: Int) {

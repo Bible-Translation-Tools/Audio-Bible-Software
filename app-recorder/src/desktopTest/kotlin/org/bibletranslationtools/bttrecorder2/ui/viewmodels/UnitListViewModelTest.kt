@@ -418,12 +418,11 @@ class UnitListViewModelTest : KoinTest {
         val model = viewModel.uiState.value.units.single()
         assertSame(second, model.selectedTake, "and republished into ui state")
         assertTrue(model.hasContent)
-        assertNull(viewModel.uiState.value.saveError)
     }
 
-    /** A selection that is not saved changes nothing on screen, and the failure is shown. */
+    /** A selection that is not saved changes nothing on screen. */
     @Test
-    fun `selectCurrentTake that fails to save keeps the old selection and shows the failure`() =
+    fun `selectCurrentTake that fails to save keeps the old selection`() =
         runTest(testDispatcher) {
             val first = take(1)
             val unit = chunk(sort = 5, audio = audio(takes = listOf(first, take(2)), selected = first))
@@ -438,7 +437,6 @@ class UnitListViewModelTest : KoinTest {
             advanceUntilIdle()
 
             assertEquals("take1.wav", viewModel.uiState.value.units.single().selectedTake?.name)
-            assertTrue(viewModel.uiState.value.saveError != null, "the failure is shown")
         }
 
     /** Deleting the last take must not leave the browse index pointing past the end. */

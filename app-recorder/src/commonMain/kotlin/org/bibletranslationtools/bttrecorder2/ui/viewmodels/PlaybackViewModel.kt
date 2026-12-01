@@ -39,10 +39,8 @@ import org.bibletranslationtools.otter.common.data.primitives.CHAPTER_TITLE_SORT
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
-import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
-import org.bibletranslationtools.shared.ui.failureMessage
 import org.bibletranslationtools.otter.common.device.AudioFileReader
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -647,16 +645,10 @@ class PlaybackViewModel(
                 val reader = buildReaderForTake(take)
                 val markers = mapEditedMarkers(baseMarkers)
                 audioBouncer.bounceAudio(tempEditedWav, reader, markers)
-                val result = persistEditedFileAsNewTake(tempEditedWav)
+                persistEditedFileAsNewTake(tempEditedWav)
                 tempEditedWav.delete()
-                if (result == null || result is SaveResult.Saved) {
-                    // The spliced clips are now baked into the saved take's audio.
-                    discardPendingInsertClips()
-                } else {
-                    // Not saved: the edits stay in the session, so the user can try again.
-                    val message = result.failureMessage() ?: getString(Res.string.err_save_edited_take)
-                    updateState { it.copy(error = message) }
-                }
+                // The spliced clips are now baked into the saved take's audio.
+                discardPendingInsertClips()
             }.onFailure { e ->
                 updateState { it.copy(
                     error = e.message ?: getString(Res.string.err_save_edited_take)
@@ -1008,22 +1000,21 @@ class PlaybackViewModel(
         _navEvents.tryEmit(NavEvent.Exit)
     }
 
-    private suspend fun persistEditedFileAsNewTake(editedAudioFile: File): SaveResult<Take>? {
-        val wb = workbook ?: return null
-        val target = currentTarget() ?: return null
+    private suspend fun persistEditedFileAsNewTake(editedAudioFile: File) {
+        val wb = workbook ?: return
+        val target = currentTarget() ?: return
 
         // Naming, chapter directory, take creation, the copy and the insert all live in
         // SaveAudioAsNewTake — Orature's chapter-review screen performs the same sequence. The new
         // take is saved and selected in one step.
-        val result = saveAudioAsNewTake.execute(
+        val newTake = saveAudioAsNewTake.execute(
             workbook = wb,
             chapter = target.chapter,
             chunk = target.chunk,
             recordable = target.recordable,
             audioFile = editedAudioFile
         )
-        if (result is SaveResult.Saved) _editedTakeSavedEvents.tryEmit(result.value.number)
-        return result
+        _editedTakeSavedEvents.tryEmit(newTake.number)
     }
 
     private fun currentTarget(): UnitTarget? = targets.getOrNull(currentTargetIndex)
@@ -1113,8 +1104,12 @@ class PlaybackViewModel(
                     val requested = requestedTakeNumber?.let { req -> takes.find { it.number == req } }
                     val fallback = requested ?: takes.maxByOrNull { it.number }
                     if (fallback != null) {
-                        audio.selectTake(fallback).failureMessage()?.let { message ->
-                            updateState { it.copy(error = message) }
+                        try {
+                            audio.selectTake(fallback)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logFailure("selecting the newest take", e)
                         }
                         requestedTakeNumber = null
                     }

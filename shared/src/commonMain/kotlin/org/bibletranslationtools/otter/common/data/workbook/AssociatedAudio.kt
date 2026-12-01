@@ -35,8 +35,8 @@ import java.time.LocalDate
  * reader ever sees a take deleted but still selected.
  *
  * Every change saves itself: the method saves through the [WorkbookStore] first, under the
- * workbook's [WorkbookWriter], and only when that succeeds does it change the state. It returns a
- * [SaveResult], so the caller learns whether the change was saved; on failure memory is untouched.
+ * workbook's [WorkbookWriter], and only when that succeeds does it change the state. A change that
+ * fails to save throws, and memory is untouched.
  */
 class AssociatedAudio(
     val owner: ElementId,
@@ -63,20 +63,22 @@ class AssociatedAudio(
     fun getNewTakeNumber(): Int = (_state.value.takes.maxOfOrNull { it.number } ?: 0) + 1
 
     /** Saves [take] and selects it in the same transaction. Returns the saved take, which has its id. */
-    suspend fun insertTake(take: Take): SaveResult<Take> = writer.save {
+    suspend fun insertTake(take: Take): Take = writer.save {
         val saved = store.addTake(owner, take)
         _state.update { s -> s.copy(takes = s.takes + saved, selected = saved.id) }
         saved
     }
 
     /** Selects [take]; null clears the selection. */
-    suspend fun selectTake(take: Take?): SaveResult<Unit> = writer.save(savedGate(take)) {
+    suspend fun selectTake(take: Take?): Unit = writer.save {
+        requireSaved(take)
         store.setSelected(owner, take?.id)
         _state.update { it.copy(selected = take?.id) }
     }
 
     /** Marks [take] deleted. If it was selected, the selection is cleared in the same step. */
-    suspend fun deleteTake(take: Take): SaveResult<Unit> = writer.save(savedGate(take)) {
+    suspend fun deleteTake(take: Take): Unit = writer.save {
+        requireSaved(take)
         val id = take.id!!
         val today = LocalDate.now()
         val wasSelected = _state.value.selected == id
@@ -90,7 +92,8 @@ class AssociatedAudio(
     }
 
     /** Undoes [deleteTake]. Does not select the take again; call [selectTake] for that. */
-    suspend fun restoreTake(take: Take): SaveResult<Unit> = writer.save(savedGate(take)) {
+    suspend fun restoreTake(take: Take): Unit = writer.save {
+        requireSaved(take)
         store.restore(take.id!!)
         _state.update { s -> s.copy(takes = s.takes.map { if (it.id == take.id) it.copy(deletedTimestamp = null) else it }) }
     }
@@ -99,7 +102,8 @@ class AssociatedAudio(
      * Sets [take]'s checking status. Returns the updated take: the one this element holds, so a
      * caller's older copy (from before a delete, say) does not bring back stale fields.
      */
-    suspend fun setChecking(take: Take, checking: TakeCheckingState): SaveResult<Take> = writer.save(savedGate(take)) {
+    suspend fun setChecking(take: Take, checking: TakeCheckingState): Take = writer.save {
+        requireSaved(take)
         val id = take.id!!
         store.setChecking(id, checking)
         val updated = (take(id) ?: take).copy(checkingState = checking)
@@ -111,6 +115,7 @@ class AssociatedAudio(
     fun take(id: TakeId?): Take? = id?.let { _state.value.takes.firstOrNull { take -> take.id == it } }
 
     /** Refuses a take that was never saved: it has no id to change. */
-    private fun savedGate(take: Take?): () -> RejectReason? =
-        { if (take != null && take.id == null) RejectReason.UNSAVED else null }
+    private fun requireSaved(take: Take?) {
+        require(take == null || take.id != null) { "The take has not been saved, so it has no id to change" }
+    }
 }

@@ -14,9 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
-import org.bibletranslationtools.orature.services.OratureSaveMessages
 import org.bibletranslationtools.orature.services.OratureWorkbookDataStore
-import org.bibletranslationtools.shared.ui.failureMessage
 import org.bibletranslationtools.shared.audio.engine.AudioTimeline
 import org.bibletranslationtools.shared.audio.engine.FilePcmSource
 import org.bibletranslationtools.shared.audio.engine.PcmSource
@@ -28,7 +26,6 @@ import org.bibletranslationtools.otter.common.data.audio.BookMarker
 import org.bibletranslationtools.otter.common.data.audio.ChapterMarker
 import org.bibletranslationtools.otter.common.data.audio.VerseMarker
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
-import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
@@ -117,7 +114,6 @@ class OratureChapterReviewViewModel(
     private val saveAudioAsNewTake: SaveAudioAsNewTake by inject()
     private val pluginStore: OraturePluginStore by inject()
     private val navigationLock: org.bibletranslationtools.orature.ui.OratureNavigationLock by inject()
-    private val saveMessages: OratureSaveMessages by inject()
 
     private val _uiState = MutableStateFlow(OratureChapterReviewUiState())
     val uiState: StateFlow<OratureChapterReviewUiState> = _uiState.asStateFlow()
@@ -204,21 +200,13 @@ class OratureChapterReviewViewModel(
     private fun loadChapterTake(chap: Chapter) {
         launchLogged {
             try {
-                val wb = workbookDataStore.activeWorkbook.value ?: error("No active workbook")
-                workbook = wb
-                // Compile (or reuse) the chapter take from the chunk takes (JVM: getOrCompile).
-                val compiled = withContext(Dispatchers.IO) { chapterTranslationBuilder.getOrCompile(wb, chap) }
-                val take = (compiled as? SaveResult.Saved)?.value ?: run {
-                    // Nothing to review without the chapter take: say why in the screen's error state.
-                    logFailure("compiling the chapter take for review", IllegalStateException("Not saved: $compiled"))
-                    _uiState.value = OratureChapterReviewUiState(
-                        hasChapter = true,
-                        isLoading = false,
-                        error = compiled.failureMessage() ?: getString(Res.string.errUnknown)
-                    )
-                    return@launchLogged
+                val prepared = withContext(Dispatchers.IO) {
+                    val wb = workbookDataStore.activeWorkbook.value ?: error("No active workbook")
+                    workbook = wb
+                    // Compile (or reuse) the chapter take from the chunk takes (JVM: getOrCompile).
+                    val take = chapterTranslationBuilder.getOrCompile(wb, chap)
+                    prepareFromTake(wb, chap, take)
                 }
-                val prepared = withContext(Dispatchers.IO) { prepareFromTake(wb, chap, take) }
                 applyPrepared(prepared, chap)
             } catch (e: CancellationException) {
                 throw e
@@ -428,31 +416,33 @@ class OratureChapterReviewViewModel(
             // Snapshot the selected take into a fresh one for the plugin to edit in place. The use
             // case does its file work on Dispatchers.IO and saves the new take, selected, before it
             // returns.
-            val snapshot = saveMessages.report(
-                saveAudioAsNewTake.execute(
+            try {
+                val newTake = saveAudioAsNewTake.execute(
                     workbook = wb,
                     chapter = chap,
                     chunk = null,
                     recordable = chap,
                     audioFile = existingTake.file
                 )
-            )
-            val newTake = (snapshot as? SaveResult.Saved)?.value
 
-            // No snapshot, no edit: the plugin never gets a take the project does not know about.
-            val success = newTake != null && withContext(Dispatchers.IO) {
-                runCatching { launchPlugin(editor, newTake.file, pluginParams(wb, chap)) }.getOrDefault(false)
-            }
-
-            if (success && newTake != null) {
-                val action = TakeEditAction(chap.audio, newTake, existingTake).apply {
-                    setUndoCallback { reloadFromSelectedTake(chap) }
-                    setRedoCallback { reloadFromSelectedTake(chap) }
+                val success = withContext(Dispatchers.IO) {
+                    runCatching { launchPlugin(editor, newTake.file, pluginParams(wb, chap)) }.getOrDefault(false)
                 }
-                saveMessages.report(takeEditHistory.execute(action))
-                translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
-            } else if (newTake != null) {
-                saveMessages.report(chap.audio.selectTake(chap.audio.take(existingTake.id) ?: existingTake))
+
+                if (success) {
+                    val action = TakeEditAction(chap.audio, newTake, existingTake).apply {
+                        setUndoCallback { reloadFromSelectedTake(chap) }
+                        setRedoCallback { reloadFromSelectedTake(chap) }
+                    }
+                    takeEditHistory.execute(action)
+                    translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
+                } else {
+                    chap.audio.selectTake(chap.audio.take(existingTake.id) ?: existingTake)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logFailure("editing the chapter take in a plugin", e)
             }
 
             _uiState.value = _uiState.value.copy(isPluginOpen = false)
@@ -595,7 +585,7 @@ class OratureChapterReviewViewModel(
     private fun undoTakeEdit() {
         if (!takeEditHistory.canUndo()) return
         launchLogged {
-            saveMessages.report(takeEditHistory.undo())
+            takeEditHistory.undo()
             translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
         }
     }
@@ -603,7 +593,7 @@ class OratureChapterReviewViewModel(
     private fun redoTakeEdit() {
         if (!takeEditHistory.canRedo()) return
         launchLogged {
-            saveMessages.report(takeEditHistory.redo())
+            takeEditHistory.redo()
             translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
         }
     }
