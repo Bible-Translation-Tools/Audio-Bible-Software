@@ -64,7 +64,7 @@ class WorkbookDefectsTest {
 
         assertNotNull(env.take(takeId).deletedTs, "the delete was not saved")
         assertEquals(peerEdit, env.take(takeId).checkingFk, "the delete put the old checking status back")
-        assertEquals(CheckingStatus.PEER_EDIT, audio.take(take.id)?.checkingState?.status)
+        assertEquals(CheckingStatus.PEER_EDIT, audio.take(take.id)?.checking?.status)
     }
 
     @Test

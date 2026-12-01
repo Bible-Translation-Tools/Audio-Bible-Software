@@ -401,7 +401,7 @@ class ProjectFilesAccessor(
             .associate { take ->
                 val path = relativeTakePath(take)
                 val checking = TakeCheckingState(
-                    take.checkingState.status,
+                    take.checking.status,
                     take.getSavedChecksum()
                 )
                 Pair(path, checking)

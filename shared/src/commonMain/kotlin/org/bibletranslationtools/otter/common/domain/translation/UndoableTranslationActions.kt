@@ -65,13 +65,15 @@ class TranslationTakeRecordAction(
 class TranslationTakeDeleteAction(
     chunk: Chunk,
     take: Take,
-    private val isTakeSelected: Boolean,
     private val postDeleteCallback: suspend (Take, Boolean) -> Unit
 ) : TranslationTakeAction(chunk, take) {
 
+    private var wasSelected = false
+
     override suspend fun execute(): SaveResult<Unit> {
+        wasSelected = chunk.audio.getSelectedTake()?.id == take.id
         val result = chunk.audio.deleteTake(take)
-        if (result is SaveResult.Saved) postDeleteCallback(take, isTakeSelected)
+        if (result is SaveResult.Saved) postDeleteCallback(take, wasSelected)
         return result
     }
 
@@ -79,7 +81,7 @@ class TranslationTakeDeleteAction(
         take.file.setLastModified(System.currentTimeMillis())
         return inOrder(
             { chunk.audio.restoreTake(take) },
-            { if (isTakeSelected) chunk.audio.selectTake(take) else SaveResult.Saved(Unit) }
+            { if (wasSelected) chunk.audio.selectTake(take) else SaveResult.Saved(Unit) }
         )
     }
 

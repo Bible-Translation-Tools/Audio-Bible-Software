@@ -164,8 +164,27 @@ class OratureChapterReviewViewModel(
     fun currentTotalFrames(): Int = totalFrames
     fun currentMarkers(): List<OratureMarkerInfo> = markerInfos
 
-    init {
+    /**
+     * Dock: the step's screen entered composition (the screen calls this from a DisposableEffect,
+     * with [onUndock] on leaving). The step's ViewModel outlives the step, so it takes over the page
+     * header's undo and redo here rather than in init.
+     */
+    fun onDock() {
+        docked = true
         translationVm.setUndoRedoHandlers(::undo, ::redo)
+        translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
+    }
+
+    /** Undock: the step's screen left composition, so it no longer drives the page header. */
+    fun onUndock() {
+        docked = false
+        translationVm.clearUndoRedoHandlers()
+    }
+
+    /** Whether the step's screen is in composition; only then does it drive the page header. */
+    private var docked = false
+
+    init {
         translationVm.setOpenInHandler(::processWithPlugin)
         launchLogged {
             workbookDataStore.activeChapter.collect { chap -> onChapter(chap) }
@@ -188,7 +207,7 @@ class OratureChapterReviewViewModel(
         stopAll()
         actionHistory.clear()
         takeEditHistory.clear()
-        translationVm.updateChunkUndoRedo(canUndo = false, canRedo = false)
+        if (docked) translationVm.updateChunkUndoRedo(canUndo = false, canRedo = false)
         chapter = chap
         if (chap == null) {
             _uiState.value = OratureChapterReviewUiState(hasChapter = false, isLoading = false)
@@ -450,7 +469,7 @@ class OratureChapterReviewViewModel(
                     setRedoCallback { reloadFromSelectedTake(chap) }
                 }
                 saveMessages.report(takeEditHistory.execute(action))
-                translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
+                if (docked) translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
             } else if (newTake != null) {
                 saveMessages.report(chap.audio.selectTake(chap.audio.take(existingTake.id) ?: existingTake))
             }
@@ -596,7 +615,7 @@ class OratureChapterReviewViewModel(
         if (!takeEditHistory.canUndo()) return
         launchLogged {
             saveMessages.report(takeEditHistory.undo())
-            translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
+            if (docked) translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
         }
     }
 
@@ -604,7 +623,7 @@ class OratureChapterReviewViewModel(
         if (!takeEditHistory.canRedo()) return
         launchLogged {
             saveMessages.report(takeEditHistory.redo())
-            translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
+            if (docked) translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
         }
     }
 

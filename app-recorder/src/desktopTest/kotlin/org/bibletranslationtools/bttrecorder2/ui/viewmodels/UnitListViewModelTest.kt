@@ -127,7 +127,7 @@ class UnitListViewModelTest : KoinTest {
         number = number,
         format = MimeType.WAV,
         createdTimestamp = LocalDate.of(2026, 1, number.coerceIn(1, 28)),
-        deletedTimestamp = if (deleted) LocalDate.now() else null,
+        deletedOn = if (deleted) LocalDate.now() else null,
         id = TakeId(nextId++)
     )
 

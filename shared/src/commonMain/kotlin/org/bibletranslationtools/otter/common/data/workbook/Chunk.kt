@@ -45,7 +45,7 @@ class Chunk internal constructor(
      * The selected take's checking status, or unchecked. A pure read: a status saved for audio that
      * has changed since is reset once, when the chapter loads, not here.
      */
-    fun checkingStatus(): CheckingStatus = audio.getSelectedTake()?.checkingState?.status ?: CheckingStatus.UNCHECKED
+    fun checkingStatus(): CheckingStatus = audio.getSelectedTake()?.checking?.status ?: CheckingStatus.UNCHECKED
 
     override fun equals(other: Any?): Boolean = other is Chunk && other.id == id
 

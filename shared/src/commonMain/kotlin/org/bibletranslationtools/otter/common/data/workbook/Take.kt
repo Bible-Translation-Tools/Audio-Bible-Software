@@ -39,13 +39,13 @@ data class Take(
     val number: Int,
     val format: MimeType,
     val createdTimestamp: LocalDate,
-    val deletedTimestamp: LocalDate? = null,
-    val checkingState: TakeCheckingState = TakeCheckingState(CheckingStatus.UNCHECKED, null),
+    val deletedOn: LocalDate? = null,
+    val checking: TakeCheckingState = TakeCheckingState(CheckingStatus.UNCHECKED, null),
     val id: TakeId? = null
 ) {
-    fun isDeleted() = deletedTimestamp != null
+    fun isDeleted() = deletedOn != null
 
     fun checksum() = computeFileChecksum(file)
 
-    fun getSavedChecksum() = checkingState.checksum
+    fun getSavedChecksum() = checking.checksum
 }
