@@ -41,7 +41,7 @@ data class Take(
     val createdTimestamp: LocalDate,
     val deletedTimestamp: LocalDate? = null,
     val checkingState: TakeCheckingState = TakeCheckingState(CheckingStatus.UNCHECKED, null),
-    val id: TakeId? = null
+    val id: Int? = null
 ) {
     fun isDeleted() = deletedTimestamp != null
 

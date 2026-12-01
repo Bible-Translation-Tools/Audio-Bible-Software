@@ -13,20 +13,11 @@ import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.data.workbook.TextItem
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
+import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.workbook.AudioState
-import org.bibletranslationtools.otter.common.data.workbook.ChapterAudioId
-import org.bibletranslationtools.otter.common.data.workbook.ChapterId
-import org.bibletranslationtools.otter.common.data.workbook.ChapterLayout
-import org.bibletranslationtools.otter.common.data.workbook.ChunkId
-import org.bibletranslationtools.otter.common.data.workbook.ChunkRecord
-import org.bibletranslationtools.otter.common.data.workbook.ElementId
-import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
-import org.bibletranslationtools.otter.common.data.workbook.TakeId
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
-import org.bibletranslationtools.otter.common.data.workbook.WorkbookWriter
 import java.io.File
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicInteger
@@ -90,7 +81,7 @@ object MockData {
         number = number,
         format = MimeType.WAV!!,
         createdTimestamp = LocalDate.now(),
-        id = TakeId(number)
+        id = number
     )
 
     fun createMockChunk(sort: Int, label: String, hasAudio: Boolean = false): Chunk {
@@ -99,7 +90,7 @@ object MockData {
             sort = 1,
             title = "1",
             label = "1",
-            chunks = listOf(mockChunkRecord(sort, label, if (hasAudio) listOf(createMockTake(1)) else emptyList()))
+            chunks = listOf(mockChunkRow(sort, label, if (hasAudio) listOf(createMockTake(1)) else emptyList()))
         )
         return runBlocking { chapter.chunks().single() }
     }
@@ -109,7 +100,7 @@ object MockData {
         title = title,
         label = label,
         chunks = (1..chunkCount).map {
-            mockChunkRecord(
+            mockChunkRow(
                 it,
                 it.toString()
             )
@@ -117,50 +108,71 @@ object MockData {
     )
 
     private val previewStore = PreviewStore()
-    private val previewWriter = WorkbookWriter()
     private val lastId = AtomicInteger()
 
-    private fun mockChunkRecord(sort: Int, label: String, takes: List<Take> = emptyList()) = ChunkRecord(
-        id = ChunkId(lastId.incrementAndGet()),
-        sort = sort,
-        label = label,
-        start = sort,
-        end = sort,
-        bridged = false,
-        contentType = ContentType.TEXT,
-        textItem = TextItem("Mock Text", MimeType.USFM!!),
-        audio = AudioState(takes, takes.firstOrNull()?.id)
+    /** A chunk's row, its first take selected; [takes] are what the preview store lists for it. */
+    private fun mockChunkRow(sort: Int, label: String, takes: List<Take> = emptyList()): Content {
+        val row = Content(
+            sort = sort,
+            labelKey = label,
+            start = sort,
+            end = sort,
+            selectedTake = takes.firstOrNull()?.let(::selectedRow),
+            text = "Mock Text",
+            format = "usfm",
+            type = ContentType.TEXT,
+            draftNumber = 1,
+            id = lastId.incrementAndGet()
+        )
+        previewStore.takes[row.id] = takes
+        return row
+    }
+
+    /** The stored form of [take], as a content row's selected take. */
+    private fun selectedRow(take: Take) = org.bibletranslationtools.otter.common.data.primitives.Take(
+        filename = take.name,
+        path = take.file,
+        number = take.number,
+        created = take.createdTimestamp,
+        deleted = null,
+        played = false,
+        checkingStatus = CheckingStatus.UNCHECKED,
+        checksum = null,
+        markers = emptyList(),
+        id = take.id ?: 0
     )
 
-    private fun mockChapter(sort: Int, title: String, label: String, chunks: List<ChunkRecord>): Chapter {
+    private fun mockChapter(sort: Int, title: String, label: String, chunks: List<Content>): Chapter {
         val id = lastId.incrementAndGet()
-        previewStore.layouts[ChapterId(id)] = ChapterLayout(chunks = chunks)
+        previewStore.chunks[id] = chunks
+        val meta = Content(
+            sort = 0, labelKey = "chapter", start = sort, end = sort, text = null, format = null,
+            type = ContentType.META, draftNumber = 1, id = lastId.incrementAndGet()
+        )
         return Chapter(
-            id = ChapterId(id),
+            id = id,
             sort = sort,
             title = title,
             label = label,
-            audio = AssociatedAudio(ChapterAudioId(id), AudioState.EMPTY, previewStore, previewWriter),
+            audio = AssociatedAudio(meta, AudioState.EMPTY, previewStore),
             resources = emptyList(),
             subtreeResources = emptyList(),
-            store = previewStore,
-            writer = previewWriter
+            store = previewStore
         )
     }
 
-    /** The preview chapters' chunk layouts. Every change is refused. */
+    /** The preview chapters' chunk rows and their takes. Every change is refused. */
     private class PreviewStore : WorkbookStore {
-        val layouts = mutableMapOf<ChapterId, ChapterLayout>()
+        val chunks = mutableMapOf<Int, List<Content>>()
+        val takes = mutableMapOf<Int, List<Take>>()
 
-        override suspend fun loadAudio(owner: ElementId) = AudioState.EMPTY
-        override suspend fun loadChunks(chapter: ChapterId) = layouts.getValue(chapter)
-        override suspend fun addTake(owner: ElementId, take: Take): Take = refuse()
-        override suspend fun setSelected(owner: ElementId, take: TakeId?) = refuse()
-        override suspend fun markDeleted(take: TakeId, on: LocalDate, clearSelectionOf: ElementId?) = refuse()
-        override suspend fun restore(take: TakeId) = refuse()
-        override suspend fun setChecking(take: TakeId, checking: TakeCheckingState) = refuse()
-        override suspend fun clearChunks(chapter: ChapterId, type: ContentType) = refuse()
-        override suspend fun addChunks(chapter: ChapterId, rows: List<Content>) = refuse()
+        override suspend fun getTakes(content: Content) = takes[content.id].orEmpty()
+        override suspend fun getChunks(chapter: Int) = chunks.getValue(chapter)
+        override suspend fun insertTake(content: Content, take: Take): Take = refuse()
+        override suspend fun selectTake(content: Content, take: Take?) = refuse()
+        override suspend fun updateTake(content: Content, take: Take, deselect: Boolean) = refuse()
+        override suspend fun clearChunks(chapter: Int) = refuse()
+        override suspend fun addChunks(chapter: Int, chunks: List<Content>) = refuse()
 
         private fun refuse(): Nothing = throw UnsupportedOperationException("Previews do not save.")
     }

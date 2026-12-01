@@ -44,7 +44,7 @@ import java.io.File
  *
  * ### Threading
  * The file system work — take number, naming (which reads chapter/chunk counts), take creation
- * and the copy — runs on [Dispatchers.IO]; the save runs on the workbook's writer.
+ * and the copy — runs on [Dispatchers.IO]; the save runs in the element's `AssociatedAudio`.
  */
 class SaveAudioAsNewTake(
     private val takeCreator: TakeCreator
@@ -89,7 +89,7 @@ class SaveAudioAsNewTake(
             newTake
         }
 
-        // Saved and selected in one transaction, so nothing can select it before it has an id.
+        // Saved and selected in one step, so nothing can select it before it has an id.
         return try {
             audio.insertTake(newTake)
         } catch (e: CancellationException) {

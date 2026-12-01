@@ -42,7 +42,7 @@ import org.slf4j.LoggerFactory
  * without reading every chapter's rows. After that, [state] holds the chapter's chunks as one value.
  */
 class Chapter(
-    val id: ChapterId,
+    val id: Int,
     override val sort: Int,
     override val title: String,
     override val label: String,
@@ -50,9 +50,8 @@ class Chapter(
     override val resources: List<ResourceGroup>,
     override val subtreeResources: List<ResourceMetadata>,
     private val store: WorkbookStore,
-    private val writer: WorkbookWriter,
-    /** The resources of the chunk with this id; a chunk built after a rechunk looks its own up. */
-    private val chunkResources: (ChunkId) -> List<ResourceGroup> = { emptyList() }
+    /** The resources of the chunk with this row; a chunk built after a rechunk looks its own up. */
+    private val chunkResources: (Content) -> List<ResourceGroup> = { emptyList() }
 ) : BookElement, BookElementContainer, Recordable {
 
     override val contentType: ContentType = ContentType.META
@@ -64,16 +63,17 @@ class Chapter(
     /** The active chunk layout; [ChapterState.loaded] is false until the chunks are first read. */
     val state: StateFlow<ChapterState> = _state.asStateFlow()
 
-    private val loading = Mutex()
+    /** Serializes loading and changing the chunks: a save and the state update after it run together. */
+    private val lock = Mutex()
 
     /** The chapter's state, loading the chunks first if nothing has read them yet. */
     suspend fun loadedState(): ChapterState {
         if (!_state.value.loaded) {
-            val loadedNow = loading.withLock {
+            val loadedNow = lock.withLock {
                 if (_state.value.loaded) {
                     false
                 } else {
-                    _state.value = layoutState(store.loadChunks(id))
+                    _state.value = chunksState(store.getChunks(id))
                     true
                 }
             }
@@ -111,39 +111,48 @@ class Chapter(
     suspend fun chunkCount(): Int = chunks().count { it.contentType == ContentType.TEXT }
 
     /** Deletes the chapter's chunks and their takes. */
-    suspend fun resetChunks(): Unit = writer.save {
+    suspend fun resetChunks(): Unit = lock.withLock {
         store.clearChunks(id)
         _state.value = ChapterState(chunks = emptyList(), loaded = true)
     }
 
     /** Adds [rows] as the chapter's chunks, linked to their source rows. */
-    suspend fun addChunks(rows: List<Content>): Unit = writer.save {
+    suspend fun addChunks(rows: List<Content>): Unit = lock.withLock {
         store.addChunks(id, rows)
-        _state.value = layoutState(store.loadChunks(id))
+        _state.value = chunksState(store.getChunks(id))
     }
 
     fun hasSelectedAudio() = audio.getSelectedTake() != null
 
     fun getSelectedTake() = audio.getSelectedTake()
 
-    private fun layoutState(layout: ChapterLayout): ChapterState =
+    /** The chunks of [rows], each with its takes. */
+    private suspend fun chunksState(rows: List<Content>): ChapterState =
         ChapterState(
-            chunks = layout.chunks.map { record ->
+            chunks = rows.map { row ->
                 Chunk(
-                    id = record.id,
-                    sort = record.sort,
-                    label = record.label,
-                    start = record.start,
-                    end = record.end,
-                    bridged = record.bridged,
-                    contentType = record.contentType,
-                    textItem = record.textItem,
-                    resources = chunkResources(record.id),
-                    audio = AssociatedAudio(record.id, record.audio, store, writer)
+                    id = row.id,
+                    sort = row.sort,
+                    label = row.labelKey,
+                    start = row.start,
+                    end = row.end,
+                    bridged = row.bridged,
+                    contentType = row.type,
+                    textItem = textItem(row),
+                    resources = chunkResources(row),
+                    audio = AssociatedAudio(row, AudioState(store.getTakes(row), row.selectedTake?.id), store)
                 )
             },
             loaded = true
         )
+
+    private fun textItem(content: Content): TextItem {
+        return content.format?.let { format ->
+            content.text?.let { text ->
+                TextItem(text, MimeType.of(format))
+            }
+        } ?: TextItem("", MimeType.USFM)
+    }
 
     override fun hashCode(): Int {
         return Objects.hash(

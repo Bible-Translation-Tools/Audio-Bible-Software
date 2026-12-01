@@ -24,7 +24,7 @@ import org.bibletranslationtools.otter.common.domain.content.ResourceRecordable
 
 /** A chunk (or verse) of a chapter: one row of the chapter's chunk layout, with its takes. */
 class Chunk internal constructor(
-    val id: ChunkId,
+    val id: Int,
     override val sort: Int,
     override val label: String,
     val start: Int,

@@ -43,30 +43,25 @@ import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
+import org.bibletranslationtools.otter.common.data.workbook.AudioState
 import org.bibletranslationtools.otter.common.data.workbook.Book
-import org.bibletranslationtools.otter.common.data.workbook.ChapterAudioId
-import org.bibletranslationtools.otter.common.data.workbook.ChapterId
 import org.bibletranslationtools.otter.common.data.workbook.Resource
-import org.bibletranslationtools.otter.common.data.workbook.ResourceComponentId
 import org.bibletranslationtools.otter.common.data.workbook.ResourceGroup
 import org.bibletranslationtools.otter.common.data.workbook.TextItem
 import org.bibletranslationtools.otter.common.data.workbook.Translation
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
-import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
-import org.bibletranslationtools.otter.common.data.workbook.WorkbookWriter
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Opens workbooks: builds a project's node tree over the [WorkbookStore] and keeps one live copy per
- * project, so every screen that opens a project gets the same objects.
+ * Opens workbooks: builds a project's node tree and keeps one live copy per project, so every screen
+ * that opens a project gets the same objects.
  *
- * Nothing here subscribes to anything or saves anything. The nodes save themselves through the store,
- * under the workbook's own writer.
+ * Nothing here subscribes to anything or saves anything. The nodes save themselves through [db], as
+ * their [org.bibletranslationtools.otter.common.data.workbook.WorkbookStore].
  */
 class WorkbookRepository(
     private val directoryProvider: IDirectoryProvider,
-    private val db: IWorkbookDatabaseAccessors,
-    private val store: WorkbookStore
+    private val db: IWorkbookDatabaseAccessors
 ) : IWorkbookRepository {
 
     constructor(
@@ -75,8 +70,7 @@ class WorkbookRepository(
         contentRepository: IContentRepository,
         resourceRepository: IResourceRepository,
         resourceMetadataRepo: IResourceMetadataRepository,
-        takeRepository: ITakeRepository,
-        store: WorkbookStore
+        takeRepository: ITakeRepository
     ) : this(
         directoryProvider,
         WorkbookDatabaseAccessor(
@@ -85,8 +79,7 @@ class WorkbookRepository(
             resourceRepository,
             resourceMetadataRepo,
             takeRepository
-        ),
-        store
+        )
     )
 
     /** The open workbooks, by source and target book collection ids. */
@@ -139,13 +132,11 @@ class WorkbookRepository(
     private fun build(source: Collection, target: Collection): Workbook {
         checkNotNull(source.resourceContainer) { "Book collection with id=${source.id} has null resource container" }
         checkNotNull(target.resourceContainer) { "Book collection with id=${target.id} has null resource container" }
-        val writer = WorkbookWriter()
-        val sourceBook = book(source, writer)
-        val targetBook = book(target, writer)
+        val sourceBook = book(source)
+        val targetBook = book(target)
         return Workbook(
             sourceBook,
             targetBook,
-            writer,
             sourceAudioAccessor = {
                 SourceAudioAccessor(directoryProvider, sourceBook.resourceMetadata, sourceBook.slug)
             },
@@ -170,7 +161,7 @@ class WorkbookRepository(
         )
     }
 
-    private fun book(bookCollection: Collection, writer: WorkbookWriter): Book {
+    private fun book(bookCollection: Collection): Book {
         val resourceMetadata = bookCollection.resourceContainer
             ?: throw IllegalStateException("Book collection with id=${bookCollection.id} has null resource container")
         return Book(
@@ -179,7 +170,7 @@ class WorkbookRepository(
             label = bookCollection.labelKey,
             sort = bookCollection.sort,
             slug = bookCollection.slug,
-            loadChapters = { chapters(bookCollection, writer) },
+            loadChapters = { chapters(bookCollection) },
             resourceMetadata = resourceMetadata,
             linkedResources = db.getLinkedResourceMetadata(resourceMetadata),
             subtreeResources = db.getSubtreeResourceMetadata(bookCollection),
@@ -187,70 +178,62 @@ class WorkbookRepository(
         )
     }
 
-    private suspend fun chapters(bookCollection: Collection, writer: WorkbookWriter) = withContext(Dispatchers.IO) {
+    private suspend fun chapters(bookCollection: Collection) = withContext(Dispatchers.IO) {
         db.getChildren(bookCollection).blockingGet().map { chapterCollection ->
             val meta = db.getCollectionMetaContent(chapterCollection).blockingGet()
-            val audioOwner = ChapterAudioId(meta.id)
             Chapter(
-                id = ChapterId(chapterCollection.id),
+                id = chapterCollection.id,
                 sort = chapterCollection.sort,
                 title = chapterCollection.titleKey,
                 label = chapterCollection.labelKey,
-                audio = AssociatedAudio(audioOwner, store.loadAudio(audioOwner), store, writer),
-                resources = resourceGroups(db.getResourceMetadata(chapterCollection), writer) { meta ->
+                audio = associatedAudio(meta),
+                resources = resourceGroups(db.getResourceMetadata(chapterCollection)) { meta ->
                     db.getResources(chapterCollection, meta)
                 },
                 subtreeResources = db.getSubtreeResourceMetadata(chapterCollection),
-                store = store,
-                writer = writer,
+                store = db,
                 chunkResources = { chunk ->
-                    resourceGroups(db.getResourceMetadata(contentStub(chunk.contentRaw)), writer) { meta ->
-                        db.getResources(contentStub(chunk.contentRaw), meta)
-                    }
+                    resourceGroups(db.getResourceMetadata(chunk)) { meta -> db.getResources(chunk, meta) }
                 }
             )
         }
     }
 
+    /** [content]'s takes and selection, as stored. */
+    private suspend fun associatedAudio(content: Content) =
+        AssociatedAudio(content, AudioState(db.getTakes(content), content.selectedTake?.id), db)
+
     /** One group per resource container, each loading its resources the first time it is read. */
     private fun resourceGroups(
         metadata: List<org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata>,
-        writer: WorkbookWriter,
         contentsOf: (org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata) -> io.reactivex.Observable<Content>
     ): List<ResourceGroup> = metadata.map { meta ->
         ResourceGroup(meta) {
             val contents = withContext(Dispatchers.IO) { contentsOf(meta).toList().blockingGet() }
-            resources(contents, meta.identifier, writer)
+            resources(contents, meta.identifier)
         }
     }
 
     /** Each title, with the body that follows it if there is one. */
-    private suspend fun resources(contents: List<Content>, identifier: String, writer: WorkbookWriter): List<Resource> =
+    private suspend fun resources(contents: List<Content>, identifier: String): List<Resource> =
         contents.mapIndexedNotNull { i, item ->
             if (item.type != ContentType.TITLE) return@mapIndexedNotNull null
             val body = contents.getOrNull(i + 1)?.takeIf { it.type == ContentType.BODY }
             Resource(
-                title = component(item, ContentType.TITLE, identifier, writer),
-                body = body?.let { component(it, ContentType.BODY, identifier, writer) }
+                title = component(item, ContentType.TITLE, identifier),
+                body = body?.let { component(it, ContentType.BODY, identifier) }
             )
         }
 
-    private suspend fun component(content: Content, type: ContentType, identifier: String, writer: WorkbookWriter): Resource.Component {
-        val owner = ResourceComponentId(content.id)
+    private suspend fun component(content: Content, type: ContentType, identifier: String): Resource.Component {
         return Resource.Component(
             sort = content.sort,
             textItem = textItem(content),
-            audio = AssociatedAudio(owner, store.loadAudio(owner), store, writer),
+            audio = associatedAudio(content),
             contentType = type,
             label = resourceLabel(type, identifier)
         )
     }
-
-    /** The content row with [id], for the resource lookups that take a [Content]; they read only its id. */
-    private fun contentStub(id: Int) = Content(
-        sort = 0, labelKey = "", start = 0, end = 0, text = null, format = null,
-        type = ContentType.TEXT, draftNumber = 0, id = id
-    )
 
     private fun textItem(content: Content): TextItem {
         return content.format?.let { format ->
