@@ -19,6 +19,7 @@ import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IContentRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository
+import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDescriptorRepository
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.Language
@@ -78,6 +79,7 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
     private val collectionRepository: ICollectionRepository by inject()
     private val contentRepository: IContentRepository by inject()
     private val takeRepository: ITakeRepository by inject()
+    private val workbookRepository: IWorkbookRepository by inject()
     private val workbookDescriptorRepository: IWorkbookDescriptorRepository by inject()
     private val importProjectUseCase: ImportProjectUseCase by inject()
     private val directoryProvider: ITempFileProvider by inject()
@@ -295,6 +297,9 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
         launchLogged {
             try {
                 withContext(Dispatchers.IO) {
+                    // Closed first: an open workbook saves what it has and refuses later changes,
+                    // so nothing writes into the project's files while they are deleted.
+                    workbookRepository.closeWorkbook(workbookRepository.get(workbook.sourceCollection, workbook.targetCollection))
                     workbookDescriptorRepository.deleteSuspend(listOf(workbook))
                 }
                 loadWorkbooks()

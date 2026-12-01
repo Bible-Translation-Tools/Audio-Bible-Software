@@ -35,6 +35,9 @@ class Workbook(
     val artworkAccessor: ArtworkAccessor by lazy(artworkAccessor)
     val projectFilesAccessor: ProjectFilesAccessor by lazy(projectFilesAccessor)
 
+    /** Refuses later changes and waits for the change in progress to be saved. */
+    suspend fun close() = writer.close()
+
     val modifiedTs = target.modifiedTs
     val sourceMetadataSlug: String
         get() = source.resourceMetadata.identifier

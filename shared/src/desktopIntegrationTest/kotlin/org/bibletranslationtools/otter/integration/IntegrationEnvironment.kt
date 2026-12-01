@@ -413,7 +413,7 @@ class IntegrationEnvironment private constructor(
             null
         ).blockingGet()
         assertEquals(ExportResult.SUCCESS, result, "backing up ${project.slug}")
-        koin.get<IWorkbookRepository>().closeWorkbook(workbook)
+        runBlocking { koin.get<IWorkbookRepository>().closeWorkbook(workbook) }
         return produced!!
     }
 
@@ -524,6 +524,9 @@ class IntegrationEnvironment private constructor(
             .single { it.targetCollection.id == project.id }
         return koin.get<IWorkbookRepository>().get(descriptor.sourceCollection, descriptor.targetCollection)
     }
+
+    /** Closes [workbook] the way the app does when it switches projects. */
+    suspend fun closeWorkbook(workbook: Workbook) = koin.get<IWorkbookRepository>().closeWorkbook(workbook)
 
     /** Chapter [sort] of [workbook]'s target book. */
     suspend fun chapter(workbook: Workbook, sort: Int): Chapter = workbook.target.chapters().single { it.sort == sort }

@@ -19,6 +19,7 @@ class WorkbookWriter {
 
     private val logger = LoggerFactory.getLogger(WorkbookWriter::class.java)
     private val lock = Mutex()
+    private var closed = false
 
     /**
      * Runs [block] under the workbook's lock. [gate] runs inside the lock first; a reason it returns
@@ -26,6 +27,7 @@ class WorkbookWriter {
      */
     suspend fun <T> save(gate: () -> RejectReason? = { null }, block: suspend () -> T): SaveResult<T> =
         lock.withLock {
+            if (closed) return@withLock SaveResult.Rejected(RejectReason.CLOSED)
             gate()?.let { return@withLock SaveResult.Rejected(it) }
             try {
                 SaveResult.Saved(block())
@@ -36,4 +38,9 @@ class WorkbookWriter {
                 SaveResult.Failed(SaveFailure.of(e), e)
             }
         }
+
+    /** Refuses later changes and waits for the one in progress to finish. */
+    suspend fun close() {
+        lock.withLock { closed = true }
+    }
 }

@@ -95,8 +95,9 @@ class WorkbookRepository(
     override fun get(source: Collection, target: Collection): Workbook =
         open.computeIfAbsent(source.id to target.id) { build(source, target) }
 
-    override fun closeWorkbook(workbook: Workbook) {
+    override suspend fun closeWorkbook(workbook: Workbook) {
         open.values.remove(workbook)
+        workbook.close()
     }
 
     override fun getSoftDeletedTakes(book: Book): Single<List<ModelTake>> =
