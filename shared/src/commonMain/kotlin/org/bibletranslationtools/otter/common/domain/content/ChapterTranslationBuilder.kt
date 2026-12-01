@@ -96,7 +96,7 @@ class ChapterTranslationBuilder(
                 createEmpty = false
             ).also {
                 file.copyTo(it.file, overwrite = true)
-            }.let { it.copy(checking = TakeCheckingState(CheckingStatus.VERSE, computeFileChecksum(it.file))) }
+            }.let { it.copy(checkingState = TakeCheckingState(CheckingStatus.VERSE, computeFileChecksum(it.file))) }
         }
     }
 
@@ -121,7 +121,7 @@ class ChapterTranslationBuilder(
      * @param chapter chapter to be compared with
      */
     private fun needNewChapterTake(checksum: String, chapter: Chapter): Boolean {
-        return chapter.audio.getSelectedTake()?.checking?.let {
+        return chapter.audio.getSelectedTake()?.checkingState?.let {
             checksum != it.checksum && it.status != CheckingStatus.VERSE
         } ?: true
     }

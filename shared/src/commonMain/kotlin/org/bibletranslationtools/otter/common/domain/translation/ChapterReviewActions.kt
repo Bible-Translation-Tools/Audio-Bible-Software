@@ -102,7 +102,6 @@ class TakeEditAction(
 
     override suspend fun redo(): SaveResult<Unit> {
         val result = inOrder(
-            { audio.restoreTake(newTake) },
             { audio.selectTake(newTake) },
             { audio.deleteTake(oldTake) }
         )

@@ -100,7 +100,7 @@ class WorkbookBehaviourTest {
 
         val approved = chunk.audio.setChecking(take, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum())).saved()
 
-        assertEquals(CheckingStatus.PEER_EDIT, approved.checking.status)
+        assertEquals(CheckingStatus.PEER_EDIT, approved.checkingState.status)
         assertEquals(CheckingStatus.PEER_EDIT, chunk.checkingStatus())
         assertEquals(passed, env.take(takeId).checkingFk, "the checking status was not saved")
         assertEquals(take.checksum(), env.take(takeId).checksum)

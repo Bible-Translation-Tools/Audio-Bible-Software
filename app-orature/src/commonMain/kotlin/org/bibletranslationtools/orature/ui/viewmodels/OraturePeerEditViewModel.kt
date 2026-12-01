@@ -146,27 +146,8 @@ class OraturePeerEditViewModel(
     fun currentTotalFrames(): Int = totalFrames
     fun currentRecordingWaveform(): FloatArray = activeRenderer?.floatBuffer?.array ?: emptyWave
 
-    /**
-     * Dock: the step's screen entered composition (the screen calls this from a DisposableEffect,
-     * with [onUndock] on leaving). The step's ViewModel outlives the step, so it takes over the page
-     * header's undo and redo here rather than in init.
-     */
-    fun onDock() {
-        docked = true
-        translationVm.setUndoRedoHandlers(::undo, ::redo)
-        translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = actionHistory.canRedo())
-    }
-
-    /** Undock: the step's screen left composition, so it no longer drives the page header. */
-    fun onUndock() {
-        docked = false
-        translationVm.clearUndoRedoHandlers()
-    }
-
-    /** Whether the step's screen is in composition; only then does it drive the page header. */
-    private var docked = false
-
     init {
+        translationVm.setUndoRedoHandlers(::undo, ::redo)
         launchLogged {
             workbookDataStore.activeChunk.collect { chunk -> onChunk(chunk) }
         }
@@ -193,7 +174,7 @@ class OraturePeerEditViewModel(
         stopAll()
         if (chunk?.sort != activeChunk?.sort) {
             actionHistory.clear()
-            publishUndoRedo()
+            translationVm.updateChunkUndoRedo(canUndo = false, canRedo = false)
         }
         activeChunk = chunk
         if (chunk == null) {
@@ -358,7 +339,7 @@ class OraturePeerEditViewModel(
     fun confirmChunk() {
         val chunk = activeChunk ?: return
         val take = chunk.audio.getSelectedTake() ?: return
-        val op = TranslationTakeApproveAction(chunk.audio, take, checkingStatusForStep(), take.checking).apply {
+        val op = TranslationTakeApproveAction(chunk.audio, take, checkingStatusForStep(), take.checkingState).apply {
             setUndoCallback { _uiState.value = _uiState.value.copy(confirmed = false) }
             setRedoCallback { _uiState.value = _uiState.value.copy(confirmed = true) }
         }
@@ -575,7 +556,7 @@ class OraturePeerEditViewModel(
 
     /** The page header's undo and redo follow this step's history as it now stands. */
     private fun publishUndoRedo() {
-        if (docked) translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = actionHistory.canRedo())
+        translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = actionHistory.canRedo())
     }
 
     /** Polls the take player for the playhead position + play/pause state. The target-take waveform

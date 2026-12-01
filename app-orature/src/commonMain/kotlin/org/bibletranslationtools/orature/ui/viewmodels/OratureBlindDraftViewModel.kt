@@ -195,28 +195,9 @@ class OratureBlindDraftViewModel(
     private val recordingActiveFlow = MutableStateFlowOf(false)
     private val emptyWave = FloatArray(RECORD_WIDTH * 2)
 
-    /**
-     * Dock: the step's screen entered composition (the screen calls this from a DisposableEffect,
-     * with [onUndock] on leaving). The step's ViewModel outlives the step, so it takes over the page
-     * header's undo and redo here rather than in init.
-     */
-    fun onDock() {
-        docked = true
+    init {
         // The page header undo/redo route here while this step is active.
         translationVm.setUndoRedoHandlers(::undo, ::redo)
-        translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = actionHistory.canRedo())
-    }
-
-    /** Undock: the step's screen left composition, so it no longer drives the page header. */
-    fun onUndock() {
-        docked = false
-        translationVm.clearUndoRedoHandlers()
-    }
-
-    /** Whether the step's screen is in composition; only then does it drive the page header. */
-    private var docked = false
-
-    init {
         // Follow the shared active-chunk selection (set by the translation VM's steps-drawer nav).
         launchLogged {
             workbookDataStore.activeChunk.collect { chunk -> onChunk(chunk) }
@@ -286,7 +267,7 @@ class OratureBlindDraftViewModel(
         // Undo history is per-chunk (JVM: actionHistory.clear() on chunk change).
         if (chunk?.sort != activeChunk?.sort) {
             actionHistory.clear()
-            publishUndoRedo()
+            translationVm.updateChunkUndoRedo(canUndo = false, canRedo = false)
         }
         activeChunk = chunk
         if (chunk == null) {
@@ -618,8 +599,9 @@ class OratureBlindDraftViewModel(
         val chunk = activeChunk ?: return
         val take = takesById[id]?.let { chunk.audio.take(it.id) } ?: return
         runCatching { takePlayer?.pause() }
+        val wasSelected = chunk.audio.getSelectedTake() == take
         launchLogged {
-            val op = TranslationTakeDeleteAction(chunk, take, ::handlePostDeleteTake)
+            val op = TranslationTakeDeleteAction(chunk, take, wasSelected, ::handlePostDeleteTake)
             saveMessages.report(actionHistory.execute(op))
             publishUndoRedo()
             onChunk(chunk)
@@ -661,7 +643,7 @@ class OratureBlindDraftViewModel(
 
     /** The page header's undo and redo follow this step's history as it now stands. */
     private fun publishUndoRedo() {
-        if (docked) translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = actionHistory.canRedo())
+        translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = actionHistory.canRedo())
     }
 
     private fun stopAll() {

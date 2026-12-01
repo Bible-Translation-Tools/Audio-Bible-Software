@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.*
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
@@ -87,9 +88,9 @@ class Chapter(
     private suspend fun resetStaleChecking(state: ChapterState) {
         state.chunks.forEach { chunk ->
             val take = chunk.audio.getSelectedTake() ?: return@forEach
-            if (take.checking.status == CheckingStatus.UNCHECKED) return@forEach
+            if (take.checkingState.status == CheckingStatus.UNCHECKED) return@forEach
             val current = withContext(Dispatchers.IO) { take.checksum() }
-            if (current != take.checking.checksum) {
+            if (current != take.checkingState.checksum) {
                 chunk.audio.setChecking(take, TakeCheckingState(CheckingStatus.UNCHECKED, null))
             }
         }
@@ -136,15 +137,32 @@ class Chapter(
             loaded = true
         )
 
-    override fun hashCode(): Int = id.hashCode()
+    override fun hashCode(): Int {
+        return Objects.hash(
+            sort,
+            title,
+            label,
+            contentType
+        )
+    }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        if (other !is Chapter) return false
-        return id == other.id
+        if (javaClass != other?.javaClass) return false
+
+        other as Chapter
+
+        if (sort != other.sort) return false
+        if (title != other.title) return false
+        if (label != other.label) return false
+        if (contentType != other.contentType) return false
+
+        return true
     }
 
-    override fun toString(): String = "Chapter(sort=$sort, title=$title, label=$label)"
+    override fun toString(): String {
+        return "Chapter(sort=$sort, title=$title, label=$label, textItem=$textItem, contentType=$contentType)"
+    }
 }
 
 /** A chapter's chunks, as one value. */

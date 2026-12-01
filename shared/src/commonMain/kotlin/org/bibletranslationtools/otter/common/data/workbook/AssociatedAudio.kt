@@ -83,7 +83,7 @@ class AssociatedAudio(
         store.markDeleted(id, today, clearSelectionOf = owner.takeIf { wasSelected })
         _state.update { s ->
             s.copy(
-                takes = s.takes.map { if (it.id == take.id) it.copy(deletedOn = today) else it },
+                takes = s.takes.map { if (it.id == take.id) it.copy(deletedTimestamp = today) else it },
                 selected = s.selected.takeUnless { it == take.id }
             )
         }
@@ -92,7 +92,7 @@ class AssociatedAudio(
     /** Undoes [deleteTake]. Does not select the take again; call [selectTake] for that. */
     suspend fun restoreTake(take: Take): SaveResult<Unit> = writer.save(savedGate(take)) {
         store.restore(take.id!!)
-        _state.update { s -> s.copy(takes = s.takes.map { if (it.id == take.id) it.copy(deletedOn = null) else it }) }
+        _state.update { s -> s.copy(takes = s.takes.map { if (it.id == take.id) it.copy(deletedTimestamp = null) else it }) }
     }
 
     /**
@@ -102,7 +102,7 @@ class AssociatedAudio(
     suspend fun setChecking(take: Take, checking: TakeCheckingState): SaveResult<Take> = writer.save(savedGate(take)) {
         val id = take.id!!
         store.setChecking(id, checking)
-        val updated = (take(id) ?: take).copy(checking = checking)
+        val updated = (take(id) ?: take).copy(checkingState = checking)
         _state.update { s -> s.copy(takes = s.takes.map { if (it.id == take.id) updated else it }) }
         updated
     }
