@@ -45,9 +45,6 @@ enum class SaveFailure {
 
 /** Why the workbook refused a change without trying to save it. */
 enum class RejectReason {
-    /** The workbook has been closed. */
-    CLOSED,
-
     /** The take has not been saved, so it has no id to change. */
     UNSAVED
 }

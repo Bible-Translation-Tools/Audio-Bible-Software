@@ -2,7 +2,6 @@ package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -14,10 +13,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
-import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
-import org.bibletranslationtools.otter.common.data.primitives.Collection
-import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.data.primitives.ContainerType
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
@@ -69,10 +64,6 @@ class EditionChangeViewModelTest {
 
     private val upgrade = mockk<UpgradeBookEdition>(relaxed = true)
     private val preferences = mockk<IAppPreferences>(relaxed = true)
-    private val workbookRepository = mockk<IWorkbookRepository>(relaxed = true)
-    private val collectionRepository = mockk<ICollectionRepository>(relaxed = true)
-    private val bookCollection = mockk<Collection>(relaxed = true)
-    private val workbook = mockk<Workbook>(relaxed = true)
 
     private fun startWith(nav: ActiveNavState) {
         coEvery { upgrade.editionState(projectBook) } returns BookEditionState(
@@ -80,11 +71,9 @@ class EditionChangeViewModelTest {
         )
         coEvery { upgrade.plan(projectBook, v2407) } returns plan
         every { preferences.navState } returns flowOf(nav)
-        coEvery { collectionRepository.getProjectSuspend(projectBook) } returns bookCollection
-        coEvery { workbookRepository.getWorkbookSuspend(bookCollection) } returns workbook
     }
 
-    private fun viewModel() = EditionChangeViewModel(projectBook, upgrade, preferences, workbookRepository, collectionRepository)
+    private fun viewModel() = EditionChangeViewModel(projectBook, upgrade, preferences)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -130,11 +119,7 @@ class EditionChangeViewModelTest {
         val done = assertIs<EditionChangeState.Done>(applied(viewModel))
 
         assertEquals(listOf(19), done.heldBack)
-        // The book's open workbook closes before its chapters change underneath it.
-        coVerifyOrder {
-            workbookRepository.closeWorkbook(workbook)
-            upgrade.apply(plan)
-        }
+        coVerify { upgrade.apply(plan) }
         coVerify { preferences.setActiveWorkbook(newSourceBook, projectBook) }
         coVerify { preferences.setActiveChapter(19) }
     }

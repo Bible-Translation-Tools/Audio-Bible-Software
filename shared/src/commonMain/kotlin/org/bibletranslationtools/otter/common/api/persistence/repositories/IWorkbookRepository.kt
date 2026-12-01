@@ -33,11 +33,7 @@ interface IWorkbookRepository {
     fun getProjects(): Single<List<Workbook>>
     fun getProjects(translation: Translation): Single<List<Workbook>>
     fun getWorkbook(project: Collection): Maybe<Workbook>
-    /**
-     * Closes [workbook]: it refuses later changes, the change in progress is saved first, and the
-     * next [get] for its project builds a fresh copy from storage.
-     */
-    suspend fun closeWorkbook(workbook: Workbook)
+    fun closeWorkbook(workbook: Workbook)
 
     suspend fun getSoftDeletedTakesSuspend(book: Book): List<Take>
     suspend fun getProjectsSuspend(): List<Workbook>

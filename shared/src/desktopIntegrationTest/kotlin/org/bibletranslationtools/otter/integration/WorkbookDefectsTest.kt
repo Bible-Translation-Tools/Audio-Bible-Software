@@ -5,8 +5,6 @@ import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
-import org.bibletranslationtools.otter.common.data.workbook.RejectReason
-import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -123,20 +121,5 @@ class WorkbookDefectsTest {
 
         assertNull(env.takeOrNull(takeId))
         assertFalse(file.exists(), "the old take's audio was left on disk with no row")
-    }
-
-    @Test
-    fun `a closed workbook saves nothing`() = runBlocking<Unit> {
-        val takeId = env.addTake(project, 1, 1)
-        val workbook = env.workbook(project)
-        val take = env.workbookTake(workbook, 1, 1, takeId)
-        val chunk = env.verseChunk(workbook, 1, 1)
-
-        env.closeWorkbook(workbook)
-        val result = chunk.audio.selectTake(take)
-
-        assertEquals(SaveResult.Rejected(RejectReason.CLOSED), result)
-        assertNull(chunk.audio.getSelectedTake(), "a refused change still showed in memory")
-        assertEquals(null, env.selectedTakeOn(project, 1, 1), "a change to a closed workbook was saved")
     }
 }

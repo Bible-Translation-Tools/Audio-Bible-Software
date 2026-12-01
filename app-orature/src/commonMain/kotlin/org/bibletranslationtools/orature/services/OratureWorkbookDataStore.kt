@@ -1,16 +1,13 @@
 package org.bibletranslationtools.orature.services
 
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
-import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import org.bibletranslationtools.otter.common.domain.project.InitializeProjectFiles
 
 /**
@@ -76,33 +73,6 @@ class OratureWorkbookDataStore(
         _activeChapter.value = null
         _activeChunk.value = null
         return initializeProjectFiles.execute(workbook, mode)
-    }
-
-    /**
-     * Closes the open project's workbook, which waits for a change being saved and refuses any
-     * after it. For closing the app.
-     */
-    suspend fun close() = withContext(NonCancellable) {
-        _activeWorkbook.value?.let { workbookRepository.closeWorkbook(it) }
-        _activeWorkbook.value = null
-        _activeChapter.value = null
-        _activeChunk.value = null
-    }
-
-    /**
-     * Closes [project]'s workbook (the repository's live copy) before its files are deleted or reset,
-     * so nothing writes to the project while it goes. A project whose books cannot be built has no
-     * workbook to close, and must still be deletable.
-     */
-    suspend fun closeProject(project: WorkbookDescriptor) = withContext(NonCancellable) {
-        val live = runCatching { workbookRepository.get(project.sourceCollection, project.targetCollection) }
-            .getOrNull() ?: return@withContext
-        if (live === _activeWorkbook.value) {
-            _activeWorkbook.value = null
-            _activeChapter.value = null
-            _activeChunk.value = null
-        }
-        workbookRepository.closeWorkbook(live)
     }
 
     /** Set the active chapter and remember it for [workbookDescriptorId] (JVM: `updateLastSelectedChapter`). */
