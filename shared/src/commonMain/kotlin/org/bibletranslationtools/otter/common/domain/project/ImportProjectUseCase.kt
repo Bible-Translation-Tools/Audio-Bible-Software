@@ -20,7 +20,7 @@ package org.bibletranslationtools.otter.common.domain.project
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.rx2.rxSingle
+import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.InstalledSourceEditions
 import org.bibletranslationtools.otter.common.domain.project.importer.EditionFingerprinter
@@ -82,16 +82,9 @@ class ImportProjectUseCase(
         file: File,
         callback: ProjectImporterCallback?,
         options: ImportOptions? = null
-    ): Single<ImportResult> = rxSingle { importSuspend(file, callback, options) }
-
-    /** Suspending [import]. It never throws: a failure comes back as an [ImportResult]. */
-    suspend fun importSuspend(
-        file: File,
-        callback: ProjectImporterCallback?,
-        options: ImportOptions? = null
-    ): ImportResult =
-        runCatching {
-            val importer = withContext(Dispatchers.IO) {
+    ): Single<ImportResult> {
+        return Single
+            .fromCallable {
                 val format = try {
                     ProjectFormatIdentifier.getProjectFormat(file)
                 } catch (e: IllegalArgumentException) {
@@ -100,25 +93,37 @@ class ImportProjectUseCase(
                 }
                 getImporter(format)
             }
-            importer.importSuspend(file, callback, options)
-        }.getOrElse { error ->
-            // An importer (or the format/importer selection above) can carry a specific
-            // ImportResult via ImportException — surface that rather than a blanket FAILED.
-            val carried = error.castOrFindImportException()?.result
-            if (carried != null) {
-                logger.warn("Could not import project file: $file (result=$carried)", error)
-                carried
-            } else {
-                logger.error(
-                    "Failed to import project file: $file. See exception detail below.",
-                    error
-                )
-                ImportResult.FAILED
+            .flatMap {
+                it.import(file, callback, options)
             }
-        }
+            .onErrorReturn { error ->
+                // An importer (or the format/importer selection above) can carry a specific
+                // ImportResult via ImportException — surface that rather than a blanket FAILED.
+                val carried = error.castOrFindImportException()?.result
+                if (carried != null) {
+                    logger.warn("Could not import project file: $file (result=$carried)", error)
+                    carried
+                } else {
+                    logger.error(
+                        "Failed to import project file: $file. See exception detail below.",
+                        error
+                    )
+                    ImportResult.FAILED
+                }
+            }
+    }
 
     fun import(file: File): Single<ImportResult> {
         return import(file, null, null)
+    }
+
+    /** Suspending [import]. It runs the Rx one until the importers are ported. */
+    suspend fun importSuspend(
+        file: File,
+        callback: ProjectImporterCallback?,
+        options: ImportOptions? = null
+    ): ImportResult = withContext(Dispatchers.IO) {
+        import(file, callback, options).await()
     }
 
     fun sideloadSource(language: Language): Completable {
@@ -158,13 +163,10 @@ class ImportProjectUseCase(
      * Whether the source edition in [file] is already installed: the same edition, not just some
      * edition of the same source. The file is only parsed when some edition of it is installed.
      */
-    fun isAlreadyImported(file: File): Boolean = runBlocking { isAlreadyImportedSuspend(file) }
-
-    /** Suspending [isAlreadyImported]. */
-    suspend fun isAlreadyImportedSuspend(file: File): Boolean = withContext(Dispatchers.IO) {
+    fun isAlreadyImported(file: File): Boolean = runBlocking(Dispatchers.IO) {
         val dublinCore = ResourceContainer.load(file, true).use { it.manifest.dublinCore }
         val languageSlug = dublinCore.language.identifier
-        if (installedEditions.editionsOf(languageSlug, dublinCore.identifier).isEmpty()) return@withContext false
+        if (installedEditions.editionsOf(languageSlug, dublinCore.identifier).isEmpty()) return@runBlocking false
         val fingerprint = fingerprinter.fingerprint(file)
         installedEditions.findSameEdition(languageSlug, dublinCore.identifier, dublinCore.creator, fingerprint) != null
     }

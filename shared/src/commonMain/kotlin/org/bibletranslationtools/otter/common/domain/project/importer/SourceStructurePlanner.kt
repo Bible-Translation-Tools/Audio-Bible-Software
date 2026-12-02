@@ -1,7 +1,5 @@
 package org.bibletranslationtools.otter.common.domain.project.importer
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IVersificationRepository
 import org.bibletranslationtools.otter.common.collections.OtterTree
 import org.bibletranslationtools.otter.common.collections.OtterTreeNode
@@ -62,30 +60,25 @@ class SourceStructurePlanner(
 ) {
     private val logger = LoggerFactory.getLogger(SourceStructurePlanner::class.java)
 
-    suspend fun plan(
-        container: ResourceContainer,
-        parsedTree: OtterTree<CollectionOrContent>
-    ): SourceStructurePlan = withContext(Dispatchers.IO) {
-        val match = detect(container, parsedTree) ?: return@withContext SourceStructurePlan(parsedTree, null)
+    fun plan(container: ResourceContainer, parsedTree: OtterTree<CollectionOrContent>): SourceStructurePlan {
+        val match = detect(container, parsedTree) ?: return SourceStructurePlan(parsedTree, null)
 
         val templateBooks = read(TEMPLATE_BOOKS_VERSIFICATION)?.getBookSlugs().orEmpty()
         val tree = fillStructureGaps(parsedTree, match.versification, templateBooks) { book ->
             treeBuilder.bookTree(match.versification, container, book, match.code)
         }
-        SourceStructurePlan(tree, match)
+        return SourceStructurePlan(tree, match)
     }
 
     /**
      * The standard versification [parsedTree]'s text best fits, or null when [container] names no
      * versification (so isn't versified Bible text) or none could be read.
      */
-    suspend fun detect(container: ResourceContainer, parsedTree: OtterTree<CollectionOrContent>): VersificationMatch? {
+    fun detect(container: ResourceContainer, parsedTree: OtterTree<CollectionOrContent>): VersificationMatch? {
         val declared = container.manifest.projects.firstOrNull()?.versification
         if (declared.isNullOrBlank()) return null
 
-        val candidates = StandardVersifications.all.mapNotNull { code ->
-            read(code)?.let { code to it }
-        }
+        val candidates = StandardVersifications.all.mapNotNull { code -> read(code)?.let { code to it } }
         val match = VersificationDetector.detect(textStructureOf(parsedTree), candidates)
         if (match == null) {
             logger.warn("No standard versification could be read; importing the source text as parsed")
@@ -98,8 +91,8 @@ class SourceStructurePlanner(
         return match
     }
 
-    private suspend fun read(code: String): Versification? =
-        runCatching { versificationRepository.getVersificationSuspend(code) }
+    private fun read(code: String): Versification? =
+        runCatching { versificationRepository.getVersification(code).blockingGet() }
             .onFailure { logger.error("Could not read versification '$code'", it) }
             .getOrNull()
 

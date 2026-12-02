@@ -20,8 +20,7 @@ package org.bibletranslationtools.otter.common.domain.project.importer
 
 import io.reactivex.Single
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.rxSingle
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.rx2.rxMaybe
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
@@ -55,55 +54,52 @@ class ExistingSourceImporter(
         file: File,
         callback: ProjectImporterCallback?,
         options: ImportOptions?
-    ): Single<ImportResult> = rxSingle { importSuspend(file, callback, options) }
-
-    override suspend fun importSuspend(
-        file: File,
-        callback: ProjectImporterCallback?,
-        options: ImportOptions?
-    ): ImportResult {
-        val installed = findSameEdition(file)
-            ?: return passToNextImporterSuspend(file, callback, options)
-
-        callback?.onNotifyProgress(localizeKey = "importing_source_audio", percent = 50.0)
-        logger.info("${file.name} is an installed edition (${installed.path}); merging its media")
-        val result = mergeIntoInstalledEdition(file, installed)
-        if (result == ImportResult.SUCCESS) {
-            callback?.onNotifySuccess(language = installed.language.name)
-        } else {
-            callback?.onError(file.name)
-        }
-        return result
+    ): Single<ImportResult> {
+        return findSameEdition(file)
+            .flatMap { installed ->
+                callback?.onNotifyProgress(localizeKey = "importing_source_audio", percent = 50.0)
+                logger.info("${file.name} is an installed edition (${installed.path}); merging its media")
+                mergeIntoInstalledEdition(file, installed)
+                    .doOnSuccess { result ->
+                        if (result == ImportResult.SUCCESS) {
+                            callback?.onNotifySuccess(language = installed.language.name)
+                        } else {
+                            callback?.onError(file.name)
+                        }
+                    }
+                    .toMaybe()
+            }
+            .switchIfEmpty(Single.defer { passToNextImporter(file, callback, options) })
     }
 
     /**
      * The installed edition [file] is, if any. The file is only parsed when some edition of the
      * same source is installed; a file that can't be read is left to the next importer.
      */
-    private suspend fun findSameEdition(file: File): ResourceMetadata? = withContext(Dispatchers.IO) {
+    private fun findSameEdition(file: File) = rxMaybe(Dispatchers.IO) {
         val dublinCore = runCatching {
             ResourceContainer.load(file, OtterResourceContainerConfig()).use { it.manifest.dublinCore }
-        }.getOrNull() ?: return@withContext null
+        }.getOrNull() ?: return@rxMaybe null
         val languageSlug = dublinCore.language.identifier
-        if (installedEditions.editionsOf(languageSlug, dublinCore.identifier).isEmpty()) return@withContext null
+        if (installedEditions.editionsOf(languageSlug, dublinCore.identifier).isEmpty()) return@rxMaybe null
 
         val fingerprint = runCatching { fingerprinter.fingerprint(file) }
             .onFailure { logger.error("Could not fingerprint ${file.name}", it) }
-            .getOrNull() ?: return@withContext null
+            .getOrNull() ?: return@rxMaybe null
         installedEditions.findSameEdition(languageSlug, dublinCore.identifier, dublinCore.creator, fingerprint)
     }
 
-    private suspend fun mergeIntoInstalledEdition(file: File, installed: ResourceMetadata): ImportResult =
-        try {
-            withContext(Dispatchers.IO) {
+    private fun mergeIntoInstalledEdition(file: File, installed: ResourceMetadata): Single<ImportResult> =
+        Single
+            .fromCallable {
                 MediaMerge.merge(ResourceContainer.load(file), ResourceContainer.load(installed.path))
                 ResourceContainer.load(file).use { incoming ->
-                    resourceMetadataRepository.updateSuspend(installed, incoming)
+                    resourceMetadataRepository.update(installed, incoming).blockingAwait()
                 }
+                ImportResult.SUCCESS
             }
-            ImportResult.SUCCESS
-        } catch (e: Exception) {
-            logger.error("Merging ${file.name} into ${installed.path} failed", e)
-            ImportResult.FAILED
-        }
+            .onErrorReturn {
+                logger.error("Merging ${file.name} into ${installed.path} failed", it)
+                ImportResult.FAILED
+            }
 }
