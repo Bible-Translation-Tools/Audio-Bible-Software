@@ -61,14 +61,7 @@ class ChapterTranslationBuilder(
                     chapter.audio.setChecking(existing, TakeCheckingState(CheckingStatus.VERSE, existingChecksum))
                 } else {
                     val newTake = newChapterTake(workbook, chapter, compiled)
-                    try {
-                        chapter.audio.insertTake(newTake)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.IO) { newTake.file.delete() }
-                        throw e
-                    }
+                    chapter.audio.insertTake(newTake)
                 }
                 logger.info("Chapter ${chapter.sort} compiled successfully.")
                 return result

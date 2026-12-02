@@ -30,7 +30,7 @@ interface WorkbookStore {
      */
     suspend fun updateTake(content: Content, take: Take, deselect: Boolean = false)
 
-    /** Deletes the chapter's text rows and their takes, then the takes' audio files. */
+    /** Deletes the chapter's text takes' rows and expired takes, then the chapter's text rows. */
     suspend fun clearChunks(chapter: Int)
 
     /** Adds [chunks] to the chapter, linked to their source rows. */

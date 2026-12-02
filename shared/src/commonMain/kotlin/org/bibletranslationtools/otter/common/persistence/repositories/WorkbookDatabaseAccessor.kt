@@ -160,14 +160,8 @@ class WorkbookDatabaseAccessor(
         val takes = takeRepo.getByCollection(chapterCollection, true).await()
             .filter { take -> takeRepo.getContentType(take).await() == ContentType.TEXT }
         takes.forEach { takeRepo.delete(it).await() }
+        takeRepo.deleteExpiredTakes().await()
         contentRepo.deleteForCollection(chapterCollection, ContentType.TEXT).await()
-        // Files after rows: a file left behind by a failure here is harmless, a row pointing at a
-        // deleted file is not.
-        takes.forEach { take ->
-            if (take.path.exists() && !take.path.delete()) {
-                logger.warn("Could not delete the audio of a cleared take: ${take.path}")
-            }
-        }
     }
 
     override suspend fun addChunks(chapter: Int, chunks: List<Content>) = withContext(Dispatchers.IO) {

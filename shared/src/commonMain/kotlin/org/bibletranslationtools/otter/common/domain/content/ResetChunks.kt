@@ -26,7 +26,6 @@ import org.bibletranslationtools.otter.common.OTTER_JSON
 import org.bibletranslationtools.otter.common.data.CHUNKIFICATION
 
 class ResetChunks() {
-    /** Deletes the chapter's chunks and their takes' rows, then their audio. */
     suspend fun resetChapter(accessor: ProjectFilesAccessor, chapter: Chapter) {
         chapter.resetChunks()
     }

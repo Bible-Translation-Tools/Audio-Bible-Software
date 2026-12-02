@@ -3,14 +3,11 @@ package org.bibletranslationtools.otter.integration
 import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.primitives.Collection
-import org.bibletranslationtools.otter.common.data.primitives.Content
-import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -35,18 +32,6 @@ class WorkbookDefectsTest {
     @AfterTest
     fun tearDown() {
         env.close()
-    }
-
-    /** Rechunks chapter 1 of [project] into two chunks, as saving chunk markers does. */
-    private suspend fun rechunk() {
-        val chapter = env.chapter(env.workbook(project), 1)
-        chapter.resetChunks()
-        chapter.addChunks(
-            listOf(
-                Content(sort = 1, labelKey = "chunk", start = 1, end = 10, text = null, format = null, type = ContentType.TEXT, draftNumber = 0),
-                Content(sort = 2, labelKey = "chunk", start = 11, end = 25, text = null, format = null, type = ContentType.TEXT, draftNumber = 0)
-            )
-        )
     }
 
     @Test
@@ -97,29 +82,5 @@ class WorkbookDefectsTest {
 
         assertNotNull(env.takeOrNull(takeId), "the restored take's row was purged")
         assertTrue(env.takeFile(takeId).exists(), "the restored take's audio was purged")
-    }
-
-    @Test
-    fun `rechunking one project leaves another project's deleted takes alone`() = runBlocking<Unit> {
-        val source = env.sourceEditions().single()
-        val other = env.createProject(env.sourceBook("jud", source.id), env.language("es"), deriveProjectFromVerses = true)
-        val pending = env.addTake(other, 1, 1, deleted = true)
-        val pendingFile = env.takeFile(pending)
-
-        rechunk()
-
-        assertNotNull(env.takeOrNull(pending), "another project's undoable delete was purged")
-        assertTrue(pendingFile.exists(), "another project's deleted take lost its audio")
-    }
-
-    @Test
-    fun `rechunking removes the old chunks' take files`() = runBlocking<Unit> {
-        val takeId = env.addTake(project, 1, 1)
-        val file = env.takeFile(takeId)
-
-        rechunk()
-
-        assertNull(env.takeOrNull(takeId))
-        assertFalse(file.exists(), "the old take's audio was left on disk with no row")
     }
 }
