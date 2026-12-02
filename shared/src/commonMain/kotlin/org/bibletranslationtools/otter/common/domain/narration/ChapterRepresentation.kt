@@ -20,8 +20,7 @@ package org.bibletranslationtools.otter.common.domain.narration
 
 import io.reactivex.rxkotlin.toObservable
 import io.reactivex.subjects.PublishSubject
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.device.AudioFileReader
 import org.bibletranslationtools.otter.common.data.audio.AudioMarker
@@ -31,7 +30,6 @@ import org.bibletranslationtools.otter.common.data.audio.VerseMarker
 import org.bibletranslationtools.otter.common.data.primitives.BOOK_TITLE_SORT
 import org.bibletranslationtools.otter.common.data.primitives.CHAPTER_TITLE_SORT
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
-import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.AudioFileReaderProvider
 import org.bibletranslationtools.otter.common.device.AudioSpec
@@ -48,16 +46,9 @@ import kotlinx.serialization.json.Json
 private const val ACTIVE_VERSES_FILE_NAME = "active_verses.json"
 private const val CHAPTER_NARRATION_FILE_NAME = "chapter_narration.pcm"
 
-/**
- * Built with [load], which reads the chapter's chunks and audio folder first, so that nothing in
- * here has to wait on the workbook.
- */
-internal class ChapterRepresentation private constructor(
+internal class ChapterRepresentation(
     private val workbook: Workbook,
-    private val chapter: Chapter,
-    chunks: List<Chunk>,
-    /** The chapter's audio folder in the project. */
-    private val chapterDir: File
+    private val chapter: Chapter
 ) : AudioFileReaderProvider {
     private val openReaderConnections = mutableListOf<ChapterRepresentationConnection>()
 
@@ -110,13 +101,13 @@ internal class ChapterRepresentation private constructor(
         private set
 
     init {
-        totalVerses = initializeActiveVerses(chunks)
+        totalVerses = initializeActiveVerses()
         initializeWorkingAudioFile()
         initializeSerializedVersesFile()
     }
 
-    private fun initializeActiveVerses(chunks: List<Chunk>): MutableList<VerseNode> {
-        return chunks
+    private fun initializeActiveVerses(): MutableList<VerseNode> {
+        return runBlocking { chapter.chunksSuspend() }
             .map { chunk ->
                 val marker = when (chunk.sort) {
                     BOOK_TITLE_SORT -> BookMarker(workbook.source.slug, 0)
@@ -214,6 +205,7 @@ internal class ChapterRepresentation private constructor(
     }
 
     private fun trimScratchAudio() {
+        val chapterDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
         val newScratchAudio = chapterDir.resolve("new_$CHAPTER_NARRATION_FILE_NAME")
 
         newScratchAudio.outputStream().use { writer ->
@@ -279,7 +271,8 @@ internal class ChapterRepresentation private constructor(
     }
 
     private fun initializeSerializedVersesFile() {
-        serializedVersesFile = File(chapterDir, ACTIVE_VERSES_FILE_NAME).also {
+        val projectChapterDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
+        serializedVersesFile = File(projectChapterDir, ACTIVE_VERSES_FILE_NAME).also {
             if (!it.exists()) {
                 it.createNewFile()
             }
@@ -287,7 +280,8 @@ internal class ChapterRepresentation private constructor(
     }
 
     private fun initializeWorkingAudioFile() {
-        File(chapterDir, CHAPTER_NARRATION_FILE_NAME).also {
+        val projectChapterDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
+        File(projectChapterDir, CHAPTER_NARRATION_FILE_NAME).also {
             if (!it.exists()) {
                 it.createNewFile()
             }
@@ -662,21 +656,4 @@ internal class ChapterRepresentation private constructor(
 
     private fun frameToIndex(frame: Int) = frame * frameSizeInBytes
     private fun indexToFrame(index: Int) = index / frameSizeInBytes
-
-    companion object {
-        /**
-         * Reads [chapter]'s chunks and finds its audio folder, then builds its representation,
-         * creating the working files if they are missing. The file work runs on [Dispatchers.IO].
-         */
-        suspend fun load(
-            workbook: Workbook,
-            chapter: Chapter
-        ): ChapterRepresentation {
-            val chunks = chapter.chunksSuspend()
-            return withContext(Dispatchers.IO) {
-                val chapterDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
-                ChapterRepresentation(workbook, chapter, chunks, chapterDir)
-            }
-        }
-    }
 }

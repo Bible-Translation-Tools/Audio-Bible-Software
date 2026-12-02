@@ -39,7 +39,7 @@ class OpenWorkbookTest {
     private fun chapter(sort: Int, completed: Boolean = false): Chapter = mockk {
         every { this@mockk.sort } returns sort
         every { hasSelectedAudio() } returns completed
-        coEvery { completionStatus.getChapterNarrationProgress(any(), this@mockk) } returns
+        every { completionStatus.getChapterNarrationProgress(any(), this@mockk) } returns
             if (completed) 1.0 else 0.0
     }
 
@@ -149,7 +149,7 @@ class OpenWorkbookTest {
             every { sort } returns 1
             // No compiled take, yet every verse is recorded.
             every { hasSelectedAudio() } returns false
-            coEvery { completionStatus.getChapterNarrationProgress(any(), this@mockk) } returns 1.0
+            every { completionStatus.getChapterNarrationProgress(any(), this@mockk) } returns 1.0
         }
         stub(listOf(narrated), mode = ProjectMode.NARRATION)
 
@@ -163,7 +163,7 @@ class OpenWorkbookTest {
         val partial: Chapter = mockk {
             every { sort } returns 1
             every { hasSelectedAudio() } returns true
-            coEvery { completionStatus.getChapterNarrationProgress(any(), this@mockk) } returns 0.5
+            every { completionStatus.getChapterNarrationProgress(any(), this@mockk) } returns 0.5
         }
         stub(listOf(partial), mode = ProjectMode.DIALECT)
 

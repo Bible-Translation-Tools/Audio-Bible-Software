@@ -397,7 +397,7 @@ class IntegrationEnvironment private constructor(
         if (!accessor.isInitialized()) {
             accessor.initializeResourceContainerInDir(overwrite = false)
             accessor.copySourceFiles(null)
-            runBlocking { accessor.writeSelectedTakesFile(workbook, isBook = true) }
+            accessor.writeSelectedTakesFile(workbook, isBook = true)
         }
         accessor.setProjectMode(descriptor.mode)
         val outDir = File(tempRoot, "backups-${System.nanoTime()}").apply { mkdirs() }

@@ -322,8 +322,6 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         _uiState.update { it.copy(compilingChapterSort = chapter.sort, error = null) }
         launchLogged {
             try {
-                // getOrCompile saves the compiled take and selects it in one step; the row's
-                // hasChapterTake follows the chapter's selectedFlow once that is saved.
                 withContext(Dispatchers.IO) {
                     chapterTranslationBuilder.getOrCompile(workbook, chapter)
                 }
@@ -422,8 +420,6 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         // Stop playback if this take is what's currently loaded.
         if (_uiState.value.loadedChapterSort == chapter.sort) unloadChapterTake()
         launchLogged {
-            // Saved first; deleting the selected take clears the selection in the same step. Then
-            // the row is updated from what is left.
             chapter.audio.deleteTake(take)
             val selected = chapter.audio.getSelectedTake()?.takeIf { !it.isDeleted() }
             updateChapterRow(chapter) {

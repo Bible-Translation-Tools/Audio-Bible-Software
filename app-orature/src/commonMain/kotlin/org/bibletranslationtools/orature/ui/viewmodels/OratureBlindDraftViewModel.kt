@@ -583,8 +583,8 @@ class OratureBlindDraftViewModel(
 
     /** Select the best take (JVM: onSelectTake) — undoable. */
     fun selectTake(id: Int) {
+        val take = takesById[id] ?: return
         val chunk = activeChunk ?: return
-        val take = takesById[id]?.let { chunk.audio.take(it.id) } ?: return
         launchLogged {
             val op = TranslationTakeSelectAction(chunk, take, chunk.audio.getSelectedTake())
             actionHistory.execute(op)

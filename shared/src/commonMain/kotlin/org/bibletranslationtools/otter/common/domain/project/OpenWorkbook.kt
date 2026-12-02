@@ -126,7 +126,7 @@ class OpenWorkbook(
      * "complete" for the same chapter is the actual defect; this makes the mode the only thing that
      * decides, and matches WorkbookDescriptorRepository.getProgress case for case.
      */
-    private suspend fun isChapterComplete(workbook: Workbook, chapter: Chapter, mode: ProjectMode): Boolean =
+    private fun isChapterComplete(workbook: Workbook, chapter: Chapter, mode: ProjectMode): Boolean =
         when (mode) {
             ProjectMode.NARRATION, ProjectMode.DIALECT ->
                 projectCompletionStatus.getChapterNarrationProgress(workbook, chapter) == 1.0

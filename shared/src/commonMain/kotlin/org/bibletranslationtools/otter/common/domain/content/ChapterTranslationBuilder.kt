@@ -98,7 +98,7 @@ class ChapterTranslationBuilder(
         }
     }
 
-    private suspend fun getFileNamer(
+    private fun getFileNamer(
         workbook: Workbook,
         chapter: Chapter,
     ): FileNamer {

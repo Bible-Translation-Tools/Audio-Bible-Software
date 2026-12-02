@@ -1,9 +1,7 @@
 package org.bibletranslationtools.otter.common.domain.project
 
-import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import org.bibletranslationtools.otter.common.data.audio.VerseMarker
@@ -73,7 +71,7 @@ class ProjectCompletionStatusTest {
             every { getSelectedTake() } returns selectedTake
         }
         val projectFilesAccessor: ProjectFilesAccessor = mockk(relaxed = true) {
-            coEvery { getChapterAudioDir(any(), any()) } returns chapterDir
+            every { getChapterAudioDir(any(), any()) } returns chapterDir
         }
         val workbook: Workbook = mockk(relaxed = true) {
             every { this@mockk.projectFilesAccessor } returns projectFilesAccessor
@@ -118,7 +116,7 @@ class ProjectCompletionStatusTest {
     }
 
     @Test
-    fun `imported chapter with empty working file but fully-marked take reads as complete`() = runTest {
+    fun `imported chapter with empty working file but fully-marked take reads as complete`() {
         val chapterDir = newChapterDir()
         val take = takeWithMarkers(listOf(1, 2, 3))
         val (workbook, chapter) = stubChapter(chapterDir, verseCount = 3, selectedTake = take)
@@ -129,7 +127,7 @@ class ProjectCompletionStatusTest {
     }
 
     @Test
-    fun `imported chapter whose take is missing a verse marker is not counted complete`() = runTest {
+    fun `imported chapter whose take is missing a verse marker is not counted complete`() {
         val chapterDir = newChapterDir()
         // Only 2 of the chapter's 3 verses have a cue on the take.
         val take = takeWithMarkers(listOf(1, 2))
@@ -142,7 +140,7 @@ class ProjectCompletionStatusTest {
     }
 
     @Test
-    fun `no selected take falls back to the working file's own partial progress`() = runTest {
+    fun `no selected take falls back to the working file's own partial progress`() {
         val chapterDir = newChapterDir()
         writePartiallyPlacedWorkingFile(chapterDir, placedVerseNumbers = listOf(1, 2))
         val (workbook, chapter) = stubChapter(chapterDir, verseCount = 3, selectedTake = null)
@@ -153,7 +151,7 @@ class ProjectCompletionStatusTest {
     }
 
     @Test
-    fun `no selected take and an empty working file reads as zero`() = runTest {
+    fun `no selected take and an empty working file reads as zero`() {
         val chapterDir = newChapterDir()
         val (workbook, chapter) = stubChapter(chapterDir, verseCount = 3, selectedTake = null)
 
@@ -168,7 +166,7 @@ class ProjectCompletionStatusTest {
      * `fileProgress >= 1.0` short-circuit in getChapterNarrationProgress are for.
      */
     @Test
-    fun `a fully placed working file is never overridden by a weaker take`() = runTest {
+    fun `a fully placed working file is never overridden by a weaker take`() {
         val chapterDir = newChapterDir()
         writePartiallyPlacedWorkingFile(chapterDir, placedVerseNumbers = listOf(1, 2, 3))
         // A take present but missing markers entirely - should be irrelevant once the file is complete.

@@ -31,7 +31,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFile
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
@@ -68,9 +67,7 @@ class Narration(
     private val logger = LoggerFactory.getLogger(Narration::class.java)
 
     private val history = NarrationHistory()
-    // A narration is built off the main thread (it reads the chapter's files), so waiting here for
-    // the chapter's chunks is safe.
-    private var chapterRepresentation = runBlocking { ChapterRepresentation.load(workbook, chapter) }
+    private var chapterRepresentation = ChapterRepresentation(workbook, chapter)
     private val chapterReaderConnection =
         chapterRepresentation.getAudioFileReader() as ChapterRepresentation.ChapterRepresentationConnection
 
@@ -605,9 +602,9 @@ class Narration(
      * its audio is in place and it is saved.
      */
     suspend fun createChapterTakeWithAudio(): Take {
-        val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
         val newTake = withContext(Dispatchers.IO) {
             val takeNumber = chapter.audio.getNewTakeNumber()
+            val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
             val takeName = namer.generateName(takeNumber, AudioFileFormat.WAV)
 
             val parentDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
@@ -632,9 +629,9 @@ class Narration(
      * background; the take is returned without waiting for that.
      */
     suspend fun createChapterTake(): Take {
-        val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
         val take = withContext(Dispatchers.IO) {
             val takeNumber = chapter.audio.getNewTakeNumber()
+            val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
             val takeName = namer.generateName(takeNumber, AudioFileFormat.WAV)
             val parentDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
             val takeFile = File(parentDir, takeName)

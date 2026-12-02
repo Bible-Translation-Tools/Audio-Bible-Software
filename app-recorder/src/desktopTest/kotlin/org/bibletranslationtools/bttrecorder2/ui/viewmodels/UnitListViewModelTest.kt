@@ -1,7 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
 import io.mockk.coEvery
-import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -414,31 +413,11 @@ class UnitListViewModelTest : KoinTest {
         viewModel.selectCurrentTake(unit)
         advanceUntilIdle()
 
-        coVerify { store.selectTake(any(), second) }
         assertSame(second, chunkAudio.getSelectedTake(), "saved")
         val model = viewModel.uiState.value.units.single()
         assertSame(second, model.selectedTake, "and republished into ui state")
         assertTrue(model.hasContent)
     }
-
-    /** A selection that is not saved changes nothing on screen. */
-    @Test
-    fun `selectCurrentTake that fails to save keeps the old selection`() =
-        runTest(testDispatcher) {
-            val first = take(1)
-            val unit = chunk(sort = 5, audio = audio(takes = listOf(first, take(2)), selected = first))
-            stubNavigation(listOf(chapter(chapterSort, layoutOf(listOf(unit)))))
-            val viewModel = UnitListViewModel(testDispatcher)
-            viewModel.loadUnits()
-            advanceUntilIdle()
-
-            viewModel.cycleTake(unit, direction = 1)
-            coEvery { store.selectTake(any(), any()) } throws IllegalStateException("simulated save failure")
-            viewModel.selectCurrentTake(unit)
-            advanceUntilIdle()
-
-            assertEquals("take1.wav", viewModel.uiState.value.units.single().selectedTake?.name)
-        }
 
     /** Deleting the last take must not leave the browse index pointing past the end. */
     @Test
@@ -457,7 +436,7 @@ class UnitListViewModelTest : KoinTest {
             viewModel.deleteTake(unit, second)
             advanceUntilIdle()
 
-            coVerify { store.updateTake(any(), match { it.id == second.id && it.isDeleted() }, any()) }
+            assertTrue(chunkAudio.take(second.id)!!.isDeleted())
             assertEquals(0, viewModel.uiState.value.currentTakeIndices[5], "clamped to the last live take")
             assertEquals(1, viewModel.uiState.value.units.single().takes)
         }

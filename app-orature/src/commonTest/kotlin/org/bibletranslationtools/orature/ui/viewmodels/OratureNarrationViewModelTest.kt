@@ -94,7 +94,7 @@ class OratureNarrationViewModelTest : KoinTest {
         // Both, because OpenWorkbook picks the one that matches the project mode: narration
         // progress for NARRATION/DIALECT, the selected take for TRANSLATION.
         every { hasSelectedAudio() } returns completed
-        coEvery { completionStatus.getChapterNarrationProgress(any(), this@mockk) } returns
+        every { completionStatus.getChapterNarrationProgress(any(), this@mockk) } returns
             if (completed) 1.0 else 0.0
     }
 

@@ -6,8 +6,8 @@ import org.bibletranslationtools.otter.common.domain.narration.ChapterRepresenta
 
 class ProjectCompletionStatus() {
 
-    suspend fun getChapterNarrationProgress(workbook: Workbook, chapter: Chapter): Double {
-        val chapterRepresentation = ChapterRepresentation.load(workbook, chapter)
+    fun getChapterNarrationProgress(workbook: Workbook, chapter: Chapter): Double {
+        val chapterRepresentation = ChapterRepresentation(workbook, chapter)
         chapterRepresentation.loadFromSerializedVerses()
         val fileProgress = chapterRepresentation.getCompletionProgress()
         if (fileProgress >= 1.0) return fileProgress
