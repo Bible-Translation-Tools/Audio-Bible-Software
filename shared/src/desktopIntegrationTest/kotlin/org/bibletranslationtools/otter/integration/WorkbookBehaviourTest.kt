@@ -6,6 +6,8 @@ import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.RejectReason
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -46,7 +48,7 @@ class WorkbookBehaviourTest {
 
     /** The verse ranges of [chapter]'s chunks, loading them if needed. */
     private suspend fun textRanges(chapter: Chapter) =
-        chapter.chunks().filter { it.contentType == ContentType.TEXT }.map { it.start to it.end }
+        chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT }.map { it.start to it.end }
 
     @Test
     fun `recording a take saves it and selects it`() = runBlocking<Unit> {
@@ -107,16 +109,81 @@ class WorkbookBehaviourTest {
     }
 
     @Test
+    fun `deleting a take keeps its checking status`() = runBlocking<Unit> {
+        val takeId = env.recordTake(project, 1, 1)
+        val workbook = env.workbook(project)
+        val take = env.workbookTake(workbook, 1, 1, takeId)
+        val audio = env.verseChunk(workbook, 1, 1).audio
+        val peerEdit = env.db.checkingStatusDao.fetchId(CheckingStatus.PEER_EDIT)
+
+        audio.setChecking(take, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum())).saved()
+        audio.deleteTake(take).saved()
+
+        assertNotNull(env.take(takeId).deletedTs, "the delete was not saved")
+        assertEquals(peerEdit, env.take(takeId).checkingFk, "the saved checking status changed")
+        assertEquals(CheckingStatus.PEER_EDIT, audio.take(take.id)?.checking?.status)
+    }
+
+    @Test
+    fun `approving a deleted take keeps it deleted`() = runBlocking<Unit> {
+        val takeId = env.recordTake(project, 1, 1)
+        val workbook = env.workbook(project)
+        val take = env.workbookTake(workbook, 1, 1, takeId)
+        val audio = env.verseChunk(workbook, 1, 1).audio
+        val peerEdit = env.db.checkingStatusDao.fetchId(CheckingStatus.PEER_EDIT)
+
+        audio.deleteTake(take).saved()
+        val deleted = assertNotNull(audio.take(take.id))
+        audio.setChecking(deleted, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum())).saved()
+
+        assertEquals(peerEdit, env.take(takeId).checkingFk, "the checking status was not saved")
+        assertNotNull(env.take(takeId).deletedTs, "saving the checking status restored the take")
+        assertTrue(audio.take(take.id)!!.isDeleted())
+    }
+
+    @Test
+    fun `an undone delete survives the startup purge`() = runBlocking<Unit> {
+        val takeId = env.addTake(project, 1, 1)
+        val workbook = env.workbook(project)
+        val take = env.workbookTake(workbook, 1, 1, takeId)
+        val audio = env.verseChunk(workbook, 1, 1).audio
+
+        audio.deleteTake(take).saved()
+        assertNotNull(env.take(takeId).deletedTs, "the delete was not saved")
+        audio.restoreTake(take).saved()
+        assertNull(env.take(takeId).deletedTs, "the undo was not saved")
+        env.purgeDeletedTakesAsStartupDoes()
+
+        assertNotNull(env.takeOrNull(takeId), "the restored take's row was purged")
+        assertTrue(env.takeFile(takeId).exists(), "the restored take's audio was purged")
+    }
+
+    @Test
     fun `replacing a chapter's chunks gives readers the new layout`() = runBlocking<Unit> {
         val workbook = env.workbook(project)
         val chapter = env.chapter(workbook, 1)
         val before = chapter.chunkCount()
         assertTrue(before > 2, "the verse-by-verse project starts with one row per verse")
 
-        chapter.resetChunks().saved()
-        chapter.addChunks(twoChunks()).saved()
+        chapter.resetSuspend().saved()
+        chapter.addChunkSuspend(twoChunks()).saved()
 
         assertEquals(listOf(1 to 10, 11 to 25), textRanges(chapter))
         assertEquals(2, env.chunkCount(project, 1))
+    }
+
+    @Test
+    fun `a closed workbook saves nothing`() = runBlocking<Unit> {
+        val takeId = env.addTake(project, 1, 1)
+        val workbook = env.workbook(project)
+        val take = env.workbookTake(workbook, 1, 1, takeId)
+        val chunk = env.verseChunk(workbook, 1, 1)
+
+        env.closeWorkbook(workbook)
+        val result = chunk.audio.selectTake(take)
+
+        assertEquals(SaveResult.Rejected(RejectReason.CLOSED), result)
+        assertNull(chunk.audio.getSelectedTake(), "a refused change still showed in memory")
+        assertEquals(null, env.selectedTakeOn(project, 1, 1), "a change to a closed workbook was saved")
     }
 }

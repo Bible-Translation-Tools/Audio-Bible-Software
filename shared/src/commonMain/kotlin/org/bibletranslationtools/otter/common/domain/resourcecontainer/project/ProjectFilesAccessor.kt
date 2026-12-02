@@ -20,9 +20,11 @@ package org.bibletranslationtools.otter.common.domain.resourcecontainer.project
 
 import io.reactivex.Completable
 import io.reactivex.Observable
-import kotlinx.coroutines.CancellationException
+import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.rx2.rxCompletable
+import kotlinx.coroutines.rx2.rxSingle
 import org.bibletranslationtools.otter.common.api.io.zip.IFileReader
 import org.bibletranslationtools.otter.common.api.io.zip.IFileWriter
 import org.slf4j.LoggerFactory
@@ -98,14 +100,14 @@ class ProjectFilesAccessor(
         project
     )
 
-    suspend fun getChapterAudioDir(workbook: Workbook, chapter: Chapter): File {
+    fun getChapterAudioDir(workbook: Workbook, chapter: Chapter): File {
         val namer = FileNamer(
             bookSlug = workbook.target.slug,
             languageSlug = workbook.target.language.slug,
-            chapterCount = workbook.target.chapters().size.toLong(),
+            chapterCount = runBlocking { workbook.target.chapters().size.toLong() },
             chapterTitle = chapter.title,
             chapterSort = chapter.sort,
-            chunkCount = chapter.chunkCount().toLong(),
+            chunkCount = runBlocking { chapter.chunkCount().toLong() },
             contentType = ContentType.TEXT,
             rcSlug = if (workbook.source.language.slug == workbook.target.language.slug) {
                 workbook.sourceMetadataSlug
@@ -120,7 +122,7 @@ class ProjectFilesAccessor(
         return chapterDir
     }
 
-    suspend fun getInProgressNarrationFiles(workbook: Workbook, chapter: Chapter): List<File> {
+    fun getInProgressNarrationFiles(workbook: Workbook, chapter: Chapter): List<File> {
         val chapterDir = getChapterAudioDir(workbook, chapter)
         val chapterNarrationPath = RcConstants.CHAPTER_NARRATION_FILE.format(chapterDir.name)
         val activeVersesPath = RcConstants.ACTIVE_VERSES_FILE.format(chapterDir.name)
@@ -332,40 +334,44 @@ class ProjectFilesAccessor(
     }
 
     fun updateSelectedTakesFile(workbook: Workbook): Completable {
-        return rxCompletable(Dispatchers.IO) {
-            writeSelectedTakesFile(workbook, true)
-        }
+        return Completable
+            .fromCallable {
+                writeSelectedTakesFile(workbook, true)
+            }
+            .subscribeOn(Schedulers.io())
     }
 
-    suspend fun writeSelectedTakesFile(workbook: Workbook, isBook: Boolean) {
+    fun writeSelectedTakesFile(workbook: Workbook, isBook: Boolean) {
         val selectedTakes = projectDir.resolve(RcConstants.SELECTED_TAKES_FILE)
         selectedTakes.outputStream().use { stream ->
-            try {
-                fetchSelectedTakes(workbook, isBook)
-                    .map(::relativeTakePath)
-                    .forEach { stream.write("$it\n".toByteArray()) }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                log.error("Error in updateSelectedMarker", e)
-            }
+            rxSingle { fetchSelectedTakes(workbook, isBook) }
+                .flattenAsObservable { it }
+                .map(::relativeTakePath)
+                .doOnError { e ->
+                    log.error("Error in updateSelectedMarker", e)
+                }
+                .blockingSubscribe {
+                    stream.write("$it\n".toByteArray())
+                }
         }
     }
 
-    suspend fun writeSelectedTakesFile(
+    fun writeSelectedTakesFile(
         fileWriter: IFileWriter,
         workbook: Workbook,
         isBook: Boolean,
         takeFilter: (String) -> Boolean = { true }
     ) {
         fileWriter.bufferedWriter(RcConstants.SELECTED_TAKES_FILE).use { _fileWriter ->
-            try {
-                fetchSelectedTakes(workbook, isBook, filter = takeFilter)
-                    .map(::relativeTakePath)
-                    .forEach { _fileWriter.appendLine(it) }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                log.error("Error in writeSelectedTakesFile", e)
-            }
+            rxSingle { fetchSelectedTakes(workbook, isBook, filter = takeFilter) }
+                .flattenAsObservable { it }
+                .map(::relativeTakePath)
+                .doOnError { e ->
+                    log.error("Error in writeSelectedTakesFile", e)
+                }
+                .blockingSubscribe {
+                    _fileWriter.appendLine(it)
+                }
         }
     }
 
@@ -391,22 +397,24 @@ class ProjectFilesAccessor(
         }
     }
 
-    suspend fun writeTakeCheckingStatus(
+    fun writeTakeCheckingStatus(
         fileWriter: IFileWriter,
         workbook: Workbook,
         takeFilter: (String) -> Boolean = { true }
-    ) {
-        val takeCheckingMap: TakeCheckingStatusMap = fetchTakes(workbook)
-            .filter { takeFilter(it.name) }
-            .associate { take ->
-                val path = relativeTakePath(take)
-                val checking = TakeCheckingState(
-                    take.checking.status,
-                    take.getSavedChecksum()
-                )
-                Pair(path, checking)
-            }
-        writeTakeChecking(fileWriter, takeCheckingMap)
+    ): Completable {
+        return rxCompletable(Dispatchers.IO) {
+            val takeCheckingMap: TakeCheckingStatusMap = fetchTakes(workbook)
+                .filter { takeFilter(it.name) }
+                .associate { take ->
+                    val path = relativeTakePath(take)
+                    val checking = TakeCheckingState(
+                        take.checking.status,
+                        take.getSavedChecksum()
+                    )
+                    Pair(path, checking)
+                }
+            writeTakeChecking(fileWriter, takeCheckingMap)
+        }
     }
 
     /**
@@ -445,7 +453,7 @@ class ProjectFilesAccessor(
             }
     }
 
-    suspend fun copyTakeFiles(
+    fun copyTakeFiles(
         fileWriter: IFileWriter,
         workbook: Workbook,
         workbookRepository: IWorkbookRepository,
@@ -625,7 +633,7 @@ class ProjectFilesAccessor(
         return workbook.target.chapters()
             .flatMap { chapter ->
                 val chunks: List<BookElement> = if (chapter.chunkCount() > 0) {
-                    chapter.chunks()
+                    chapter.chunksSuspend()
                 } else {
                     emptyList()
                 }
@@ -722,8 +730,8 @@ class ProjectFilesAccessor(
         return newSourceFile
     }
 
-    suspend fun selectedChapterFilePaths(workbook: Workbook, isBook: Boolean): Set<String> {
-        return fetchSelectedTakes(workbook, isBook, true)
+    fun selectedChapterFilePaths(workbook: Workbook, isBook: Boolean): Set<String> {
+        return runBlocking { fetchSelectedTakes(workbook, isBook, true) }
             .mapTo(hashSetOf<String>()) { relativeTakePath(it) }
     }
 
@@ -743,7 +751,7 @@ class ProjectFilesAccessor(
             chaptersOnly -> chapters
             else -> {
                 chapters.flatMap { chapter ->
-                    listOf<BookElement>(chapter) + chapter.chunks()
+                    listOf<BookElement>(chapter) + chapter.chunksSuspend()
                 }
             }
         }

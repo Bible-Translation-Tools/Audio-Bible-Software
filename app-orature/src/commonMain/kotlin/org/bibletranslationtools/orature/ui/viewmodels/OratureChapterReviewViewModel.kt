@@ -30,7 +30,6 @@ import org.bibletranslationtools.otter.common.data.audio.VerseMarker
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.data.workbook.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -48,7 +47,8 @@ import org.bibletranslationtools.otter.common.domain.translation.AddMarkerAction
 import org.bibletranslationtools.otter.common.domain.translation.DeleteMarkerAction
 import org.bibletranslationtools.otter.common.domain.translation.MoveMarkerAction
 import org.bibletranslationtools.otter.common.domain.translation.TakeEditAction
-import org.bibletranslationtools.otter.common.domain.model.UndoableActionHistory
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
+import org.bibletranslationtools.otter.common.domain.model.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.domain.IUndoable
 import org.bibletranslationtools.orature.plugins.OraturePluginStore
 import org.bibletranslationtools.orature.plugins.OratureExternalPlugin
@@ -151,10 +151,7 @@ class OratureChapterReviewViewModel(
     )
     private var clockEventsJob: Job? = null
 
-    private val actionHistory = UndoableActionHistory<IUndoable>()
-    // The plugin edit (TakeEditAction) saves its take changes, so it is kept in a history of its own.
-    // The header undoes and redoes the marker edits above first, then these.
-    private val takeEditHistory = UndoableChangeHistory()
+    private val actionHistory = UndoableChangeHistory()
 
     fun currentTimeline(): AudioTimeline? = timeline
     fun peakCacheFor(source: PcmSource): WaveformPeakCache? =
@@ -172,7 +169,7 @@ class OratureChapterReviewViewModel(
     fun onDock() {
         docked = true
         translationVm.setUndoRedoHandlers(::undo, ::redo)
-        translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
+        translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = actionHistory.canRedo())
     }
 
     /** Undock: the step's screen left composition, so it no longer drives the page header. */
@@ -206,7 +203,6 @@ class OratureChapterReviewViewModel(
         writeMarkersBlocking()
         stopAll()
         actionHistory.clear()
-        takeEditHistory.clear()
         if (docked) translationVm.updateChunkUndoRedo(canUndo = false, canRedo = false)
         chapter = chap
         if (chap == null) {
@@ -463,15 +459,20 @@ class OratureChapterReviewViewModel(
                 runCatching { launchPlugin(editor, newTake.file, pluginParams(wb, chap)) }.getOrDefault(false)
             }
 
-            if (success && newTake != null) {
-                val action = TakeEditAction(chap.audio, newTake, existingTake).apply {
-                    setUndoCallback { reloadFromSelectedTake(chap) }
-                    setRedoCallback { reloadFromSelectedTake(chap) }
+            try {
+                if (success && newTake != null) {
+                    val action = TakeEditAction(chap.audio, newTake, existingTake).apply {
+                        setUndoCallback { reloadFromSelectedTake(chap) }
+                        setRedoCallback { reloadFromSelectedTake(chap) }
+                    }
+                    if (saveMessages.report(actionHistory.execute(action)) is SaveResult.Saved) onUndoableAction()
+                } else if (newTake != null) {
+                    saveMessages.report(chap.audio.selectTake(existingTake))
                 }
-                saveMessages.report(takeEditHistory.execute(action))
-                if (docked) translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
-            } else if (newTake != null) {
-                saveMessages.report(chap.audio.selectTake(chap.audio.take(existingTake.id) ?: existingTake))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logFailure("editing the chapter take in a plugin", e)
             }
 
             _uiState.value = _uiState.value.copy(isPluginOpen = false)
@@ -554,9 +555,7 @@ class OratureChapterReviewViewModel(
     /** Add a verse marker at the playhead (JVM: placeMarker → AddMarkerAction). */
     fun placeMarker() {
         val model = markerModel ?: return
-        actionHistory.execute(AddMarkerAction(model, positionFrames))
-        onUndoableAction()
-        refreshMarkers()
+        executeMarkerAction(AddMarkerAction(model, positionFrames))
     }
 
     /** Add a Book marker at the playhead (JVM: `AddMarkerSplitButton`'s "Add Book Marker" menu
@@ -564,71 +563,57 @@ class OratureChapterReviewViewModel(
     fun addBookMarker() {
         val model = markerModel ?: return
         if (!model.hasUnplacedMarkerOfType(BookMarker::class)) return
-        actionHistory.execute(AddMarkerAction(model, positionFrames, BookMarker::class))
-        onUndoableAction()
-        refreshMarkers()
+        executeMarkerAction(AddMarkerAction(model, positionFrames, BookMarker::class))
     }
 
     /** Add a Chapter marker at the playhead ("Add Chapter Marker" menu item). */
     fun addChapterMarker() {
         val model = markerModel ?: return
         if (!model.hasUnplacedMarkerOfType(ChapterMarker::class)) return
-        actionHistory.execute(AddMarkerAction(model, positionFrames, ChapterMarker::class))
-        onUndoableAction()
-        refreshMarkers()
+        executeMarkerAction(AddMarkerAction(model, positionFrames, ChapterMarker::class))
     }
 
     fun moveMarker(id: Int, newFrame: Int) {
         val model = markerModel ?: return
         val original = model.markerItems.firstOrNull { it.id == id }?.frame ?: return
-        actionHistory.execute(MoveMarkerAction(model, id, original, newFrame.coerceIn(0, totalFrames)))
-        onUndoableAction()
-        refreshMarkers()
+        executeMarkerAction(MoveMarkerAction(model, id, original, newFrame.coerceIn(0, totalFrames)))
     }
 
     fun deleteMarker(id: Int) {
         val model = markerModel ?: return
-        actionHistory.execute(DeleteMarkerAction(model, id))
+        executeMarkerAction(DeleteMarkerAction(model, id))
+    }
+
+    /** Marker edits are in memory, so on the main thread this runs to the end before returning. */
+    private fun executeMarkerAction(action: IUndoable) = launchLogged {
+        actionHistory.execute(MarkerChange(action))
         onUndoableAction()
         refreshMarkers()
     }
 
     fun undo() {
-        if (!actionHistory.canUndo()) return undoTakeEdit()
-        actionHistory.undo()
-        translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = true)
-        refreshMarkers()
+        if (!actionHistory.canUndo()) return
+        launchLogged {
+            if (saveMessages.report(actionHistory.undo()) is SaveResult.Saved) {
+                if (docked) translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
+            }
+            refreshMarkers()
+        }
     }
 
     fun redo() {
-        if (!actionHistory.canRedo()) return redoTakeEdit()
-        actionHistory.redo()
-        translationVm.updateChunkUndoRedo(canUndo = true, canRedo = canRedo())
-        refreshMarkers()
+        if (!actionHistory.canRedo()) return
+        launchLogged {
+            if (saveMessages.report(actionHistory.redo()) is SaveResult.Saved) {
+                if (docked) translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
+            }
+            refreshMarkers()
+        }
     }
 
     private fun onUndoableAction() {
-        translationVm.updateChunkUndoRedo(canUndo = true, canRedo = canRedo())
+        if (docked) translationVm.updateChunkUndoRedo(canUndo = true, canRedo = false)
     }
-
-    private fun undoTakeEdit() {
-        if (!takeEditHistory.canUndo()) return
-        launchLogged {
-            saveMessages.report(takeEditHistory.undo())
-            if (docked) translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
-        }
-    }
-
-    private fun redoTakeEdit() {
-        if (!takeEditHistory.canRedo()) return
-        launchLogged {
-            saveMessages.report(takeEditHistory.redo())
-            if (docked) translationVm.updateChunkUndoRedo(canUndo = canUndo(), canRedo = canRedo())
-        }
-    }
-
-    private fun canUndo() = actionHistory.canUndo() || takeEditHistory.canUndo()
-    private fun canRedo() = actionHistory.canRedo() || takeEditHistory.canRedo()
 
     /** Advance to the next chapter (JVM: GoToNextChapterEvent). Saves markers first. */
     fun goToNextChapter() {
@@ -755,4 +740,11 @@ class OratureChapterReviewViewModel(
         private const val SOURCE_PLAYER_ID = 90_030
         private const val TAKE_PLAYER_ID = 90_031
     }
+}
+
+/** A marker edit in the same history as the take edits, so undo and redo keep their order. */
+private class MarkerChange(private val action: IUndoable) : UndoableChange {
+    override suspend fun execute(): SaveResult<Unit> = SaveResult.Saved(action.execute())
+    override suspend fun undo(): SaveResult<Unit> = SaveResult.Saved(action.undo())
+    override suspend fun redo(): SaveResult<Unit> = SaveResult.Saved(action.redo())
 }

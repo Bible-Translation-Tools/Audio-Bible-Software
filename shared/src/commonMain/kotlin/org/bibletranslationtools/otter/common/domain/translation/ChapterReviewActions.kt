@@ -8,8 +8,8 @@ import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.domain.IUndoable
-import org.bibletranslationtools.otter.common.data.workbook.UndoableChange
-import org.bibletranslationtools.otter.common.data.workbook.inOrder
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
+import org.bibletranslationtools.otter.common.domain.model.inOrder
 import org.bibletranslationtools.otter.common.domain.model.MarkerPlacementModel
 
 /** [ofType] optionally targets a SPECIFIC marker type (e.g. Book or Chapter) instead of just the

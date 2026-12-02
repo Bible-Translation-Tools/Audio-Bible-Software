@@ -30,7 +30,7 @@ import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.data.workbook.UndoableChangeHistory
+import org.bibletranslationtools.otter.common.domain.model.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -193,7 +193,7 @@ class OraturePeerEditViewModel(
         stopAll()
         if (chunk?.sort != activeChunk?.sort) {
             actionHistory.clear()
-            publishUndoRedo()
+            if (docked) translationVm.updateChunkUndoRedo(canUndo = false, canRedo = false)
         }
         activeChunk = chunk
         if (chunk == null) {
@@ -364,9 +364,10 @@ class OraturePeerEditViewModel(
         }
         launchLogged {
             // Save-first: the chunk shows as confirmed only once its checking status is saved.
-            val result = saveMessages.report(actionHistory.execute(op))
-            if (result is SaveResult.Saved && activeChunk == chunk) _uiState.value = _uiState.value.copy(confirmed = true)
-            publishUndoRedo()
+            if (saveMessages.report(actionHistory.execute(op)) is SaveResult.Saved) {
+                _uiState.value = _uiState.value.copy(confirmed = true)
+                onUndoableAction()
+            }
             translationVm.onChunkTakesChanged()
         }
     }
@@ -412,7 +413,11 @@ class OraturePeerEditViewModel(
             org.bibletranslationtools.orature.plugins.launchPlugin(recorder, take.file, pluginParams(chunk))
             endPluginOpen()
             val hasAudio = runCatching { OratureAudioFile(take.file).totalFrames > 0 }.getOrDefault(false)
-            if (hasAudio) keepRecording(chunk, take) else runCatching { take.file.delete() }
+            if (hasAudio) {
+                keepRecording(chunk, take)
+            } else {
+                runCatching { take.file.delete() }
+            }
             onChunk(chunk)
             translationVm.onChunkTakesChanged()
         }
@@ -558,8 +563,9 @@ class OraturePeerEditViewModel(
     fun undo() {
         if (!actionHistory.canUndo()) return
         launchLogged {
-            saveMessages.report(actionHistory.undo())
-            publishUndoRedo()
+            if (saveMessages.report(actionHistory.undo()) is SaveResult.Saved) {
+                if (docked) translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
+            }
             translationVm.onChunkTakesChanged()
         }
     }
@@ -567,15 +573,15 @@ class OraturePeerEditViewModel(
     fun redo() {
         if (!actionHistory.canRedo()) return
         launchLogged {
-            saveMessages.report(actionHistory.redo())
-            publishUndoRedo()
+            if (saveMessages.report(actionHistory.redo()) is SaveResult.Saved) {
+                if (docked) translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
+            }
             translationVm.onChunkTakesChanged()
         }
     }
 
-    /** The page header's undo and redo follow this step's history as it now stands. */
-    private fun publishUndoRedo() {
-        if (docked) translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = actionHistory.canRedo())
+    private fun onUndoableAction() {
+        if (docked) translationVm.updateChunkUndoRedo(canUndo = true, canRedo = false)
     }
 
     /** Polls the take player for the playhead position + play/pause state. The target-take waveform

@@ -74,7 +74,7 @@ class UnitTargetLoader(
         val targets = mutableListOf<UnitTarget>()
         chapters.forEach { chapter ->
             targets.add(UnitTarget(chapter = chapter, chunk = null))
-            chapter.chunks().sortedBy { it.sort }.forEach { chunk ->
+            chapter.chunksSuspend().sortedBy { it.sort }.forEach { chunk ->
                 targets.add(UnitTarget(chapter = chapter, chunk = chunk))
             }
         }
