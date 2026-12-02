@@ -38,7 +38,7 @@ class InitializeProjectsTest {
     private val userData: File = Files.createTempDirectory("projects").toFile()
 
     private val metadataRepo = mockk<IResourceMetadataRepository> {
-        coEvery { getAllSourcesNoRx() } returns emptyList()
+        coEvery { getAllSourcesSuspend() } returns emptyList()
     }
     private val takeRepo = mockk<ITakeRepository>(relaxUnitFun = true) {
         coEvery { getAllSuspend() } returns emptyList()
@@ -136,7 +136,7 @@ class InitializeProjectsTest {
             modified = LocalDate.now(), publisher = "", subject = "", type = ContainerType.Book, title = "ULB",
             version = "1", license = "", path = zip
         )
-        coEvery { metadataRepo.getAllSourcesNoRx() } returns listOf(source)
+        coEvery { metadataRepo.getAllSourcesSuspend() } returns listOf(source)
         coEvery { metadataRepo.updateSuspend(any<ResourceMetadata>()) } returns Unit
         every { directories.newFileReader(any()) } answers { NioZipFileReader(firstArg()) }
         val unpacked = File(sources, "en_ulb-source")

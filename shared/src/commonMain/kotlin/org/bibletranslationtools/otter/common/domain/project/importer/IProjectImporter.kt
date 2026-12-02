@@ -19,6 +19,9 @@
 package org.bibletranslationtools.otter.common.domain.project.importer
 
 import io.reactivex.Single
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.ImportResult
 import java.io.File
 
@@ -39,10 +42,12 @@ interface IProjectImporter {
         options: ImportOptions? = null
     ): Single<ImportResult>
 
-    /** Suspending [import]. Replaces it once every importer is ported. */
+    /** Suspending [import]. It runs the Rx one until the importers are ported. */
     suspend fun importSuspend(
         file: File,
         callback: ProjectImporterCallback? = null,
         options: ImportOptions? = null
-    ): ImportResult
+    ): ImportResult = withContext(Dispatchers.IO) {
+        import(file, callback, options).await()
+    }
 }

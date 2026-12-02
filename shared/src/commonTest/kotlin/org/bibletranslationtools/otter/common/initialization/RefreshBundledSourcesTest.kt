@@ -32,7 +32,7 @@ class RefreshBundledSourcesTest {
         )
     }
     private val editions = mockk<InstalledSourceEditions> {
-        coEvery { editionsOfNoRx(any(), any()) } returns listOf(mockk())
+        coEvery { editionsOf(any(), any()) } returns listOf(mockk())
     }
     private val importer = mockk<ImportProjectUseCase> {
         coEvery { importSuspend(any(), any(), any()) } returns ImportResult.SUCCESS
@@ -77,7 +77,7 @@ class RefreshBundledSourcesTest {
 
     @Test
     fun `a source with no edition installed is skipped`() = runTest {
-        coEvery { editions.editionsOfNoRx("en", "ulb") } returns emptyList()
+        coEvery { editions.editionsOf("en", "ulb") } returns emptyList()
 
         initializer.exec {}
 

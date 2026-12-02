@@ -29,6 +29,7 @@ interface ITakeRepository : IRepository<Take> {
     fun insertForContent(take: Take, content: Content): Single<Int>
     fun getByContent(content: Content, includeDeleted: Boolean = false): Single<List<Take>>
     fun deleteForContent(content: Content): Completable
+    fun removeNonExistentTakes(): Completable
     fun markDeleted(take: Take): Completable
     fun getSoftDeletedTakes(project: Collection): Single<List<Take>>
     fun deleteExpiredTakes(expiry: Int = 0): Completable
@@ -37,9 +38,8 @@ interface ITakeRepository : IRepository<Take> {
 
     suspend fun insertForContentSuspend(take: Take, content: Content): Int
     suspend fun getByContentSuspend(content: Content, includeDeleted: Boolean = false): List<Take>
-    suspend fun getByContentNoRx(content: Content, includeDeleted: Boolean = false): List<Take>
     suspend fun deleteForContentSuspend(content: Content)
-    suspend fun removeNonExistentTakes()
+    suspend fun removeNonExistentTakesSuspend()
     suspend fun markDeletedSuspend(take: Take)
     suspend fun getSoftDeletedTakesSuspend(project: Collection): List<Take>
     suspend fun deleteExpiredTakesSuspend(expiry: Int = 0)

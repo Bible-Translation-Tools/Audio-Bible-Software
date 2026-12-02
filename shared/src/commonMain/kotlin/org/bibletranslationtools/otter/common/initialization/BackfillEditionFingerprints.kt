@@ -32,7 +32,7 @@ class BackfillEditionFingerprints(
                 // Saving is inside too: two rows holding the same content (a source merged in place and
                 // imported again) share a fingerprint, which the edition index refuses for the second.
                 runCatching {
-                    val fingerprint = fingerprinter.fingerprintSuspend(File(source.path))
+                    val fingerprint = fingerprinter.fingerprint(File(source.path))
                     fingerprintRepository.save(id, fingerprint)
                     fingerprint
                 }
