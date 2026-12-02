@@ -20,8 +20,6 @@ package org.bibletranslationtools.otter.common.domain.project.exporter.resourcec
 
 import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.rxSingle
 import kotlinx.coroutines.runBlocking
 import org.apache.commons.io.FileUtils
 import org.bibletranslationtools.otter.common.api.io.zip.IFileWriter
@@ -59,7 +57,8 @@ class BackupProjectExporter(
         callback: ProjectExporterCallback?,
         options: ExportOptions?
     ): Single<ExportResult> {
-        return rxSingle(Dispatchers.IO) {
+        return Single
+            .fromCallable {
                 val resourceMetadata = workbook.target.resourceMetadata
                 val projectSourceMetadata = workbook.source.linkedResources
                     .firstOrNull { it.identifier == resourceMetadata.identifier }
@@ -67,7 +66,7 @@ class BackupProjectExporter(
 
                 val projectAccessor = workbook.projectFilesAccessor
                 if (!projectAccessor.isInitialized()) {
-                    return@rxSingle ExportResult.FAILURE
+                    return@fromCallable ExportResult.FAILURE
                 }
                 val contributors = projectAccessor.getContributorInfo()
                 val zipFilename = makeExportFilename(workbook, projectSourceMetadata)
@@ -114,13 +113,13 @@ class BackupProjectExporter(
                     projectAccessor.copyProjectModeFile(fileWriter)
                     projectAccessor.writeTakeCheckingStatus(fileWriter, workbook) { path ->
                         takesFilter(path, takeFilenamePattern, options)
-                    }
+                    }.blockingAwait()
                 }
 
                 val exportedFile = restoreFileExtension(zipFile, OratureFileFormat.ORATURE.extension)
                 callback?.onNotifyProgress(100.0)
                 callback?.onNotifySuccess(workbook.target.toCollection(), exportedFile)
-                return@rxSingle ExportResult.SUCCESS
+                return@fromCallable ExportResult.SUCCESS
             }
             .doOnError {
                 logger.error("Failed to export in-progress project", it)

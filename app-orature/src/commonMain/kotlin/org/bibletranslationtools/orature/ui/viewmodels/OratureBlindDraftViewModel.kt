@@ -22,7 +22,7 @@ import org.bibletranslationtools.otter.common.audio.DEFAULT_SAMPLE_RATE
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.data.workbook.UndoableChangeHistory
+import org.bibletranslationtools.otter.common.domain.model.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.device.AudioConfig
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -583,8 +583,8 @@ class OratureBlindDraftViewModel(
 
     /** Select the best take (JVM: onSelectTake) — undoable. */
     fun selectTake(id: Int) {
+        val take = takesById[id] ?: return
         val chunk = activeChunk ?: return
-        val take = takesById[id]?.let { chunk.audio.take(it.id) } ?: return
         launchLogged {
             val op = TranslationTakeSelectAction(chunk, take, chunk.audio.getSelectedTake())
             actionHistory.execute(op)

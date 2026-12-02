@@ -23,11 +23,12 @@ import kotlinx.coroutines.sync.withLock
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 
 /** The resources (such as notes or questions) of one resource container for an element. */
-class ResourceGroup internal constructor(
+class ResourceGroup(
     val metadata: ResourceMetadata,
     private val load: suspend () -> List<Resource>
 ) {
     private val loading = Mutex()
+    @Volatile
     private var loaded: List<Resource>? = null
 
     /** The resources, read from storage the first time and kept. */

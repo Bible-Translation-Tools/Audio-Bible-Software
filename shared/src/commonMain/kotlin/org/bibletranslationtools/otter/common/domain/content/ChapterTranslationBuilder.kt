@@ -46,7 +46,7 @@ class ChapterTranslationBuilder(
      */
     suspend fun getOrCompile(workbook: Workbook, chapter: Chapter): Take {
         try {
-            val takes = chapter.chunks()
+            val takes = chapter.chunksSuspend()
                 .filter { it.hasSelectedAudio() }
                 .mapNotNull { it.audio.getSelectedTake()?.file }
             check(takes.isNotEmpty()) { "No takes to compile." }
@@ -61,14 +61,7 @@ class ChapterTranslationBuilder(
                     chapter.audio.setChecking(existing, TakeCheckingState(CheckingStatus.VERSE, existingChecksum))
                 } else {
                     val newTake = newChapterTake(workbook, chapter, compiled)
-                    try {
-                        chapter.audio.insertTake(newTake)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.IO) { newTake.file.delete() }
-                        throw e
-                    }
+                    chapter.audio.insertTake(newTake)
                 }
                 logger.info("Chapter ${chapter.sort} compiled successfully.")
                 return result
@@ -105,7 +98,7 @@ class ChapterTranslationBuilder(
         }
     }
 
-    private suspend fun getFileNamer(
+    private fun getFileNamer(
         workbook: Workbook,
         chapter: Chapter,
     ): FileNamer {

@@ -1,4 +1,4 @@
-package org.bibletranslationtools.otter.common.data.workbook
+package org.bibletranslationtools.otter.common.domain.model
 
 import java.util.ArrayDeque
 import java.util.Deque

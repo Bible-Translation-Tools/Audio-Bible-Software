@@ -764,8 +764,6 @@ class OratureNarrationViewModel(
         if (ctx == NarrationStateType.RECORDING || ctx == NarrationStateType.RECORDING_AGAIN) return
 
         val allRecorded = n.activeVerses.isNotEmpty() && n.activeVerses.size == n.totalVerses.size
-        // The take as the chapter holds it now: a Take is a value, and narration's own undo history
-        // can delete or restore it after it was kept here.
         val existing = chapterTake?.let { kept ->
             workbookDataStore.activeChapter.value?.audio?.take(kept.id) ?: kept
         }

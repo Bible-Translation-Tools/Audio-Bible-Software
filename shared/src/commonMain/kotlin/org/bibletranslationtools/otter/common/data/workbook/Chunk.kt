@@ -22,34 +22,50 @@ import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.domain.content.ResourceRecordable
 
-/** A chunk (or verse) of a chapter: one row of the chapter's chunk layout, with its takes. */
-class Chunk internal constructor(
-    val id: ChunkId,
+class Chunk(
     override val sort: Int,
     override val label: String,
+    override val audio: AssociatedAudio,
+    override val resources: List<ResourceGroup>,
+
+    override val textItem: TextItem,
     val start: Int,
     val end: Int,
-    val bridged: Boolean,
+
+    val bridged: Boolean = false,
+
+    var draftNumber: Int,
+
     override val contentType: ContentType,
-    override val textItem: TextItem,
-    override val resources: List<ResourceGroup>,
-    override val audio: AssociatedAudio
+
+    val id: ChunkId
+
 ) : BookElement, ResourceRecordable {
+    override val title
+        get() = if (start != end) "${start}-${end}" else "$start"
 
-    override val title: String
-        get() = if (start != end) "$start-$end" else "$start"
+    fun hasSelectedAudio(): Boolean {
+        return audio.getSelectedTake()?.let { take ->
+            !take.isDeleted()
+        } ?: false
+    }
 
-    fun hasSelectedAudio(): Boolean = audio.getSelectedTake()?.isDeleted() == false
+    fun checkingStatus(): CheckingStatus {
+        return audio.getSelectedTake()?.let { take ->
+            if (take.checkingState.checksum == take.checksum()) {
+                take.checkingState.status
+            } else {
+                null
+            }
+        } ?: CheckingStatus.UNCHECKED
+    }
 
-    /**
-     * The selected take's checking status, or unchecked. A pure read: a status saved for audio that
-     * has changed since is reset once, when the chapter loads, not here.
-     */
-    fun checkingStatus(): CheckingStatus = audio.getSelectedTake()?.checkingState?.status ?: CheckingStatus.UNCHECKED
+    // By id (its content row), so a rechunk that yields chunks with the same fields is still a change.
+    override fun hashCode(): Int = id.hashCode()
 
     override fun equals(other: Any?): Boolean = other is Chunk && other.id == id
 
-    override fun hashCode(): Int = id.hashCode()
-
-    override fun toString(): String = "Chunk(sort=$sort, label=$label, start=$start, end=$end)"
+    override fun toString(): String {
+        return "Chunk(sort=$sort, label=$label, textItem=$textItem, start=$start, end=$end, draftNumber=$draftNumber)"
+    }
 }

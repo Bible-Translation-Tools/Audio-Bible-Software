@@ -44,6 +44,7 @@ class Book(
         get() = resourceMetadata.language
 
     private val loading = Mutex()
+    @Volatile
     private var loaded: List<Chapter>? = null
 
     /**

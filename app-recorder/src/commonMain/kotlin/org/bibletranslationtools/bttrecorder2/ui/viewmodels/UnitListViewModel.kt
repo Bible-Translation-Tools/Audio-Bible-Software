@@ -213,7 +213,6 @@ class UnitListViewModel(
                 }
 
                 _uiState.update { it.copy(workbook = workbook, chapter = chapter) }
-                chapter.loadedState()
 
                 observedChunks(chapter).collect { allChunks ->
                     // Drop the chapter-meta chunk so the unit list only shows individual
@@ -244,10 +243,6 @@ class UnitListViewModel(
                     val existing = _uiState.value.currentTakeIndices
                     val mergedIndices = initialIndices + existing.filter { (sort, _) ->
                         chunks.any { it.sort == sort }
-                    }.mapValues { (sort, idx) ->
-                        // Clamped to the takes there are now: one may have just been deleted.
-                        val takes = units.first { it.unit.sort == sort }.takes
-                        idx.coerceIn(0, (takes - 1).coerceAtLeast(0))
                     }
 
                     _uiState.update {
@@ -291,11 +286,11 @@ class UnitListViewModel(
     /** [chapter]'s chunks in its active layout, emitted again when the layout or any chunk's takes change. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observedChunks(chapter: Chapter): Flow<List<Chunk>> =
-        chapter.state.flatMapLatest { state ->
-            if (state.chunks.isEmpty()) {
+        chapter.observableFlowChunks.flatMapLatest { chunks ->
+            if (chunks.isEmpty()) {
                 flowOf(emptyList())
             } else {
-                combine(state.chunks.map { it.audio.state }) { state.chunks }
+                combine(chunks.map { it.audio.state }) { chunks }
             }
         }
 
@@ -386,8 +381,25 @@ class UnitListViewModel(
     // Explicitly marks the currently browsed take as the selected take.
     fun selectCurrentTake(unit: Chunk) {
         val take = getCurrentViewedTake(unit) ?: return
-        // Saved first; the card's checkmark follows the unit's saved state through loadUnits.
-        launchLogged { unit.audio.selectTake(take) }
+        launchLogged {
+            // Persist the selection...
+            unit.audio.selectTake(take)
+            // ...then publish it, so the card's checkmark actually reflects the new selection. Without
+            // this the state never changes and Compose has no reason to recompose, which is why clicking
+            // the checkmark looked like it did nothing.
+            _uiState.update { state ->
+                state.copy(
+                    units = state.units.map { uiModel ->
+                        if (uiModel.unit.sort == unit.sort) {
+                            uiModel.copy(
+                                selectedTake = unit.audio.getSelectedTake(),
+                                hasContent = unit.hasSelectedAudio()
+                            )
+                        } else uiModel
+                    }
+                )
+            }
+        }
     }
 
     fun deleteTake(unit: Chunk, take: Take) {
@@ -399,17 +411,36 @@ class UnitListViewModel(
             stopProgressTicker()
         }
 
-        // Saved first. Deleting the selected take also deselects it, in the same step; the row and
-        // its browse index follow the unit's saved state through loadUnits.
-        launchLogged { unit.audio.deleteTake(take) }
-        _uiState.update { state ->
-            state.copy(
-                isPlaying = if (playingSame) false else state.isPlaying,
-                currentPlayingTake = if (playingSame) null else state.currentPlayingTake,
-                playbackProgress = if (playingSame) 0f else state.playbackProgress,
-                elapsedText = if (playingSame) "00:00:00" else state.elapsedText,
-                durationText = if (playingSame) "00:00:00" else state.durationText
-            )
+        launchLogged {
+            unit.audio.deleteTake(take)
+            val remaining = unit.audio.getAllTakes()
+                .filter { !it.isDeleted() }
+                .sortedBy { it.number }
+            val clamped = (_uiState.value.currentTakeIndices[unit.sort] ?: 0)
+                .coerceIn(0, (remaining.size - 1).coerceAtLeast(0))
+            // Updating `units` guarantees the state object always changes (different takes count),
+            // so StateFlow emits and recomposition fires even when the clamped index is unchanged.
+            val updatedUnits = _uiState.value.units.map { uiModel ->
+                if (uiModel.unit.sort == unit.sort) {
+                    // Deleting the selected take deselects it, so re-read the selection here too.
+                    uiModel.copy(
+                        hasContent = unit.hasSelectedAudio(),
+                        takes = remaining.size,
+                        selectedTake = unit.audio.getSelectedTake()
+                    )
+                } else uiModel
+            }
+            _uiState.update { state ->
+                state.copy(
+                    units = updatedUnits,
+                    currentTakeIndices = state.currentTakeIndices + (unit.sort to clamped),
+                    isPlaying = if (playingSame) false else state.isPlaying,
+                    currentPlayingTake = if (playingSame) null else state.currentPlayingTake,
+                    playbackProgress = if (playingSame) 0f else state.playbackProgress,
+                    elapsedText = if (playingSame) "00:00:00" else state.elapsedText,
+                    durationText = if (playingSame) "00:00:00" else state.durationText
+                )
+            }
         }
     }
 }

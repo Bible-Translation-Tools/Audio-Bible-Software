@@ -28,7 +28,7 @@ import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.data.workbook.UndoableChangeHistory
+import org.bibletranslationtools.otter.common.domain.model.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -342,20 +342,9 @@ class OraturePeerEditViewModel(
         }
         launchLogged {
             actionHistory.execute(op)
-            if (activeChunk == chunk) _uiState.value = _uiState.value.copy(confirmed = true)
+            _uiState.value = _uiState.value.copy(confirmed = true)
             onUndoableAction()
             translationVm.onChunkTakesChanged()
-        }
-    }
-
-    /** Saves the re-recorded [take] into [chunk], selected; a failure is logged. */
-    private suspend fun insertRecording(chunk: Chunk, take: Take) {
-        try {
-            chunk.audio.insertTake(take)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logFailure("saving the re-recorded take", e)
         }
     }
 
@@ -389,7 +378,11 @@ class OraturePeerEditViewModel(
             org.bibletranslationtools.orature.plugins.launchPlugin(recorder, take.file, pluginParams(chunk))
             endPluginOpen()
             val hasAudio = runCatching { OratureAudioFile(take.file).totalFrames > 0 }.getOrDefault(false)
-            if (hasAudio) insertRecording(chunk, take) else runCatching { take.file.delete() }
+            if (hasAudio) {
+                runCatching { chunk.audio.insertTake(take) }.onFailure { logFailure("saving the re-recorded take", it) }
+            } else {
+                runCatching { take.file.delete() }
+            }
             onChunk(chunk)
             translationVm.onChunkTakesChanged()
         }
@@ -506,7 +499,7 @@ class OraturePeerEditViewModel(
             stopRecordingPipeline()
             val hasAudio = runCatching { OratureAudioFile(take.file).totalFrames > 0 }.getOrDefault(false)
             if (hasAudio) {
-                insertRecording(chunk, take)
+                runCatching { chunk.audio.insertTake(take) }.onFailure { logFailure("saving the re-recorded take", it) }
             } else {
                 runCatching { take.file.delete() }
             }
