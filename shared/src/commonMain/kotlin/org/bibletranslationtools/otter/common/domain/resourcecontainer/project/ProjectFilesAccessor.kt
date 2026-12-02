@@ -625,7 +625,7 @@ class ProjectFilesAccessor(
         return workbook.target.chapters()
             .flatMap { chapter ->
                 val chunks: List<BookElement> = if (chapter.chunkCount() > 0) {
-                    chapter.chunks()
+                    chapter.chunksSuspend()
                 } else {
                     emptyList()
                 }
@@ -743,7 +743,7 @@ class ProjectFilesAccessor(
             chaptersOnly -> chapters
             else -> {
                 chapters.flatMap { chapter ->
-                    listOf<BookElement>(chapter) + chapter.chunks()
+                    listOf<BookElement>(chapter) + chapter.chunksSuspend()
                 }
             }
         }

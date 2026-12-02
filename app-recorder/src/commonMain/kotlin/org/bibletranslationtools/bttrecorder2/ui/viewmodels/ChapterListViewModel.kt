@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -190,8 +189,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
                         // Both update the same `ChapterUiModel` row, so we merge by always
                         // recomputing from the latest known values.
                         launch {
-                            chapter.loadedState()
-                            chapter.state.map { it.chunks }.collect { allChunks ->
+                            chapter.observableFlowChunks.collect { allChunks ->
                                 // Progress + compile-readiness are about verses only.
                                 // The chapter-meta chunk would otherwise inflate the
                                 // denominator and break "every verse recorded" logic.
@@ -268,7 +266,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         if (rows.isEmpty()) return
         launchLogged(Dispatchers.IO) {
             rows.forEach { row ->
-                val verses = row.chapter.chunks().filter { it.contentType == ContentType.TEXT }
+                val verses = row.chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT }
                 val total = verses.size
                 val started = verses.count { it.hasSelectedAudio() }
                 updateChapterRow(row.chapter) { existing ->

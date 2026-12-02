@@ -19,46 +19,45 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import io.reactivex.Maybe
+import io.reactivex.Observable
 import io.reactivex.Single
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.rx2.awaitSingleOrNull
 import kotlinx.coroutines.withContext
-import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
-import org.bibletranslationtools.otter.common.api.persistence.repositories.IContentRepository
-import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository
-import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceRepository
-import org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository
-import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
-import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDatabaseAccessors
-import org.bibletranslationtools.otter.common.domain.resourcecontainer.artwork.ArtworkAccessor
-import org.bibletranslationtools.otter.common.domain.resourcecontainer.SourceAudioAccessor
-import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.ProjectFilesAccessor
-import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
-import org.bibletranslationtools.otter.common.api.persistence.repositories.ModelTake
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ContainerType
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
-import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.AudioState
 import org.bibletranslationtools.otter.common.data.workbook.Book
+import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Resource
 import org.bibletranslationtools.otter.common.data.workbook.ResourceGroup
+import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.data.workbook.TextItem
 import org.bibletranslationtools.otter.common.data.workbook.Translation
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
+import org.bibletranslationtools.otter.common.domain.resourcecontainer.SourceAudioAccessor
+import org.bibletranslationtools.otter.common.domain.resourcecontainer.artwork.ArtworkAccessor
+import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.ProjectFilesAccessor
+import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
+import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
+import org.bibletranslationtools.otter.common.api.persistence.repositories.IContentRepository
+import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository
+import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceRepository
+import org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository
+import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDatabaseAccessors
+import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
+import org.bibletranslationtools.otter.common.api.persistence.repositories.ModelTake
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Opens workbooks: builds a project's node tree and keeps one live copy per project, so every screen
- * that opens a project gets the same objects.
- *
- * Nothing here subscribes to anything or saves anything. The nodes save themselves through [db], as
- * their [org.bibletranslationtools.otter.common.data.workbook.WorkbookStore].
- */
+private typealias WorkbookTake = org.bibletranslationtools.otter.common.data.workbook.Take
+
 class WorkbookRepository(
     private val directoryProvider: IDirectoryProvider,
     private val db: IWorkbookDatabaseAccessors
@@ -82,22 +81,60 @@ class WorkbookRepository(
         )
     )
 
-    /** The open workbooks, by source and target book collection ids. */
+    /** The open workbooks, by source and target book collection ids: one live copy per project. */
     private val open = ConcurrentHashMap<Pair<Int, Int>, Workbook>()
 
-    override fun get(source: Collection, target: Collection): Workbook =
-        open.computeIfAbsent(source.id to target.id) { build(source, target) }
+    override fun get(source: Collection, target: Collection): Workbook {
+        return open.computeIfAbsent(source.id to target.id) {
+            val sourceResourceMetadata = source.resourceContainer
+                ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
+            val targetResourceMetadata = target.resourceContainer
+                ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
+            val sourceBook = book(source)
+            val targetBook = book(target)
+            Workbook(
+                sourceBook,
+                targetBook,
+                sourceAudioAccessor = {
+                    SourceAudioAccessor(directoryProvider, sourceResourceMetadata, sourceBook.slug)
+                },
+                projectFilesAccessor = {
+                    ProjectFilesAccessor(
+                        directoryProvider,
+                        sourceResourceMetadata,
+                        targetResourceMetadata,
+                        targetBook.toCollection()
+                    )
+                },
+                artworkAccessor = {
+                    // Named, because the one provider satisfies two of the accessor's ports: artwork is
+                    // looked up in the images RCs and cached under the app cache directory.
+                    ArtworkAccessor(
+                        appDirectories = directoryProvider,
+                        rcDirectories = directoryProvider,
+                        metadata = sourceResourceMetadata,
+                        projectSlug = sourceBook.slug
+                    )
+                }
+            )
+        }
+    }
 
     override fun closeWorkbook(workbook: Workbook) {
         open.values.remove(workbook)
     }
 
-    override fun getSoftDeletedTakes(book: Book): Single<List<ModelTake>> =
-        db.getSoftDeletedTakes(book.resourceMetadata, book.slug)
+    override fun getSoftDeletedTakes(book: Book): Single<List<ModelTake>> {
+        return db.getSoftDeletedTakes(book.resourceMetadata, book.slug)
+    }
 
     override fun getProjects(): Single<List<Workbook>> {
         return db.getDerivedProjects()
-            .map { projects -> projects.filter { it.resourceContainer?.type == ContainerType.Book } }
+            .map { projects ->
+                projects.filter {
+                    it.resourceContainer?.type == ContainerType.Book
+                }
+            }
             .flattenAsObservable { it }
             .flatMapMaybe(::getWorkbook)
             .toList()
@@ -119,58 +156,40 @@ class WorkbookRepository(
             .toList()
     }
 
-    override fun getWorkbook(project: Collection): Maybe<Workbook> =
-        db.getSourceProject(project).map { sourceProject -> get(sourceProject, project) }
-
-    override suspend fun getSoftDeletedTakesSuspend(book: Book): List<ModelTake> = getSoftDeletedTakes(book).await()
-    override suspend fun getProjectsSuspend(): List<Workbook> = getProjects().await()
-    override suspend fun getProjectsSuspend(translation: Translation): List<Workbook> = getProjects(translation).await()
-    override suspend fun getWorkbookSuspend(project: Collection): Workbook? = getWorkbook(project).awaitSingleOrNull()
-
-    // ── building ──────────────────────────────────────────────────────────────────────────────
-
-    private fun build(source: Collection, target: Collection): Workbook {
-        checkNotNull(source.resourceContainer) { "Book collection with id=${source.id} has null resource container" }
-        checkNotNull(target.resourceContainer) { "Book collection with id=${target.id} has null resource container" }
-        val sourceBook = book(source)
-        val targetBook = book(target)
-        return Workbook(
-            sourceBook,
-            targetBook,
-            sourceAudioAccessor = {
-                SourceAudioAccessor(directoryProvider, sourceBook.resourceMetadata, sourceBook.slug)
-            },
-            projectFilesAccessor = {
-                ProjectFilesAccessor(
-                    directoryProvider,
-                    sourceBook.resourceMetadata,
-                    targetBook.resourceMetadata,
-                    targetBook.toCollection()
-                )
-            },
-            artworkAccessor = {
-                // Named, because the one provider satisfies two of the accessor's ports: artwork is
-                // looked up in the images RCs and cached under the app cache directory.
-                ArtworkAccessor(
-                    appDirectories = directoryProvider,
-                    rcDirectories = directoryProvider,
-                    metadata = sourceBook.resourceMetadata,
-                    projectSlug = sourceBook.slug
-                )
+    override fun getWorkbook(project: Collection): Maybe<Workbook> {
+        return db.getSourceProject(project)
+            .map { sourceProject ->
+                get(sourceProject, project)
             }
-        )
+    }
+
+    override suspend fun getSoftDeletedTakesSuspend(book: Book): List<ModelTake> {
+        return getSoftDeletedTakes(book).await()
+    }
+
+    override suspend fun getProjectsSuspend(): List<Workbook> {
+        return getProjects().await()
+    }
+
+    override suspend fun getProjectsSuspend(translation: Translation): List<Workbook> {
+        return getProjects(translation).await()
+    }
+
+    override suspend fun getWorkbookSuspend(project: Collection): Workbook? {
+        return getWorkbook(project).awaitSingleOrNull()
     }
 
     private fun book(bookCollection: Collection): Book {
         val resourceMetadata = bookCollection.resourceContainer
             ?: throw IllegalStateException("Book collection with id=${bookCollection.id} has null resource container")
+
         return Book(
             collectionId = bookCollection.id,
             title = bookCollection.titleKey,
             label = bookCollection.labelKey,
             sort = bookCollection.sort,
             slug = bookCollection.slug,
-            loadChapters = { chapters(bookCollection) },
+            loadChapters = { constructBookChapters(bookCollection) },
             resourceMetadata = resourceMetadata,
             linkedResources = db.getLinkedResourceMetadata(resourceMetadata),
             subtreeResources = db.getSubtreeResourceMetadata(bookCollection),
@@ -178,60 +197,55 @@ class WorkbookRepository(
         )
     }
 
-    private suspend fun chapters(bookCollection: Collection) = withContext(Dispatchers.IO) {
-        db.getChildren(bookCollection).blockingGet().map { chapterCollection ->
-            val meta = db.getCollectionMetaContent(chapterCollection).blockingGet()
-            Chapter(
-                id = chapterCollection.id,
-                sort = chapterCollection.sort,
-                title = chapterCollection.titleKey,
-                label = chapterCollection.labelKey,
-                audio = associatedAudio(meta),
-                resources = resourceGroups(db.getResourceMetadata(chapterCollection)) { meta ->
-                    db.getResources(chapterCollection, meta)
-                },
-                subtreeResources = db.getSubtreeResourceMetadata(chapterCollection),
-                store = db,
-                chunkResources = { chunk ->
-                    resourceGroups(db.getResourceMetadata(chunk)) { meta -> db.getResources(chunk, meta) }
+    private suspend fun constructBookChapters(bookCollection: Collection): List<Chapter> {
+        return withContext(Dispatchers.IO) {
+            db.getChildren(bookCollection).await()
+                .map { constructChapter(it) }
+        }
+    }
+
+    private suspend fun constructChapter(chapterCollection: Collection): Chapter {
+        val metaContent = db.getCollectionMetaContent(chapterCollection).await()
+        return Chapter(
+            title = chapterCollection.titleKey,
+            label = chapterCollection.labelKey,
+            sort = chapterCollection.sort,
+            resources = constructResourceGroups(chapterCollection),
+            audio = constructAssociatedAudio(metaContent),
+            subtreeResources = db.getSubtreeResourceMetadata(chapterCollection),
+            loadChunks = { constructChunks(chapterCollection) },
+            addChunk = {
+                withContext(Dispatchers.IO) { db.addContentForCollection(chapterCollection, it).await() }
+            },
+            reset = {
+                withContext(Dispatchers.IO) {
+                    db.clearContentForCollection(chapterCollection, ContentType.TEXT).await()
                 }
-            )
+            }
+        ).also { it.text = metaContent.text ?: "" }
+    }
+
+    private suspend fun constructChunks(chapterCollection: Collection): List<Chunk> {
+        return withContext(Dispatchers.IO) {
+            db.getContentByCollection(chapterCollection).await()
+                .filter { it.type == ContentType.TEXT || it.type == ContentType.TITLE }
+                .map { chunk(it) }
         }
     }
 
-    /** [content]'s takes and selection, as stored. */
-    private suspend fun associatedAudio(content: Content) =
-        AssociatedAudio(content, AudioState(db.getTakes(content), content.selectedTake?.id), db)
-
-    /** One group per resource container, each loading its resources the first time it is read. */
-    private fun resourceGroups(
-        metadata: List<org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata>,
-        contentsOf: (org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata) -> io.reactivex.Observable<Content>
-    ): List<ResourceGroup> = metadata.map { meta ->
-        ResourceGroup(meta) {
-            val contents = withContext(Dispatchers.IO) { contentsOf(meta).toList().blockingGet() }
-            resources(contents, meta.identifier)
-        }
-    }
-
-    /** Each title, with the body that follows it if there is one. */
-    private suspend fun resources(contents: List<Content>, identifier: String): List<Resource> =
-        contents.mapIndexedNotNull { i, item ->
-            if (item.type != ContentType.TITLE) return@mapIndexedNotNull null
-            val body = contents.getOrNull(i + 1)?.takeIf { it.type == ContentType.BODY }
-            Resource(
-                title = component(item, ContentType.TITLE, identifier),
-                body = body?.let { component(it, ContentType.BODY, identifier) }
-            )
-        }
-
-    private suspend fun component(content: Content, type: ContentType, identifier: String): Resource.Component {
-        return Resource.Component(
+    private suspend fun chunk(content: Content): Chunk {
+        return Chunk(
             sort = content.sort,
+            label = content.labelKey,
+            audio = constructAssociatedAudio(content),
+            resources = constructResourceGroups(content),
             textItem = textItem(content),
-            audio = associatedAudio(content),
-            contentType = type,
-            label = resourceLabel(type, identifier)
+            start = content.start,
+            end = content.end,
+            contentType = content.type,
+            draftNumber = content.draftNumber,
+            bridged = content.bridged,
+            id = content.id
         )
     }
 
@@ -243,17 +257,126 @@ class WorkbookRepository(
         } ?: TextItem("", MimeType.USFM)
     }
 
-    private fun resourceLabel(contentType: ContentType, identifier: String): String = when (identifier) {
-        "tn" -> when (contentType) {
-            ContentType.TITLE -> "snippet"
-            ContentType.BODY -> "note"
+    private suspend fun constructResource(
+        title: Content,
+        body: Content?,
+        identifier: String
+    ): Resource? {
+
+        val bodyComponent = body?.let {
+            Resource.Component(
+                sort = it.sort,
+                textItem = textItem(it),
+                audio = constructAssociatedAudio(it),
+                contentType = ContentType.BODY,
+                label = resourceLabel(ContentType.BODY, identifier)
+            )
+        }
+
+        val titleComponent = Resource.Component(
+            sort = title.sort,
+            textItem = textItem(title),
+            audio = constructAssociatedAudio(title),
+            contentType = ContentType.TITLE,
+            label = resourceLabel(ContentType.TITLE, identifier)
+        )
+
+        return Resource(
+            title = titleComponent,
+            body = bodyComponent
+        )
+    }
+
+    private fun constructResourceGroups(
+        content: Content
+    ) = constructResourceGroups(
+        resourceMetadataList = db.getResourceMetadata(content),
+        getResourceContents = { db.getResources(content, it) }
+    )
+
+    private fun constructResourceGroups(
+        collection: Collection
+    ) = constructResourceGroups(
+        resourceMetadataList = db.getResourceMetadata(collection),
+        getResourceContents = { db.getResources(collection, it) }
+    )
+
+    private fun constructResourceGroups(
+        resourceMetadataList: List<ResourceMetadata>,
+        getResourceContents: (ResourceMetadata) -> Observable<Content>
+    ): List<ResourceGroup> {
+        return resourceMetadataList.map {
+            ResourceGroup(it) {
+                withContext(Dispatchers.IO) {
+                    getResourceContents(it).toList().await()
+                        .contentsToResources(it.identifier)
+                }
+            }
+        }
+    }
+
+    private suspend fun List<Content>.contentsToResources(
+        identifier: String
+    ): List<Resource> {
+        return this
+            .windowed(2, 1, partialWindows = true) // create a rolling window of size 2
+            .mapNotNull { list ->
+                val a = list.getOrNull(0)
+                val b = list.getOrNull(1)
+                when {
+                    // If the first element isn't a title, skip this pair, because the body
+                    // was already used by the previous window.
+                    a?.type != ContentType.TITLE -> null
+
+                    // If the second element isn't a body, just use the title. (The second
+                    // element will appear again in the next window.)
+                    b?.type != ContentType.BODY -> constructResource(a, null, identifier)
+
+                    // Else, we have a title/body pair, so use it.
+                    else -> constructResource(a, b, identifier)
+                }
+            }
+    }
+
+    private fun workbookTake(modelTake: ModelTake): WorkbookTake {
+        return WorkbookTake(
+            name = modelTake.filename,
+            file = modelTake.path,
+            number = modelTake.number,
+            format = MimeType.WAV, // TODO
+            createdTimestamp = modelTake.created,
+            deletedTimestamp = modelTake.deleted,
+            checkingState = TakeCheckingState(modelTake.checkingStatus, modelTake.checksum),
+            id = modelTake.id
+        )
+    }
+
+    private suspend fun constructAssociatedAudio(content: Content): AssociatedAudio {
+        /** Takes read from the DB. */
+        val takesFromDb = withContext(Dispatchers.IO) { db.getTakeByContent(content).await() }
+            .sortedBy { it.number }
+            .map { workbookTake(it) }
+
+        return AssociatedAudio(content, AudioState(takesFromDb, content.selectedTake?.id), db)
+    }
+
+    private fun resourceLabel(contentType: ContentType, identifier: String): String {
+        return when (identifier) {
+            "tn" -> {
+                when (contentType) {
+                    ContentType.TITLE -> "snippet"
+                    ContentType.BODY -> "note"
+                    else -> ""
+                }
+            }
+            "tq" -> {
+                when (contentType) {
+                    ContentType.TITLE -> "question"
+                    ContentType.BODY -> "answer"
+                    else -> ""
+                }
+            }
             else -> ""
         }
-        "tq" -> when (contentType) {
-            ContentType.TITLE -> "question"
-            ContentType.BODY -> "answer"
-            else -> ""
-        }
-        else -> ""
     }
 }

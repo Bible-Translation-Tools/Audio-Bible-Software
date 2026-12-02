@@ -71,7 +71,7 @@ class CreateChunks {
         val chunksToAdd = withContext(Dispatchers.IO) {
             buildChunkContent(workbook, chapterNumber, chunks).also { writeChunkFile(workbook, chapterNumber, it) }
         }
-        chapter.addChunks(chunksToAdd)
+        chapter.addChunkSuspend(chunksToAdd)
     }
 
     private fun buildChunkContent(

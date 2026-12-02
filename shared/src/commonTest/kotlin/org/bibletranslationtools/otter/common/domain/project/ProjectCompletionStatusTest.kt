@@ -69,7 +69,7 @@ class ProjectCompletionStatusTest {
             }
         }
         val chapter: Chapter = mockk(relaxed = true) {
-            coEvery { chunks() } returns chunks
+            every { chunksSuspend } returns suspend { chunks }
             every { getSelectedTake() } returns selectedTake
         }
         val projectFilesAccessor: ProjectFilesAccessor = mockk(relaxed = true) {

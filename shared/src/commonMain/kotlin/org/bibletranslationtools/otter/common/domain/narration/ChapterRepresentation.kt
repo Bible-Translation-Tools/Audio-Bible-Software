@@ -672,7 +672,7 @@ internal class ChapterRepresentation private constructor(
             workbook: Workbook,
             chapter: Chapter
         ): ChapterRepresentation {
-            val chunks = chapter.chunks()
+            val chunks = chapter.chunksSuspend()
             return withContext(Dispatchers.IO) {
                 val chapterDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
                 ChapterRepresentation(workbook, chapter, chunks, chapterDir)

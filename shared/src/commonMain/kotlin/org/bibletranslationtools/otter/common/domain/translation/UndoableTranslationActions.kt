@@ -23,7 +23,7 @@ import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
-import org.bibletranslationtools.otter.common.data.workbook.UndoableChange
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
 
 abstract class TranslationTakeAction(
     protected val chunk: Chunk,

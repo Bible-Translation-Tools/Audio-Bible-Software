@@ -27,7 +27,7 @@ import org.bibletranslationtools.otter.common.data.CHUNKIFICATION
 
 class ResetChunks() {
     suspend fun resetChapter(accessor: ProjectFilesAccessor, chapter: Chapter) {
-        chapter.resetChunks()
+        chapter.resetSuspend()
     }
 
     private fun deleteChunkedSourceAudio(accessor: ProjectFilesAccessor, chapter: Chapter) {

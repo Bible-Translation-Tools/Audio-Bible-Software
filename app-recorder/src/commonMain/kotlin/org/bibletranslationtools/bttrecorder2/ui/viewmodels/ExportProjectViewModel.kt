@@ -403,7 +403,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
             var count = 0
             workbook.target.chapters().forEach { chapter ->
                 if (chapter.audio.getSelectedTake() != null) count++
-                val chunks = runCatching { chapter.chunks() }.getOrDefault(emptyList())
+                val chunks = runCatching { chapter.chunksSuspend() }.getOrDefault(emptyList())
                 chunks.forEach { chunk ->
                     if (chunk.audio.getSelectedTake() != null) count++
                 }

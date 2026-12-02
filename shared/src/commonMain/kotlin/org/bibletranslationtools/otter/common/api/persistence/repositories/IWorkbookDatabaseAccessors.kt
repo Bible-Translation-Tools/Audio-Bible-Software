@@ -24,6 +24,7 @@ import io.reactivex.Observable
 import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
+import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
 
@@ -48,4 +49,8 @@ interface IWorkbookDatabaseAccessors : WorkbookStore {
     fun getDerivedProject(sourceCollection: Collection): Maybe<Collection>
     fun getDerivedProjects(): Single<List<Collection>>
     fun getSourceProject(targetProject: Collection): Maybe<Collection>
+    fun clearContentForCollection(
+        chapterCollection: Collection,
+        typeFilter: ContentType
+    ): Single<List<ModelTake>>
 }

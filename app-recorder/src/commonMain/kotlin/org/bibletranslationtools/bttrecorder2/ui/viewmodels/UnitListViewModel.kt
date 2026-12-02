@@ -213,7 +213,6 @@ class UnitListViewModel(
                 }
 
                 _uiState.update { it.copy(workbook = workbook, chapter = chapter) }
-                chapter.loadedState()
 
                 observedChunks(chapter).collect { allChunks ->
                     // Drop the chapter-meta chunk so the unit list only shows individual
@@ -287,11 +286,11 @@ class UnitListViewModel(
     /** [chapter]'s chunks in its active layout, emitted again when the layout or any chunk's takes change. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observedChunks(chapter: Chapter): Flow<List<Chunk>> =
-        chapter.state.flatMapLatest { state ->
-            if (state.chunks.isEmpty()) {
+        chapter.observableFlowChunks.flatMapLatest { chunks ->
+            if (chunks.isEmpty()) {
                 flowOf(emptyList())
             } else {
-                combine(state.chunks.map { it.audio.state }) { state.chunks }
+                combine(chunks.map { it.audio.state }) { chunks }
             }
         }
 

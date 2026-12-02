@@ -24,7 +24,6 @@ import io.reactivex.Observable
 import io.reactivex.Single
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.rx2.awaitSingle
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
@@ -37,10 +36,8 @@ import org.bibletranslationtools.otter.common.api.persistence.repositories.Model
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
-import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 
 class WorkbookDatabaseAccessor(
     private val collectionRepo: ICollectionRepository,
@@ -51,6 +48,27 @@ class WorkbookDatabaseAccessor(
 ) : IWorkbookDatabaseAccessors {
 
     private val logger = LoggerFactory.getLogger(this::class.java)
+
+    override fun clearContentForCollection(
+        chapterCollection: Collection,
+        typeFilter: ContentType
+    ): Single<List<ModelTake>> {
+        return takeRepo
+            .getByCollection(chapterCollection, true)
+            .map {
+                it.filter { take ->
+                    takeRepo.getContentType(take).blockingGet() == typeFilter
+                }
+            }
+            .map {
+                it.forEach {
+                    takeRepo.delete(it).blockingAwait()
+                }
+                takeRepo.deleteExpiredTakes().blockingAwait()
+                contentRepo.deleteForCollection(chapterCollection, typeFilter).blockingAwait()
+                it
+            }
+    }
 
     override fun addContentForCollection(collection: Collection, chunks: List<Content>): Completable {
         return Observable.just(chunks)
@@ -116,17 +134,6 @@ class WorkbookDatabaseAccessor(
     // Each call runs on Dispatchers.IO and returns once its writes are done. The repositories have
     // no shared transaction, so a call that writes several rows writes them one after another.
 
-    override suspend fun getTakes(content: Content): List<Take> = withContext(Dispatchers.IO) {
-        getTakeByContent(content).await()
-            .sortedBy { it.number }
-            .map(::workbookTake)
-    }
-
-    override suspend fun getChunks(chapter: Int): List<Content> = withContext(Dispatchers.IO) {
-        getContentByCollection(chapterCollection(chapter)).await()
-            .filter { it.type == ContentType.TEXT || it.type == ContentType.TITLE }
-    }
-
     override suspend fun insertTake(content: Content, take: Take): Take = withContext(Dispatchers.IO) {
         val modelTake = modelTake(take)
         modelTake.id = insertTakeForContent(modelTake, content).await()
@@ -155,40 +162,11 @@ class WorkbookDatabaseAccessor(
         ).await()
     }
 
-    override suspend fun clearChunks(chapter: Int) = withContext(Dispatchers.IO) {
-        val chapterCollection = chapterCollection(chapter)
-        val takes = takeRepo.getByCollection(chapterCollection, true).await()
-            .filter { take -> takeRepo.getContentType(take).await() == ContentType.TEXT }
-        takes.forEach { takeRepo.delete(it).await() }
-        takeRepo.deleteExpiredTakes().await()
-        contentRepo.deleteForCollection(chapterCollection, ContentType.TEXT).await()
-    }
-
-    override suspend fun addChunks(chapter: Int, chunks: List<Content>) = withContext(Dispatchers.IO) {
-        addContentForCollection(chapterCollection(chapter), chunks).await()
-    }
-
-    /** The chapter's collection, by its id. */
-    private suspend fun chapterCollection(id: Int): Collection = collectionRepo.getProject(id).awaitSingle()
-
     /** [take]'s row as stored, with its markers. */
     private suspend fun storedTake(content: Content, take: Take): ModelTake {
         val id = requireNotNull(take.id) { "The take has not been saved, so it has no row" }
         return getTakeByContent(content).await().firstOrNull { it.id == id }
             ?: throw IllegalStateException("Take $id is not stored for content ${content.id}")
-    }
-
-    private fun workbookTake(modelTake: ModelTake): Take {
-        return Take(
-            name = modelTake.filename,
-            file = modelTake.path,
-            number = modelTake.number,
-            format = MimeType.WAV, // TODO
-            createdTimestamp = modelTake.created,
-            deletedTimestamp = modelTake.deleted,
-            checkingState = TakeCheckingState(modelTake.checkingStatus, modelTake.checksum),
-            id = modelTake.id
-        )
     }
 
     private fun modelTake(take: Take): ModelTake {
@@ -197,7 +175,7 @@ class WorkbookDatabaseAccessor(
             path = take.file,
             number = take.number,
             created = take.createdTimestamp,
-            deleted = take.deletedTimestamp,
+            deleted = null,
             played = false,
             checkingStatus = take.checkingState.status,
             checksum = take.getSavedChecksum(),

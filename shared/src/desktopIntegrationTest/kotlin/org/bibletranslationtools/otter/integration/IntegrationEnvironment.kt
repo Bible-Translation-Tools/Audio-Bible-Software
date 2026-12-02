@@ -529,7 +529,7 @@ class IntegrationEnvironment private constructor(
 
     /** The verse chunk starting at [verse] in chapter [sort] of [workbook]'s target book. */
     suspend fun verseChunk(workbook: Workbook, sort: Int, verse: Int): Chunk =
-        chapter(workbook, sort).chunks().single { it.start == verse && it.label == "verse" }
+        chapter(workbook, sort).chunksSuspend().single { it.start == verse && it.label == "verse" }
 
     /** The workbook's own [Take] for row [takeId], on the verse chunk starting at [verse] of chapter [sort]. */
     suspend fun workbookTake(workbook: Workbook, sort: Int, verse: Int, takeId: Int): Take {

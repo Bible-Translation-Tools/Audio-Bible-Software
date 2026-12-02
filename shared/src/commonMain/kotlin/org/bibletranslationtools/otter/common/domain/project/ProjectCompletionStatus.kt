@@ -26,7 +26,7 @@ class ProjectCompletionStatus() {
 
         if (chunkCount == 0) return 0.0
 
-        val chunkWithAudio = chapter.chunks().count { it.hasSelectedAudio() }
+        val chunkWithAudio = chapter.chunksSuspend().count { it.hasSelectedAudio() }
 
         return chunkWithAudio.toDouble() / chunkCount
     }

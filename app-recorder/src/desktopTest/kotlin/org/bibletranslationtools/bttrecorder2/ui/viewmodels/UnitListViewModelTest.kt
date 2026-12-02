@@ -23,7 +23,6 @@ import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.AudioState
 import org.bibletranslationtools.otter.common.data.workbook.Book
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
-import org.bibletranslationtools.otter.common.data.workbook.ChapterState
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
@@ -149,16 +148,15 @@ class UnitListViewModelTest : KoinTest {
         every { hasSelectedAudio() } returns (audio.getSelectedTake() != null)
     }
 
-    private fun chapter(sort: Int, layout: MutableStateFlow<ChapterState>): Chapter =
+    private fun chapter(sort: Int, layout: MutableStateFlow<List<Chunk>>): Chapter =
         mockk {
             every { this@mockk.sort } returns sort
-            every { state } returns layout
-            coEvery { loadedState() } answers { layout.value }
+            every { observableFlowChunks } returns layout
         }
 
     /** A chapter's active layout holding [chunks]; setting its value changes it, as a rechunk would. */
     private fun layoutOf(chunks: List<Chunk>) =
-        MutableStateFlow(ChapterState(chunks, loaded = true))
+        MutableStateFlow(chunks)
 
     /**
      * Wires navState → collections → workbook → target book chapters, the chain loadUnits walks.
@@ -298,7 +296,7 @@ class UnitListViewModelTest : KoinTest {
         advanceUntilIdle()
         viewModel.loadUnits()
         advanceUntilIdle()
-        layout.value = ChapterState(listOf(chunk(sort = 1)), loaded = true)
+        layout.value = listOf(chunk(sort = 1))
         advanceUntilIdle()
 
         assertEquals(1, viewModel.uiState.value.units.size)
