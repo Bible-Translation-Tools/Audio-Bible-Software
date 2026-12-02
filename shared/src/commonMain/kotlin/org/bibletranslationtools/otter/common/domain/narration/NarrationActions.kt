@@ -18,10 +18,10 @@
  */
 package org.bibletranslationtools.otter.common.domain.narration
 
-import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFile
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import kotlin.collections.ArrayList
 import kotlin.math.absoluteValue
@@ -267,7 +267,11 @@ internal class EditVerseAction(
 /**
  * This action is to clear the list of verse nodes
  */
-internal class ResetAllAction(private val chapterAudio: AssociatedAudio) : NarrationAction {
+internal class ResetAllAction(
+    private val chapterAudio: AssociatedAudio,
+    /** Saves a chapter-take change in the order the actions ran (see [Narration]). */
+    private val save: (suspend () -> Unit) -> Unit
+) : NarrationAction {
     private val logger = LoggerFactory.getLogger(ResetAllAction::class.java)
     private val nodes = ArrayList<VerseNode>()
     private var recoverableTake: Take? = null
@@ -278,9 +282,12 @@ internal class ResetAllAction(private val chapterAudio: AssociatedAudio) : Narra
         // erasing the state from nodes as well.
         nodes.addAll(totalVerses.map { it.copy() })
         totalVerses.forEach { it.clear() }
-        chapterAudio.getSelectedTake()?.let { take ->
-            recoverableTake = take
-            runBlocking { chapterAudio.deleteTake(take) }
+        // The selected take is read when the change is saved, after the changes queued before it.
+        save {
+            chapterAudio.getSelectedTake()?.let { take ->
+                recoverableTake = take
+                chapterAudio.deleteTake(take)
+            }
         }
     }
 
@@ -290,10 +297,9 @@ internal class ResetAllAction(private val chapterAudio: AssociatedAudio) : Narra
         totalVerses.clear()
         // same as with execute; copy the nodes otherwise undo/redo will start erasing the data saved in nodes.
         totalVerses.addAll(nodes.map { it.copy() })
-        recoverableTake?.let { take ->
-            runBlocking {
-                chapterAudio.restoreTake(take)
-                chapterAudio.selectTake(take)
+        save {
+            recoverableTake?.let { take ->
+                if (chapterAudio.restoreTake(take) is SaveResult.Saved) chapterAudio.selectTake(take)
             }
         }
     }
@@ -302,9 +308,7 @@ internal class ResetAllAction(private val chapterAudio: AssociatedAudio) : Narra
         logger.info("Redoing reset all action")
 
         totalVerses.forEach { it.clear() }
-        chapterAudio
-            .getSelectedTake()
-            ?.let { take -> runBlocking { chapterAudio.deleteTake(take) } }
+        save { chapterAudio.getSelectedTake()?.let { take -> chapterAudio.deleteTake(take) } }
     }
 }
 

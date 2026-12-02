@@ -236,6 +236,21 @@ class WorkbookBehaviourTest {
     }
 
     @Test
+    fun `rechunking one project leaves another project's deleted takes alone`() = runBlocking<Unit> {
+        val source = env.sourceEditions().single()
+        val other = env.createProject(env.sourceBook("jud", source.id), env.language("es"), deriveProjectFromVerses = true)
+        val pending = env.addTake(other, 1, 1, deleted = true)
+        val pendingFile = env.takeFile(pending)
+        val chapter = env.chapter(env.workbook(project), 1)
+
+        chapter.rechunk(twoChunks()).saved()
+        chapter.settle().saved()
+
+        assertNotNull(env.takeOrNull(pending), "another project's undoable delete was purged")
+        assertTrue(pendingFile.exists(), "another project's deleted take lost its audio")
+    }
+
+    @Test
     fun `startup settles a chapter left with an unsettled rechunk`() = runBlocking<Unit> {
         val oldTake = env.addTake(project, 1, 1)
         val oldFile = env.takeFile(oldTake)

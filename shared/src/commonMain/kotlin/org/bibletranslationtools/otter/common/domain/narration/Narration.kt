@@ -86,6 +86,26 @@ class Narration(
     private val disposables = CompositeDisposable()
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
+    /**
+     * Where the chapter-take changes of narration's own (synchronous) undo history are saved: one at
+     * a time, in the order the actions ran. Not cancelled by [close], so a reset that was just made is
+     * still saved; a failure is logged.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val saveScope = CoroutineScope(Dispatchers.Default.limitedParallelism(1) + SupervisorJob())
+
+    private fun saveInOrder(change: suspend () -> Unit) {
+        saveScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            try {
+                change()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("Failed to save a chapter take change", e)
+            }
+        }
+    }
+
     val audioReader: AudioFileReader
         get() = chapterRepresentation.getAudioFileReader()
 
@@ -359,7 +379,7 @@ class Narration(
     }
 
     fun onResetAll() {
-        val action = ResetAllAction(chapter.audio)
+        val action = ResetAllAction(chapter.audio, ::saveInOrder)
         execute(action)
     }
 
@@ -610,19 +630,21 @@ class Narration(
 
             val parentDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
             val takeFile = File(parentDir, takeName)
+
+            // bounce to a temp file to avoid Windows file-locking issue when editing with external app
+            val tempFile = directoryProvider.createTempFile("bounced-${takeFile.name}", ".wav")
+            audioBouncer.bounceAudio(tempFile, chapterRepresentation.getAudioFileReader(), activeVerses)
+            tempFile.copyTo(takeFile, overwrite = true)
+            tempFile.deleteOnExit()
+
             Take(takeFile.name, takeFile, takeNumber, MimeType.WAV, LocalDate.now())
         }
+        // The audio is in place before the take is saved; a failed save removes it.
         val result = chapter.audio.insertTake(newTake)
-        if (result !is SaveResult.Saved) return result
-        val take = result.value
-        takeToModify = take
-
-        withContext(Dispatchers.IO) {
-            // bounce to a temp file to avoid Windows file-locking issue when editing with external app
-            val tempFile = directoryProvider.createTempFile("bounced-${take.name}", ".wav")
-            audioBouncer.bounceAudio(tempFile, chapterRepresentation.getAudioFileReader(), activeVerses)
-            tempFile.copyTo(take.file, overwrite = true)
-            tempFile.deleteOnExit()
+        if (result is SaveResult.Saved) {
+            takeToModify = result.value
+        } else {
+            withContext(Dispatchers.IO) { newTake.file.delete() }
         }
         return result
     }
@@ -649,15 +671,16 @@ class Narration(
     }
 
     suspend fun deleteChapterTake(deleteAudioFile: Boolean = false): SaveResult<Unit> {
-        val selected = chapter.audio.getSelectedTake()
+        val selected = chapter.audio.getSelectedTake() ?: return SaveResult.Saved(Unit)
 
         if (deleteAudioFile) {
-            withContext(Dispatchers.IO) { selected?.file?.delete() }
+            withContext(Dispatchers.IO) { selected.file.delete() }
         }
 
         logger.info("Deleting chapter take")
-        val result = selected?.let { chapter.audio.deleteTake(it) } ?: SaveResult.Saved(Unit)
-        takeToModify = null
+        val result = chapter.audio.deleteTake(selected)
+        // Save-first: the take being modified is forgotten only once its own deletion is saved.
+        if (result is SaveResult.Saved && takeToModify?.id == selected.id) takeToModify = null
         return result
     }
 
