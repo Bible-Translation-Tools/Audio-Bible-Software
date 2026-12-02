@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.domain.content
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
@@ -90,13 +89,6 @@ class SaveAudioAsNewTake(
         }
 
         // Saved and selected in one transaction, so nothing can select it before it has an id.
-        return try {
-            audio.insertTake(newTake)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            withContext(Dispatchers.IO) { newTake.file.delete() }
-            throw e
-        }
+        return audio.insertTake(newTake)
     }
 }

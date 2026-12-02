@@ -65,6 +65,7 @@ class SqlWorkbookStore(
                     start = row.start,
                     end = row.end,
                     bridged = row.bridged,
+                    draftNumber = row.draftNumber,
                     contentType = if (row.type_fk == title) ContentType.TITLE else ContentType.TEXT,
                     textItem = textItem(row),
                     audio = AudioState(

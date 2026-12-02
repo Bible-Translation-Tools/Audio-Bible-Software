@@ -18,6 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.domain.narration
 
+import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFile
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
@@ -266,11 +267,7 @@ internal class EditVerseAction(
 /**
  * This action is to clear the list of verse nodes
  */
-internal class ResetAllAction(
-    private val chapterAudio: AssociatedAudio,
-    /** Saves a chapter-take change in the order the actions ran (see [Narration]). */
-    private val save: (suspend () -> Unit) -> Unit
-) : NarrationAction {
+internal class ResetAllAction(private val chapterAudio: AssociatedAudio) : NarrationAction {
     private val logger = LoggerFactory.getLogger(ResetAllAction::class.java)
     private val nodes = ArrayList<VerseNode>()
     private var recoverableTake: Take? = null
@@ -283,7 +280,7 @@ internal class ResetAllAction(
         totalVerses.forEach { it.clear() }
         chapterAudio.getSelectedTake()?.let { take ->
             recoverableTake = take
-            save { chapterAudio.deleteTake(take) }
+            runBlocking { chapterAudio.deleteTake(take) }
         }
     }
 
@@ -294,7 +291,7 @@ internal class ResetAllAction(
         // same as with execute; copy the nodes otherwise undo/redo will start erasing the data saved in nodes.
         totalVerses.addAll(nodes.map { it.copy() })
         recoverableTake?.let { take ->
-            save {
+            runBlocking {
                 chapterAudio.restoreTake(take)
                 chapterAudio.selectTake(take)
             }
@@ -307,7 +304,7 @@ internal class ResetAllAction(
         totalVerses.forEach { it.clear() }
         chapterAudio
             .getSelectedTake()
-            ?.let { take -> save { chapterAudio.deleteTake(take) } }
+            ?.let { take -> runBlocking { chapterAudio.deleteTake(take) } }
     }
 }
 

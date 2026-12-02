@@ -5,7 +5,7 @@ import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.rx2.rxSingle
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
-import org.bibletranslationtools.otter.common.data.IAppInfo
+import org.bibletranslationtools.otter.common.data.AppInfo
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.domain.audio.AudioExporter
 import org.bibletranslationtools.otter.common.domain.project.exporter.ExportOptions
@@ -63,7 +63,7 @@ typealias ChapterNumber = Int
 class BurritoWrapperExporter(
     private val directoryProvider: IDirectoryProvider,
     private val idAuthorityProvider: AuthProvider,
-    private val appInfo: IAppInfo,
+    private val appInfo: AppInfo,
     // Constructor parameters, not the `@Inject lateinit var` fields these were on the pre-KMP
     // branch: Koin's constructor DSL (factoryOf(::BurritoWrapperExporter)) only fills
     // constructor arguments and silently leaves annotated fields uninitialized — see
@@ -385,7 +385,7 @@ class BurritoWrapperExporter(
                 Format.SCRIPTURE_BURRITO,
                 SourceMetaSchema(
                     dateCreated = Date.from(Instant.now()),
-                    version = MetaVersionSchema._1_0_0,
+                    version = MetaVersionSchema._2_0_0,
                     defaultLocale = it.manifest.dublinCore.language.identifier,
                     generator = SoftwareAndUserInfoSchema().apply {
                         softwareName = appName
@@ -579,7 +579,8 @@ class BurritoWrapperExporter(
                 if (audioFile.extension in listOf(AudioFileFormat.WAV.extension, AudioFileFormat.MP3.extension)) {
                     val oratureAudio = OratureAudioFile(audioFile)
                     val targetTimingFile = File(mediaDir, "${audioFile.nameWithoutExtension}.json")
-                    BurritoAlignmentMetadata(targetTimingFile, audioFile)
+                    // The timing file names the audio by its path in the burrito.
+                    BurritoAlignmentMetadata(targetTimingFile, audioFile, docid = "${RcConstants.SOURCE_MEDIA_DIR}/${audioFile.name}")
                         .write(oratureAudio.getMarkers(), book, chapterNumber, oratureAudio.totalFrames)
                 }
             }

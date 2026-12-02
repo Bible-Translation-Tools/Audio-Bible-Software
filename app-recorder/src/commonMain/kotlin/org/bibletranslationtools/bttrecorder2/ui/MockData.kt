@@ -1,8 +1,8 @@
 package org.bibletranslationtools.bttrecorder2.ui
 
 import io.reactivex.Single
-import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.otter.common.data.primitives.ContainerType
+import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
@@ -10,26 +10,22 @@ import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
-import org.bibletranslationtools.otter.common.data.workbook.Chapter
-import org.bibletranslationtools.otter.common.data.workbook.Chunk
-import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.data.workbook.TextItem
-import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
-import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.workbook.AudioState
-import org.bibletranslationtools.otter.common.data.workbook.ChapterAudioId
+import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.ChapterId
 import org.bibletranslationtools.otter.common.data.workbook.ChapterLayout
+import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.ChunkId
-import org.bibletranslationtools.otter.common.data.workbook.ChunkRecord
 import org.bibletranslationtools.otter.common.data.workbook.ElementId
+import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.data.workbook.TakeId
+import org.bibletranslationtools.otter.common.data.workbook.TextItem
+import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookWriter
 import java.io.File
 import java.time.LocalDate
-import java.util.concurrent.atomic.AtomicInteger
 
 object MockData {
     val englishLanguage = Language(
@@ -93,67 +89,48 @@ object MockData {
         id = TakeId(number)
     )
 
-    fun createMockChunk(sort: Int, label: String, hasAudio: Boolean = false): Chunk {
-        // A chunk is built by its chapter, so this one comes from a chapter of its own.
-        val chapter = mockChapter(
-            sort = 1,
-            title = "1",
-            label = "1",
-            chunks = listOf(mockChunkRecord(sort, label, if (hasAudio) listOf(createMockTake(1)) else emptyList()))
-        )
-        return runBlocking { chapter.chunks().single() }
+    fun createMockAssociatedAudio(takesList: List<Take> = emptyList()): AssociatedAudio {
+        return AssociatedAudio(ChunkId(0), AudioState(takesList, takesList.firstOrNull()?.id), PreviewStore, previewWriter)
     }
 
-    fun createMockChapter(sort: Int, title: String, label: String, chunkCount: Int = 1) = mockChapter(
+    fun createMockChunk(sort: Int, label: String, hasAudio: Boolean = false) = Chunk(
+        sort = sort,
+        label = label,
+        audio = createMockAssociatedAudio(if (hasAudio) listOf(createMockTake(1)) else emptyList()),
+        resources = emptyList(),
+        textItem = TextItem("Mock Text", MimeType.USFM!!),
+        start = sort,
+        end = sort,
+        draftNumber = 1,
+        contentType = ContentType.TEXT,
+        id = ChunkId(sort)
+    )
+
+    fun createMockChapter(sort: Int, title: String, label: String, chunkCount: Int = 1) = Chapter(
         sort = sort,
         title = title,
         label = label,
-        chunks = (1..chunkCount).map {
-            mockChunkRecord(
-                it,
-                it.toString()
-            )
-        }
+        audio = createMockAssociatedAudio(),
+        resources = emptyList(),
+        subtreeResources = emptyList(),
+        loadChunks = {
+            (1..chunkCount).map {
+                createMockChunk(
+                    it,
+                    it.toString()
+                )
+            }
+        },
+        addChunk = { },
+        reset = { }
     )
 
-    private val previewStore = PreviewStore()
     private val previewWriter = WorkbookWriter()
-    private val lastId = AtomicInteger()
 
-    private fun mockChunkRecord(sort: Int, label: String, takes: List<Take> = emptyList()) = ChunkRecord(
-        id = ChunkId(lastId.incrementAndGet()),
-        sort = sort,
-        label = label,
-        start = sort,
-        end = sort,
-        bridged = false,
-        contentType = ContentType.TEXT,
-        textItem = TextItem("Mock Text", MimeType.USFM!!),
-        audio = AudioState(takes, takes.firstOrNull()?.id)
-    )
-
-    private fun mockChapter(sort: Int, title: String, label: String, chunks: List<ChunkRecord>): Chapter {
-        val id = lastId.incrementAndGet()
-        previewStore.layouts[ChapterId(id)] = ChapterLayout(chunks = chunks)
-        return Chapter(
-            id = ChapterId(id),
-            sort = sort,
-            title = title,
-            label = label,
-            audio = AssociatedAudio(ChapterAudioId(id), AudioState.EMPTY, previewStore, previewWriter),
-            resources = emptyList(),
-            subtreeResources = emptyList(),
-            store = previewStore,
-            writer = previewWriter
-        )
-    }
-
-    /** The preview chapters' chunk layouts. Every change is refused. */
-    private class PreviewStore : WorkbookStore {
-        val layouts = mutableMapOf<ChapterId, ChapterLayout>()
-
+    /** Previews do not save: every change is refused. */
+    private object PreviewStore : WorkbookStore {
         override suspend fun loadAudio(owner: ElementId) = AudioState.EMPTY
-        override suspend fun loadChunks(chapter: ChapterId) = layouts.getValue(chapter)
+        override suspend fun loadChunks(chapter: ChapterId) = ChapterLayout(chunks = emptyList())
         override suspend fun addTake(owner: ElementId, take: Take): Take = refuse()
         override suspend fun setSelected(owner: ElementId, take: TakeId?) = refuse()
         override suspend fun markDeleted(take: TakeId, on: LocalDate, clearSelectionOf: ElementId?) = refuse()
