@@ -117,7 +117,7 @@ class InitializeProjects(
     }
 
     private suspend fun migrateSourcesToVersion2() {
-        resourceMetadataRepo.getAllSourcesSuspend()
+        resourceMetadataRepo.getAllSourcesNoRx()
             .forEach { resourceMetadata ->
                 if (resourceMetadata.path.isFile) {
                     val sourceFile = resourceMetadata.path
