@@ -19,7 +19,9 @@
 package org.bibletranslationtools.otter.common.domain.project.importer
 
 import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.rx2.rxSingle
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.ImportResult
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
@@ -47,32 +49,33 @@ abstract class RCImporter(
         file: File,
         callback: ProjectImporterCallback?,
         options: ImportOptions?
-    ): Single<ImportResult> {
-        return next?.import(file, callback, options)
-            ?: Single.just(ImportResult.FAILED)
-    }
+    ): Single<ImportResult> = rxSingle { passToNextImporterSuspend(file, callback, options) }
 
-    protected fun importAsStream(filename: String, stream: InputStream): Single<ImportResult> {
-        val outFile = directoryProvider.createTempFile(filename, ".zip")
+    protected suspend fun passToNextImporterSuspend(
+        file: File,
+        callback: ProjectImporterCallback?,
+        options: ImportOptions?
+    ): ImportResult = next?.importSuspend(file, callback, options) ?: ImportResult.FAILED
 
-        return Single
-            .fromCallable {
-                outFile.outputStream().use { ofs ->
-                    stream.copyTo(ofs)
+    protected fun importAsStream(filename: String, stream: InputStream): Single<ImportResult> =
+        rxSingle { importAsStreamSuspend(filename, stream) }
+
+    /** Imports [stream] through this importer, from a temporary file that is deleted afterwards. */
+    protected suspend fun importAsStreamSuspend(filename: String, stream: InputStream): ImportResult =
+        withContext(Dispatchers.IO) {
+            val outFile = directoryProvider.createTempFile(filename, ".zip")
+            try {
+                runCatching {
+                    outFile.outputStream().use { stream.copyTo(it) }
+                    importSuspend(outFile)
                 }
-            }
-            .flatMap {
-                import(outFile)
-            }
-            .doOnError { e ->
-                logger.error("Error in import, filename: $filename", e)
-            }
-            .doFinally {
+                    .onFailure { logger.error("Error in import, filename: $filename", it) }
+                    .getOrThrow()
+            } finally {
                 stream.close()
                 outFile.delete()
             }
-            .subscribeOn(Schedulers.io())
-    }
+        }
 
     fun setNext(next: RCImporter) {
         this.next = next
