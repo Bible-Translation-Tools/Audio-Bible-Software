@@ -27,6 +27,7 @@ import org.bibletranslationtools.otter.common.domain.content.SaveAudioAsNewTake
 import org.bibletranslationtools.otter.common.domain.content.TakeCreator
 import org.bibletranslationtools.otter.common.domain.narration.AudioFileUtils
 import org.bibletranslationtools.otter.common.domain.narration.LoadChapterSourceText
+import org.bibletranslationtools.otter.common.domain.narration.PcmTakeTransformer
 import org.bibletranslationtools.otter.common.domain.narration.SplitAudioOnCues
 import org.bibletranslationtools.otter.common.domain.languages.ImportLanguages
 import org.bibletranslationtools.otter.common.domain.project.ImportProjectUseCase
@@ -48,6 +49,8 @@ import org.bibletranslationtools.otter.common.domain.project.importer.TstudioImp
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.DeleteResourceContainer
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.burrito.BurritoToResourceContainerConverter
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.burrito.ScriptureBurritoUtils
+import org.bibletranslationtools.otter.common.domain.resourcecontainer.burrito.auth.AuthProvider
+import org.bibletranslationtools.otter.common.domain.resourcecontainer.burrito.auth.WacsIdAuthority
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.VersificationTreeBuilder
 import org.bibletranslationtools.otter.common.domain.project.importer.SourceStructurePlanner
 import org.bibletranslationtools.otter.common.domain.project.importer.EditionFingerprinter
@@ -145,6 +148,7 @@ val implicitCommonModule = module {
     factoryOf(::BackupEditions)
     factoryOf(::BurritoToResourceContainerConverter)
     factoryOf(::ScriptureBurritoUtils)
+    factory<AuthProvider> { WacsIdAuthority() }
 
     // Mappers
     factoryOf(::AudioPluginDataMapper)
@@ -158,6 +162,7 @@ val implicitCommonModule = module {
     factoryOf(::ProjectCompletionStatus)
 
     // Narration
+    factoryOf(::PcmTakeTransformer)
     factoryOf(::AudioFileUtils)
     factoryOf(::SplitAudioOnCues)
     // Explicit for the same reason as OpenWorkbook above: it takes a defaulted ioDispatcher.

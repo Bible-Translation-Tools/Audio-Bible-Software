@@ -3,6 +3,7 @@ package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.structure.ReferenceAlignment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.rx2.await
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.mutableIntStateOf
 import org.bibletranslationtools.shared.audio.engine.AudioTimeline
@@ -30,6 +32,7 @@ import org.bibletranslationtools.shared.audio.engine.WaveEditSession
 import org.bibletranslationtools.shared.audio.engine.WaveformPeakCache
 import org.bibletranslationtools.shared.audio.engine.buildPeakCache
 import org.bibletranslationtools.shared.audio.engine.formatPlaybackTime
+import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.data.audio.AudioMarker
 import org.bibletranslationtools.otter.common.data.audio.BookMarker
 import org.bibletranslationtools.otter.common.data.audio.ChapterMarker

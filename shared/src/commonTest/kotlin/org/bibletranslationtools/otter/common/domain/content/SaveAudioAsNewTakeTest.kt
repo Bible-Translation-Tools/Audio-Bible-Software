@@ -70,7 +70,7 @@ class SaveAudioAsNewTakeTest {
         coEvery { book.chapters() } returns listOf(chapter)
 
         val accessor = mockk<ProjectFilesAccessor>(relaxed = true)
-        coEvery { accessor.getChapterAudioDir(any(), any()) } returns chapterAudioDir
+        every { accessor.getChapterAudioDir(any(), any()) } returns chapterAudioDir
 
         val workbook = mockk<Workbook>(relaxed = true)
         every { workbook.source } returns book
@@ -134,18 +134,17 @@ class SaveAudioAsNewTakeTest {
     }
 
     /**
-     * `insertTake` saves the take and selects it in one write. A separate select is the foreign-key
-     * violation this test guards against: selecting a take before its insert had assigned an id
-     * wrote `selected_take_fk = 0`, which failed the insert and broke saving a recording outright.
+     * The take still ends up selected: `insertTake` selects every take it inserts. The JavaFX app
+     * relied on exactly that — ChapterReviewViewModel, PeerEditViewModel and NarrationHistory all
+     * insert and never select — and so does the recorder's commitStagedTake.
      */
     @Test
-    fun `selects the take by inserting it, not with a separate select`() = runTest {
+    fun `does not select the take itself`() = runTest {
         val (workbook, chapter, audio) = fixture()
 
         saveAudioAsNewTake.execute(workbook, chapter, null, chapter, sourceAudio()).saved()
 
-        coVerify(exactly = 1) { audio.insertTake(any()) }
-        coVerify(exactly = 0) { audio.selectTake(any()) }
+        coVerify(exactly = 0) { audio.selectTake(any<Take>()) }
     }
 
     /**
@@ -174,6 +173,6 @@ class SaveAudioAsNewTakeTest {
         )
         verify(exactly = 0) { audio.getNewTakeNumber() }
         coVerify(exactly = 0) { audio.insertTake(any()) }
-        coVerify(exactly = 0) { audio.selectTake(any()) }
+        coVerify(exactly = 0) { audio.selectTake(any<Take>()) }
     }
 }

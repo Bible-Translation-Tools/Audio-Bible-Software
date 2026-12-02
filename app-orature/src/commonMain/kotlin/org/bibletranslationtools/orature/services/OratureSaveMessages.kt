@@ -23,8 +23,8 @@ class OratureSaveMessages {
 
     /**
      * Shows [result]'s failure, if it failed, and returns it unchanged. A saved result shows
-     * nothing, and neither does a rejected one: a change refused because the workbook closed or
-     * the chunk was replaced is not something the user can act on.
+     * nothing, and neither does a rejected one: a change refused before it was tried (a take that
+     * was never saved) is not something the user can act on.
      */
     suspend fun <T> report(result: SaveResult<T>): SaveResult<T> {
         result.failureMessage()?.let { _messages.tryEmit(it) }

@@ -24,7 +24,7 @@ import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.data.workbook.UndoableChangeHistory
+import org.bibletranslationtools.otter.common.domain.model.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.device.AudioConfig
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -444,11 +444,11 @@ class OratureBlindDraftViewModel(
      */
     private suspend fun keepRecording(chunk: Chunk, take: Take) {
         val op = TranslationTakeRecordAction(chunk, take, chunk.audio.getSelectedTake())
-        val result = saveMessages.report(actionHistory.execute(op))
-        if (result !is SaveResult.Saved) {
+        if (saveMessages.report(actionHistory.execute(op)) is SaveResult.Saved) {
+            onUndoableAction()
+        } else {
             withContext(Dispatchers.IO) { runCatching { take.file.delete() } }
         }
-        publishUndoRedo()
     }
 
     /**
@@ -583,13 +583,12 @@ class OratureBlindDraftViewModel(
 
     /** Select the best take (JVM: onSelectTake) — undoable. */
     fun selectTake(id: Int) {
+        val take = takesById[id] ?: return
         val chunk = activeChunk ?: return
-        val take = takesById[id]?.let { chunk.audio.take(it.id) } ?: return
         launchLogged {
             val op = TranslationTakeSelectAction(chunk, take, chunk.audio.getSelectedTake())
-            saveMessages.report(actionHistory.execute(op))
-            publishUndoRedo()
-            onChunk(chunk) // reload to show the saved selection
+            if (saveMessages.report(actionHistory.execute(op)) is SaveResult.Saved) onUndoableAction()
+            onChunk(chunk) // reload to reflect the new selection
             translationVm.onChunkTakesChanged()
         }
     }
@@ -602,8 +601,7 @@ class OratureBlindDraftViewModel(
         val wasSelected = chunk.audio.getSelectedTake() == take
         launchLogged {
             val op = TranslationTakeDeleteAction(chunk, take, wasSelected, ::handlePostDeleteTake)
-            saveMessages.report(actionHistory.execute(op))
-            publishUndoRedo()
+            if (saveMessages.report(actionHistory.execute(op)) is SaveResult.Saved) onUndoableAction()
             onChunk(chunk)
             translationVm.onChunkTakesChanged()
         }
@@ -623,8 +621,9 @@ class OratureBlindDraftViewModel(
         if (!actionHistory.canUndo()) return
         runCatching { takePlayer?.pause() }
         launchLogged {
-            saveMessages.report(actionHistory.undo())
-            publishUndoRedo()
+            if (saveMessages.report(actionHistory.undo()) is SaveResult.Saved) {
+                translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
+            }
             activeChunk?.let { onChunk(it) }
             translationVm.onChunkTakesChanged()
         }
@@ -634,16 +633,16 @@ class OratureBlindDraftViewModel(
         if (!actionHistory.canRedo()) return
         runCatching { takePlayer?.pause() }
         launchLogged {
-            saveMessages.report(actionHistory.redo())
-            publishUndoRedo()
+            if (saveMessages.report(actionHistory.redo()) is SaveResult.Saved) {
+                translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
+            }
             activeChunk?.let { onChunk(it) }
             translationVm.onChunkTakesChanged()
         }
     }
 
-    /** The page header's undo and redo follow this step's history as it now stands. */
-    private fun publishUndoRedo() {
-        translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = actionHistory.canRedo())
+    private fun onUndoableAction() {
+        translationVm.updateChunkUndoRedo(canUndo = true, canRedo = false)
     }
 
     private fun stopAll() {

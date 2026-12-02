@@ -19,10 +19,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
+import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
@@ -33,6 +36,7 @@ import org.bibletranslationtools.otter.common.device.AudioRecorderConnection
 import org.bibletranslationtools.otter.common.device.AudioRecorderConnectionFactory
 import org.bibletranslationtools.otter.common.device.AudioSpec
 import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
+import org.bibletranslationtools.otter.common.domain.content.Recordable
 import org.bibletranslationtools.otter.common.domain.content.WorkbookFileNamerBuilder
 import org.bibletranslationtools.otter.common.recorder.ActiveRecordingRenderer
 import org.bibletranslationtools.otter.common.recorder.RecordingTimer
@@ -115,6 +119,8 @@ class RecorderViewModel(
      */
     @Volatile
     private var captureSpec: AudioSpec = audioConfig.spec
+    private var targetDirectory: File? = null
+    private var currentNamer: org.bibletranslationtools.otter.common.domain.content.FileNamer? = null
 
     private var wavFileWriter: WavFileWriter? = null
     private var currentTempAudioFile: File? = null
@@ -276,6 +282,14 @@ class RecorderViewModel(
         currentTargetIndex = index
 
         associatedAudio = target.recordable.audio
+        targetDirectory = wb.projectFilesAccessor.getChapterAudioDir(wb, target.chapter)
+        currentNamer = WorkbookFileNamerBuilder.createFileNamer(
+            workbook = wb,
+            chapter = target.chapter,
+            chunk = target.chunk,
+            recordable = target.recordable,
+            rcSlug = wb.sourceMetadataSlug
+        )
 
         val title = if (target.chunk == null) {
             "Chapter ${target.chapter.label}"
@@ -502,9 +516,9 @@ class RecorderViewModel(
     fun saveRecording() {
         if (_recordingState.value != RecordingUiState.Review || !hasRecordedAudio) return
         val sessionFile = currentTempAudioFile ?: return
-        val wb = workbook ?: return
+        val dir = targetDirectory ?: return
         val audio = associatedAudio ?: return
-        val target = currentTarget() ?: return
+        val namer = currentNamer ?: return
 
         launchLogged(Dispatchers.IO) {
             try {
@@ -516,15 +530,6 @@ class RecorderViewModel(
                 if (capturedFrames <= 0) {
                     throw IllegalStateException("Unable to finalize recording for save.")
                 }
-
-                val dir = wb.projectFilesAccessor.getChapterAudioDir(wb, target.chapter)
-                val namer = WorkbookFileNamerBuilder.createFileNamer(
-                    workbook = wb,
-                    chapter = target.chapter,
-                    chunk = target.chunk,
-                    recordable = target.recordable,
-                    rcSlug = wb.sourceMetadataSlug
-                )
 
                 val newTakeNumber = audio.getNewTakeNumber()
                 val filename = namer.generateName(newTakeNumber, AudioFileFormat.WAV)
@@ -547,21 +552,17 @@ class RecorderViewModel(
                 }
                 commitStagedTake(stagedTakeFile, takeFile)
 
-                // Saved and selected in one step. Only a saved take moves on to playback; a take
-                // that was not saved has no row, so its file goes rather than lingering as a take.
-                val result = audio.insertTake(newTake)
-                if (result is SaveResult.Saved) {
-                    withContext(Dispatchers.Main) {
-                        _savedTakeEvents.tryEmit(result.value.number)
-                        resetSessionForTarget()
+                withContext(Dispatchers.Main) {
+                    val result = audio.insertTake(newTake)
+                    if (result is SaveResult.Saved) {
+                        _savedTakeEvents.tryEmit(newTake.number)
+                    } else {
+                        // A take that was not saved has no row, so its file goes rather than
+                        // lingering as a take.
+                        withContext(Dispatchers.IO) { runCatching { takeFile.delete() } }
+                        _audioError.value = result.failureMessage() ?: getString(Res.string.err_save_recording)
                     }
-                } else {
-                    runCatching { takeFile.delete() }
-                    val failure = result.failureMessage() ?: getString(Res.string.err_save_recording)
-                    withContext(Dispatchers.Main) {
-                        _audioError.value = failure
-                        resetSessionForTarget()
-                    }
+                    resetSessionForTarget()
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
