@@ -21,8 +21,11 @@ import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeBookEdition
 import org.bibletranslationtools.otter.common.domain.project.ProjectCompletionStatus
+import org.bibletranslationtools.otter.common.domain.project.exporter.ChapterCompletion
+import org.bibletranslationtools.otter.common.domain.project.exporter.ChapterStatus
 import org.bibletranslationtools.otter.common.domain.project.exporter.ExportOptions
 import org.bibletranslationtools.otter.common.domain.project.exporter.ExportResult
+import org.bibletranslationtools.otter.common.domain.project.exporter.ExportRules
 import org.bibletranslationtools.otter.common.domain.project.exporter.ExportType
 import org.bibletranslationtools.otter.common.domain.project.exporter.IProjectExporter
 import org.bibletranslationtools.otter.common.domain.project.exporter.ProjectExporterCallback
@@ -71,6 +74,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
     private val workbookRepository: IWorkbookRepository by inject()
     private val completionStatus: ProjectCompletionStatus by inject()
     private val upgradeBookEdition: UpgradeBookEdition by inject()
+    private val chapterCompletion: ChapterCompletion by inject()
 
     private val _options = MutableStateFlow<ExportOptionsState>(ExportOptionsState.Closed)
     val options: StateFlow<ExportOptionsState> = _options.asStateFlow()
@@ -146,13 +150,14 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
                     ExportChapter(
                         sort = chapter.sort,
                         title = chapter.title,
-                        progress = progress.toFloat().coerceIn(0f, 1f)
+                        progress = progress.toFloat().coerceIn(0f, 1f),
+                        status = chapterCompletion.status(workbook, chapter, descriptor.mode)
                     )
                 }.sortedBy { it.sort }
 
                 val defaultType = ExportType.BACKUP
                 val initialSelection = chapterDescriptors
-                    .filter { isChapterSelectable(it, defaultType) }
+                    .filter { it.isSelectable(defaultType) }
                     .map { it.sort }
                     .toSet()
 
@@ -196,7 +201,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
         // behavior so users don't have to manually re-check chapters after a
         // type switch.
         val newSelection = current.chapters
-            .filter { isChapterSelectable(it, type) }
+            .filter { it.isSelectable(type) }
             .map { it.sort }
             .toSet()
         updateOptions(current.copy(type = type, selectedChapterSorts = newSelection))
@@ -205,7 +210,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
     fun toggleChapter(sort: Int) {
         val current = _options.value as? ExportOptionsState.Ready ?: return
         val chapter = current.chapters.firstOrNull { it.sort == sort } ?: return
-        if (!isChapterSelectable(chapter, current.type)) return // non-selectable, ignore tap
+        if (!chapter.isSelectable(current.type)) return // non-selectable, ignore tap
 
         val newSelection = if (sort in current.selectedChapterSorts) {
             current.selectedChapterSorts - sort
@@ -220,7 +225,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
         updateOptions(
             current.copy(
                 selectedChapterSorts = current.chapters
-                    .filter { isChapterSelectable(it, current.type) }
+                    .filter { it.isSelectable(current.type) }
                     .map { it.sort }
                     .toSet()
             )
@@ -248,19 +253,6 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
                     current.selectedChapterSorts == ready.selectedChapterSorts
                 ) current.copy(estimatedSizeBytes = size) else current
             }
-        }
-    }
-
-    /**
-     * For BACKUP, any chapter with at least one selected take is fair game.
-     * For SOURCE_AUDIO (and other "publish-style" types), only fully-complete
-     * chapters can be exported — matches Orature's `onSelectExportType` logic
-     * in `ExportProjectDialog`.
-     */
-    private fun isChapterSelectable(chapter: ExportChapter, type: ExportType): Boolean {
-        return when (type) {
-            ExportType.BACKUP -> chapter.progress > 0f
-            else -> chapter.progress >= 1f
         }
     }
 
@@ -530,5 +522,9 @@ sealed interface ExportOptionsState {
 data class ExportChapter(
     val sort: Int,
     val title: String,
-    val progress: Float
-)
+    val progress: Float,
+    /** What the export rules decide selectability from. */
+    val status: ChapterStatus
+) {
+    fun isSelectable(type: ExportType): Boolean = ExportRules.forType(type).canExport(status)
+}
