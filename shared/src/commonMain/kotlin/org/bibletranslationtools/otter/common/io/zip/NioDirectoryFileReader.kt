@@ -1,6 +1,7 @@
 package org.bibletranslationtools.otter.common.io.zip
 
 import org.bibletranslationtools.otter.common.api.io.zip.IFileReader
+import io.reactivex.Observable
 import java.io.File
 import java.io.InputStream
 import java.nio.file.FileSystem
@@ -8,11 +9,7 @@ import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.streams.asSequence
-import org.bibletranslationtools.otter.common.io.utils.copyDirectoryFilesTo
 import org.bibletranslationtools.otter.common.io.utils.copyDirectoryTo
-import io.reactivex.Observable
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 class NioDirectoryFileReader(
     private val dir: File
@@ -29,14 +26,10 @@ class NioDirectoryFileReader(
         source: String,
         destinationDirectory: File,
         filter: (String) -> Boolean
-    ): Observable<String> = getAbsolutePath(source).copyDirectoryTo(destinationDirectory.toPath(), filter)
-
-    override suspend fun copyDirectorySuspend(
-        source: String,
-        destinationDirectory: File,
-        filter: (String) -> Boolean
-    ): List<String> = withContext(Dispatchers.IO) {
-        getAbsolutePath(source).copyDirectoryFilesTo(destinationDirectory.toPath(), filter)
+    ): Observable<String> {
+        val sourcePath = getAbsolutePath(source)
+        val destPath = destinationDirectory.toPath()
+        return sourcePath.copyDirectoryTo(destPath, filter)
     }
 
     override fun list(directory: String): Sequence<String> {
