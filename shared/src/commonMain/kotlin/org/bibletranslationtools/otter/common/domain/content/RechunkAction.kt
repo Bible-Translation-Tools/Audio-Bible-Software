@@ -1,11 +1,13 @@
 package org.bibletranslationtools.otter.common.domain.content
 
 import org.bibletranslationtools.otter.common.audio.AudioCue
+import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.DraftId
 import org.bibletranslationtools.otter.common.data.workbook.RechunkReceipt
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
-import org.bibletranslationtools.otter.common.data.workbook.UndoableChange
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
 import java.io.File
 
 /**
@@ -25,27 +27,35 @@ class RechunkAction(
     var receipt: RechunkReceipt? = null
         private set
 
+    // Whether the new layout is the active one: after execute and redo, not after undo.
+    private var applied = false
+
     override suspend fun execute(): SaveResult<Unit> =
         when (val result = rechunk.rechunk(workbook, chapter, cues, sourceAudio)) {
-            is SaveResult.Saved -> { receipt = result.value; SaveResult.Saved(Unit) }
+            is SaveResult.Saved -> { receipt = result.value; applied = true; SaveResult.Saved(Unit) }
             is SaveResult.Failed -> result
             is SaveResult.Rejected -> result
         }
 
     override suspend fun undo(): SaveResult<Unit> =
-        receipt?.let { rechunk.switchDraft(workbook, chapter, it.previous, sourceAudio) } ?: SaveResult.Saved(Unit)
+        receipt?.let { switchTo(it.previous, applied = false) } ?: SaveResult.Saved(Unit)
 
     override suspend fun redo(): SaveResult<Unit> =
-        receipt?.let { rechunk.switchDraft(workbook, chapter, it.next, sourceAudio) } ?: SaveResult.Saved(Unit)
+        receipt?.let { switchTo(it.next, applied = true) } ?: SaveResult.Saved(Unit)
+
+    private suspend fun switchTo(draft: DraftId, applied: Boolean): SaveResult<Unit> =
+        rechunk.switchDraft(workbook, chapter, draft, sourceAudio).also {
+            if (it is SaveResult.Saved) this.applied = applied
+        }
 
     /**
      * How many recordings were made into the new layout since the rechunk. Undoing moves them into
      * an inactive layout, and leaving the chapter then deletes them, so the screen should warn first.
      */
-    fun recordingsAtRisk(): Int {
-        val next = receipt?.next ?: return 0
-        val state = chapter.state.value
-        if (state.activeDraft != next) return 0
-        return state.chunks.sumOf { chunk -> chunk.audio.getAllTakes().count { !it.isDeleted() } }
+    suspend fun recordingsAtRisk(): Int {
+        if (!applied) return 0
+        return chapter.chunksSuspend()
+            .filter { it.contentType == ContentType.TEXT }
+            .sumOf { chunk -> chunk.audio.getAllTakes().count { !it.isDeleted() } }
     }
 }

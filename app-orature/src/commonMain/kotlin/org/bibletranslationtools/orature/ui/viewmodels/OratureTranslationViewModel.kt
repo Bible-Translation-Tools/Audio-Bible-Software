@@ -10,13 +10,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
-import org.bibletranslationtools.shared.logging.launchLogged as launchLoggedIn
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import org.bibletranslationtools.shared.logging.launchLogged as launchLoggedIn
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.errOpenProject
@@ -280,7 +279,7 @@ class OratureTranslationViewModel(
         launchLogged {
             val reachable = withContext(Dispatchers.IO) {
                 val chunkList = runCatching {
-                    chapter.chunks().filter { it.contentType == ContentType.TEXT }
+                    chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT }
                 }.getOrDefault(emptyList())
                 computeReachableStep(chunkList)
             }
@@ -347,21 +346,23 @@ class OratureTranslationViewModel(
 
     /**
      * The step's unsaved edits first, newest last in, then the chapter's history. (Redo takes the
-     * step's edits first too; an undone chapter action is redone once those are.)
+     * step's edits first too; an undone chapter change is redone once those are.)
      */
     fun onUndo() {
         val undo = undoHandler
         if (undo != null && stepCanUndo) { undo(); return }
         val chapter = workbookDataStore.activeChapter.value ?: return
         if (!chapter.canUndo.value) return
-        // Undoing a rechunk makes the layout recorded into since inactive, and it is deleted with
-        // those recordings when the user leaves the chapter (unless they redo first): ask first.
-        val atRisk = (chapter.peekUndo() as? RechunkAction)?.recordingsAtRisk() ?: 0
-        if (atRisk > 0) {
-            _uiState.value = _uiState.value.copy(undoRechunkRecordings = atRisk)
-            return
+        launchLogged {
+            // Undoing a rechunk makes the layout recorded into since inactive, and it is deleted with
+            // those recordings when the user leaves the chapter (unless they redo first): ask first.
+            val atRisk = (chapter.peekUndo() as? RechunkAction)?.recordingsAtRisk() ?: 0
+            if (atRisk > 0) {
+                _uiState.value = _uiState.value.copy(undoRechunkRecordings = atRisk)
+            } else {
+                undoChapter()
+            }
         }
-        undoChapter()
     }
 
     /** The user accepted the rechunk warning: undo it. */
@@ -411,7 +412,7 @@ class OratureTranslationViewModel(
         val chapterSort = _uiState.value.activeChapterSort ?: return
         val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return
         val noChunks = withContext(Dispatchers.IO) {
-            runCatching { chapter.chunks().none { it.contentType == ContentType.TEXT } }.getOrDefault(false)
+            runCatching { chapter.chunksSuspend().none { it.contentType == ContentType.TEXT } }.getOrDefault(false)
         }
         val s = _uiState.value
         if (noChunks && s.activeChapterSort == chapterSort && s.selectedStep.ordinal > ChunkingStep.CHUNKING.ordinal) {
@@ -527,13 +528,15 @@ class OratureTranslationViewModel(
         val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return
         chunkJob?.cancel()
         chunkJob = launchLogged {
-            textChunksOf(chapter).collect { chunkList -> applyChunkState(chunkList) }
+            chapter.observableFlowChunks
+                .map { list -> list.filter { it.contentType == ContentType.TEXT } }
+                .collect { chunkList -> applyChunkState(chunkList) }
         }
     }
 
     /**
      * A take was recorded / selected / deleted on a chunk step (JVM: refreshChunkList). Take
-     * selection doesn't change content rows, so [textChunksOf] won't re-emit — re-read the
+     * selection doesn't change content rows, so [observableFlowChunks] won't re-emit — re-read the
      * current chunk state so the drawer completion + reachable step update.
      */
     fun onChunkTakesChanged() {
@@ -541,7 +544,7 @@ class OratureTranslationViewModel(
         val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return
         launchLogged {
             val chunkList = withContext(Dispatchers.IO) {
-                runCatching { chapter.chunks().filter { it.contentType == ContentType.TEXT } }
+                runCatching { chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT } }
                     .getOrDefault(emptyList())
             }
             applyChunkState(chunkList)
@@ -589,9 +592,11 @@ class OratureTranslationViewModel(
         val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return
         reachableJob?.cancel()
         reachableJob = launchLogged {
-            textChunksOf(chapter).collect { chunkList ->
-                _uiState.value = _uiState.value.copy(reachableStep = computeReachableStep(chunkList))
-            }
+            chapter.observableFlowChunks
+                .map { list -> list.filter { it.contentType == ContentType.TEXT } }
+                .collect { chunkList ->
+                    _uiState.value = _uiState.value.copy(reachableStep = computeReachableStep(chunkList))
+                }
         }
     }
 
@@ -612,7 +617,7 @@ class OratureTranslationViewModel(
         val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return
         launchLogged {
             val chunk = withContext(Dispatchers.IO) {
-                runCatching { chapter.chunks().firstOrNull { it.sort == sort } }.getOrNull()
+                runCatching { chapter.chunksSuspend().firstOrNull { it.sort == sort } }.getOrNull()
             } ?: return@launchLogged
             workbookDataStore.setActiveChunk(chunk)
             _uiState.value = _uiState.value.copy(
@@ -722,18 +727,6 @@ class OratureTranslationViewModel(
         super.onCleared()
     }
 }
-
-/**
- * [chapter]'s TEXT chunks, from its state: emitted once the chunks are loaded, and again whenever
- * the chunk layout changes.
- */
-internal fun textChunksOf(chapter: Chapter): kotlinx.coroutines.flow.Flow<List<Chunk>> =
-    kotlinx.coroutines.flow.flow {
-        chapter.loadedState()
-        emitAll(chapter.state)
-    }
-        .filter { it.loaded }
-        .map { state -> state.chunks.filter { it.contentType == ContentType.TEXT } }
 
 /** Emits whenever the active chapter, or whether its history can undo or redo, changes. */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

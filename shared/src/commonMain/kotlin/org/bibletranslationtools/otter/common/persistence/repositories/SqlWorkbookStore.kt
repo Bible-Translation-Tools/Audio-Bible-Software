@@ -13,6 +13,7 @@ import org.bibletranslationtools.otter.common.data.workbook.ChunkId
 import org.bibletranslationtools.otter.common.data.workbook.ChunkRecord
 import org.bibletranslationtools.otter.common.data.workbook.DraftId
 import org.bibletranslationtools.otter.common.data.workbook.ElementId
+import org.bibletranslationtools.otter.common.data.workbook.RechunkReceipt
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.data.workbook.TakeId
@@ -61,9 +62,8 @@ class SqlWorkbookStore(
         val rows = contentDao.fetchByCollectionId(chapter.raw)
             .filter { (it.type_fk == text || it.type_fk == title) && !it.bridged }
         val takesByRow = takeDao.fetchByCollectionId(chapter.raw, includeDeleted = true).groupBy { it.contentFk }
-        val draft = DraftId(contentDao.activeDraft(chapter.raw) ?: rows.filter { it.type_fk == text }.maxOfOrNull { it.draftNumber } ?: 1)
         ChapterLayout(
-            draft = draft,
+            draft = contentDao.activeDraft(chapter.raw)?.let(::DraftId),
             chunks = rows.map { row ->
                 ChunkRecord(
                     id = ChunkId(row.id),
@@ -72,9 +72,9 @@ class SqlWorkbookStore(
                     start = row.start,
                     end = row.end,
                     bridged = row.bridged,
+                    draftNumber = row.draftNumber,
                     contentType = if (row.type_fk == title) ContentType.TITLE else ContentType.TEXT,
                     textItem = textItem(row),
-                    draft = DraftId(row.draftNumber),
                     audio = AudioState(
                         takes = takesByRow[row.id].orEmpty().map(::toTake).sortedBy { it.number },
                         selected = row.selectedTakeFk?.let(::TakeId)
@@ -125,15 +125,22 @@ class SqlWorkbookStore(
         takeDao.updateChecking(take.raw, database.checkingStatusDao.fetchId(checking.status), checking.checksum)
     }
 
-    override suspend fun rechunk(chapter: ChapterId, rows: List<Content>): DraftId = writer.write {
+    override suspend fun addChunks(chapter: ChapterId, rows: List<Content>) {
+        writer.write { insertLinked(chapter, rows, draft = contentDao.activeDraft(chapter.raw)) }
+    }
+
+    override suspend fun rechunk(chapter: ChapterId, rows: List<Content>): RechunkReceipt = writer.write {
         val text = database.contentTypeDao.fetchId(ContentType.TEXT)
-        val textRows = contentDao.fetchAllDraftsByCollectionId(chapter.raw).filter { it.type_fk == text }
+        val drafts = contentDao.fetchAllDraftsByCollectionId(chapter.raw).filter { it.type_fk == text }.map { it.draftNumber }
         val active = contentDao.activeDraft(chapter.raw)
-        // Past the active draft too: it has no rows when the user removed every chunk marker.
-        val next = (textRows.maxOfOrNull { it.draftNumber } ?: 0).coerceAtLeast(active ?: 0) + 1
+        // While a chapter has one layout, its newest draft number names it. A chapter with no chunks
+        // yet gets a number for its empty layout, so that undoing its first chunking goes back to it.
+        val top = (drafts + listOfNotNull(active)).maxOrNull() ?: 0
+        val previous = active ?: drafts.maxOrNull() ?: (top + 1)
+        val next = maxOf(top, previous) + 1
         insertLinked(chapter, rows, draft = next)
         contentDao.setActiveDraft(chapter.raw, next)
-        DraftId(next)
+        RechunkReceipt(DraftId(previous), DraftId(next))
     }
 
     override suspend fun switchDraft(chapter: ChapterId, to: DraftId) = writer.write {
@@ -151,8 +158,12 @@ class SqlWorkbookStore(
             val takes = inactive.flatMap { takeDao.fetchByContentId(it.id, includeDeleted = true) }
             takes.forEach { takeDao.delete(it) }
             inactive.forEach { contentDao.delete(it) }
+            // One layout is left, so all of the chapter's rows are current again.
+            contentDao.clearActiveDraft(chapter.raw)
             takes.map { File(it.filepath) }
         }
+        // Files after rows: a file left behind by a failure here is harmless, a row pointing at a
+        // deleted file is not.
         withContext(Dispatchers.IO) {
             files.forEach { file ->
                 if (file.exists() && !file.delete()) logger.warn("Could not delete the audio of a settled draft's take: $file")
@@ -163,13 +174,13 @@ class SqlWorkbookStore(
     override suspend fun chaptersWithDrafts(): List<ChapterId> =
         withContext(Dispatchers.IO) { contentDao.chaptersWithDrafts().map(::ChapterId) }
 
-    /** Inserts [rows] into [chapter] under [draft], each linked to its source row. */
-    private fun insertLinked(chapter: ChapterId, rows: List<Content>, draft: Int) {
+    /** Inserts [rows] into [chapter], each linked to its source row; under [draft] when one is given. */
+    private fun insertLinked(chapter: ChapterId, rows: List<Content>, draft: Int?) {
         val sources = database.collectionDao.fetchById(chapter.raw).sourceFk
             ?.let { contentDao.fetchByCollectionId(it) }
             .orEmpty()
         rows.forEach { content ->
-            content.draftNumber = draft
+            draft?.let { content.draftNumber = it }
             val id = contentDao.insert(contentMapper.mapToEntity(content, chapter.raw).apply { collectionFk = chapter.raw })
             content.id = id
             val type = database.contentTypeDao.fetchId(content.type)

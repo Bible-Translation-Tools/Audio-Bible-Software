@@ -21,9 +21,9 @@ import org.bibletranslationtools.orature.services.OratureWorkbookDataStore
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.audio.DEFAULT_SAMPLE_RATE
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
-import org.bibletranslationtools.otter.common.data.workbook.UndoableChange
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
 import org.bibletranslationtools.otter.common.device.AudioConfig
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -201,8 +201,8 @@ class OratureBlindDraftViewModel(
     /**
      * Dock: the step's screen entered composition (the screen calls this from a DisposableEffect,
      * with [onUndock] on leaving). The step's ViewModel outlives the step, so it takes over the page
-     * header's undo and redo here rather than in init. An undo made on another step may have changed this chunk's takes
-     * meanwhile, so a stale list is reloaded.
+     * header's undo and redo here rather than in init. An undo made on another step may have changed
+     * this chunk's takes meanwhile, so a stale list is reloaded.
      */
     fun onDock() {
         // The page header undo/redo route here while this step is active.
@@ -455,8 +455,7 @@ class OratureBlindDraftViewModel(
         val takeNumber = chunk.audio.getNewTakeNumber()
         val namer = WorkbookFileNamerBuilder.createFileNamer(wb, chapter, chunk, chunk, wb.sourceMetadataSlug)
         val dir = wb.projectFilesAccessor.audioDir.resolve(namer.formatChapterNumber()).apply { mkdirs() }
-        val reserved = TakeFiles.reserve(dir, takeNumber) { namer.generateName(it, AudioFileFormat.WAV) }
-        return reserved.toTake()
+        return TakeFiles.reserve(dir, takeNumber) { namer.generateName(it, AudioFileFormat.WAV) }.toTake()
     }
 
     /**
@@ -465,8 +464,7 @@ class OratureBlindDraftViewModel(
      */
     private suspend fun keepRecording(chunk: Chunk, take: Take) {
         val op = TranslationTakeRecordAction(chunk, take, chunk.audio.getSelectedTake())
-        val result = saveMessages.report(execute(op))
-        if (result !is SaveResult.Saved) {
+        if (saveMessages.report(execute(op)) !is SaveResult.Saved) {
             withContext(Dispatchers.IO) { runCatching { take.file.delete() } }
         }
     }
@@ -603,12 +601,12 @@ class OratureBlindDraftViewModel(
 
     /** Select the best take (JVM: onSelectTake) — undoable. */
     fun selectTake(id: Int) {
+        val take = takesById[id] ?: return
         val chunk = activeChunk ?: return
-        val take = takesById[id]?.let { chunk.audio.take(it.id) } ?: return
         launchLogged {
             val op = TranslationTakeSelectAction(chunk, take, chunk.audio.getSelectedTake())
             saveMessages.report(execute(op))
-            onChunk(chunk) // reload to show the saved selection
+            onChunk(chunk) // reload to reflect the new selection
             translationVm.onChunkTakesChanged()
         }
     }

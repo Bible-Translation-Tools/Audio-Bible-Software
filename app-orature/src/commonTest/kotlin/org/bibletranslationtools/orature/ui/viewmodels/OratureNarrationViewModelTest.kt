@@ -3,6 +3,7 @@ package org.bibletranslationtools.orature.ui.viewmodels
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.spyk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -51,8 +52,9 @@ class OratureNarrationViewModelTest : KoinTest {
     private val descriptorId = 7
 
     // Narration completion reads active_verses.json through ChapterRepresentation, which needs a
-    // real project directory on disk. Stubbed per-chapter by [chapter] instead.
-    private val completionStatus: ProjectCompletionStatus = mockk(relaxed = true)
+    // real project directory on disk. Stubbed per-chapter by [chapter] instead; a spy, so the
+    // mode branch in isChapterComplete still runs.
+    private val completionStatus: ProjectCompletionStatus = spyk(ProjectCompletionStatus())
 
     @BeforeTest
     fun setup() {
@@ -97,7 +99,7 @@ class OratureNarrationViewModelTest : KoinTest {
         every { hasSelectedAudio() } returns completed
         // Opening the workbook again settles the active chapter.
         coEvery { settle() } returns SaveResult.Saved(Unit)
-        coEvery { completionStatus.getChapterNarrationProgress(any(), this@mockk) } returns
+        every { completionStatus.getChapterNarrationProgress(any(), this@mockk) } returns
             if (completed) 1.0 else 0.0
     }
 

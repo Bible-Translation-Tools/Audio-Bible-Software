@@ -39,12 +39,15 @@ interface ContentDao {
     /** Every row of the collection, text rows of every chunk layout included. */
     fun fetchAllDraftsByCollectionId(collectionId: Int): List<ContentEntity>
 
-    /** The chapter's active chunk layout (draft number), or null when it has only ever had one. */
+    /** The chapter's active chunk layout (draft number), or null while it has only one. */
     fun activeDraft(chapterId: Int): Int?
 
     fun setActiveDraft(chapterId: Int, draft: Int)
 
-    /** Chapters that record an active draft, so may have inactive layouts. */
+    /** Forgets the chapter's active draft: it has one chunk layout again, all of it current. */
+    fun clearActiveDraft(chapterId: Int)
+
+    /** Chapters that record an active draft: a rechunk not settled yet, so they may have inactive layouts. */
     fun chaptersWithDrafts(): List<Int>
     fun fetchByCollectionIdAndStart(
         collectionId: Int,

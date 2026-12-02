@@ -40,19 +40,22 @@ interface WorkbookStore {
     /** Sets [take]'s checking status and the checksum it was given for. */
     suspend fun setChecking(take: TakeId, checking: TakeCheckingState)
 
+    /** Adds [rows] to [chapter]'s active chunk layout, linked to their source rows, in one transaction. */
+    suspend fun addChunks(chapter: ChapterId, rows: List<Content>)
+
     /**
      * Adds [rows] as a new chunk layout (draft) of [chapter], linked to their source rows, and makes it
      * the active one, in one transaction. The previous layout's rows and takes are kept, inactive, so
-     * the rechunk can be undone with [switchDraft]. Returns the new draft.
+     * the rechunk can be undone with [switchDraft].
      */
-    suspend fun rechunk(chapter: ChapterId, rows: List<Content>): DraftId
+    suspend fun rechunk(chapter: ChapterId, rows: List<Content>): RechunkReceipt
 
     /** Makes [to] the active chunk layout of [chapter]; nothing is deleted. */
     suspend fun switchDraft(chapter: ChapterId, to: DraftId)
 
     /**
      * Deletes every chunk layout of [chapter] except the active one: their rows and their takes' rows
-     * in one transaction, then the takes' audio files.
+     * in one transaction, then the takes' audio files. The chapter then has one layout again.
      */
     suspend fun deleteInactiveDrafts(chapter: ChapterId)
 
@@ -76,9 +79,12 @@ data class AudioState(
     }
 }
 
-/** One chunk layout of a chapter, as storage holds it. */
+/**
+ * One chunk layout of a chapter, as storage holds it. [draft] is the active layout's draft, or null
+ * while the chapter has only one layout, all of it current.
+ */
 data class ChapterLayout(
-    val draft: DraftId,
+    val draft: DraftId?,
     val chunks: List<ChunkRecord>
 )
 
@@ -90,8 +96,8 @@ data class ChunkRecord(
     val start: Int,
     val end: Int,
     val bridged: Boolean,
+    val draftNumber: Int,
     val contentType: ContentType,
     val textItem: TextItem,
-    val draft: DraftId,
     val audio: AudioState
 )

@@ -53,7 +53,7 @@ class RechunkChapter(
      * the markers just placed; without them, each chunk's marker goes where its first verse starts.
      */
     private suspend fun rebuildDerivedFiles(workbook: Workbook, chapter: Chapter, sourceAudio: File?, cues: List<AudioCue>?) {
-        val chunks = chapter.chunks().filter { it.contentType == ContentType.TEXT }
+        val chunks = chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT }
         withContext(Dispatchers.IO) {
             runCatching {
                 createChunks.writeChunkFile(

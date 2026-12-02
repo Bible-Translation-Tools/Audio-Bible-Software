@@ -32,24 +32,24 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFile
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.device.AudioFileReader
 import org.bibletranslationtools.otter.common.data.audio.AudioMarker
+import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.IAudioPlayer
 import org.bibletranslationtools.otter.common.device.IAudioRecorder
 import org.bibletranslationtools.otter.common.domain.audio.AudioBouncer
-import org.bibletranslationtools.otter.common.domain.content.TakeFiles
 import org.bibletranslationtools.otter.common.domain.content.WorkbookFileNamerBuilder
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import org.bibletranslationtools.otter.common.recorder.WavFileWriter
 import java.io.File
 import java.lang.Integer.max
+import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -68,9 +68,7 @@ class Narration(
     private val logger = LoggerFactory.getLogger(Narration::class.java)
 
     private val history = NarrationHistory()
-    // A narration is built off the main thread (it reads the chapter's files), so waiting here for
-    // the chapter's chunks is safe.
-    private var chapterRepresentation = runBlocking { ChapterRepresentation.load(workbook, chapter) }
+    private var chapterRepresentation = ChapterRepresentation(workbook, chapter)
     private val chapterReaderConnection =
         chapterRepresentation.getAudioFileReader() as ChapterRepresentation.ChapterRepresentationConnection
 
@@ -87,18 +85,6 @@ class Narration(
 
     private val disposables = CompositeDisposable()
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-
-    /**
-     * Where the chapter-take changes of narration's own (synchronous) undo history are saved: one at
-     * a time, in the order the actions ran. Not cancelled by [close], so a reset that was just made is
-     * still saved; a failure shows in the workbook's save status.
-     */
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val saveScope = CoroutineScope(Dispatchers.Default.limitedParallelism(1) + SupervisorJob())
-
-    private fun saveInOrder(change: suspend () -> Unit) {
-        saveScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { change() }
-    }
 
     val audioReader: AudioFileReader
         get() = chapterRepresentation.getAudioFileReader()
@@ -373,7 +359,7 @@ class Narration(
     }
 
     fun onResetAll() {
-        val action = ResetAllAction(chapter.audio, ::saveInOrder)
+        val action = ResetAllAction(chapter.audio)
         execute(action)
     }
 
@@ -617,21 +603,27 @@ class Narration(
      * its audio is in place and it is saved.
      */
     suspend fun createChapterTakeWithAudio(): SaveResult<Take> {
-        val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
         val newTake = withContext(Dispatchers.IO) {
+            val takeNumber = chapter.audio.getNewTakeNumber()
+            val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
+            val takeName = namer.generateName(takeNumber, AudioFileFormat.WAV)
+
             val parentDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
-            val reserved = TakeFiles.reserve(parentDir, chapter.audio.getNewTakeNumber()) {
-                namer.generateName(it, AudioFileFormat.WAV)
-            }
-            // bounce to a temp file to avoid Windows file-locking issue when editing with external app
-            val tempFile = directoryProvider.createTempFile("bounced-${reserved.file.name}", ".wav")
-            audioBouncer.bounceAudio(tempFile, chapterRepresentation.getAudioFileReader(), activeVerses)
-            tempFile.copyTo(reserved.file, overwrite = true)
-            tempFile.deleteOnExit()
-            reserved.toTake()
+            val takeFile = File(parentDir, takeName)
+            Take(takeFile.name, takeFile, takeNumber, MimeType.WAV, LocalDate.now())
         }
         val result = chapter.audio.insertTake(newTake)
-        if (result is SaveResult.Saved) takeToModify = result.value
+        if (result !is SaveResult.Saved) return result
+        val take = result.value
+        takeToModify = take
+
+        withContext(Dispatchers.IO) {
+            // bounce to a temp file to avoid Windows file-locking issue when editing with external app
+            val tempFile = directoryProvider.createTempFile("bounced-${take.name}", ".wav")
+            audioBouncer.bounceAudio(tempFile, chapterRepresentation.getAudioFileReader(), activeVerses)
+            tempFile.copyTo(take.file, overwrite = true)
+            tempFile.deleteOnExit()
+        }
         return result
     }
 
@@ -640,29 +632,32 @@ class Narration(
      * background; the take is returned without waiting for that.
      */
     suspend fun createChapterTake(): SaveResult<Take> {
-        val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
-        val reserved = withContext(Dispatchers.IO) {
+        val take = withContext(Dispatchers.IO) {
+            val takeNumber = chapter.audio.getNewTakeNumber()
+            val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
+            val takeName = namer.generateName(takeNumber, AudioFileFormat.WAV)
             val parentDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
-            TakeFiles.reserve(parentDir, chapter.audio.getNewTakeNumber()) { namer.generateName(it, AudioFileFormat.WAV) }
+            val takeFile = File(parentDir, takeName)
+            Take(takeFile.name, takeFile, takeNumber, MimeType.WAV, LocalDate.now())
         }
-        val result = chapter.audio.insertTake(reserved.toTake())
+        val result = chapter.audio.insertTake(take)
         if (result is SaveResult.Saved) {
             takeToModify = result.value
             NarrationTakeModifier.modifyAudioData(result.value, chapterRepresentation.getAudioFileReader(), activeVerses)
-        } else {
-            withContext(Dispatchers.IO) { reserved.file.delete() }
         }
         return result
     }
 
     suspend fun deleteChapterTake(deleteAudioFile: Boolean = false): SaveResult<Unit> {
-        val selected = chapter.audio.getSelectedTake() ?: return SaveResult.Saved(Unit)
-        logger.info("Deleting chapter take")
-        val result = chapter.audio.deleteTake(selected)
-        if (result is SaveResult.Saved) {
-            if (deleteAudioFile) withContext(Dispatchers.IO) { selected.file.delete() }
-            takeToModify = null
+        val selected = chapter.audio.getSelectedTake()
+
+        if (deleteAudioFile) {
+            withContext(Dispatchers.IO) { selected?.file?.delete() }
         }
+
+        logger.info("Deleting chapter take")
+        val result = selected?.let { chapter.audio.deleteTake(it) } ?: SaveResult.Saved(Unit)
+        takeToModify = null
         return result
     }
 

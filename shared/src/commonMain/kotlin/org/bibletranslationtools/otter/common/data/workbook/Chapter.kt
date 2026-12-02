@@ -18,118 +18,105 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.content.Recordable
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
+import org.bibletranslationtools.otter.common.domain.model.UndoableChangeHistory
 
-/**
- * A chapter: its own takes, and its chunks.
- *
- * The chunks load the first time they are asked for ([chunks], [loadedState]); a large book opens
- * without reading every chapter's rows. After that, [state] holds the chapter's active chunk layout
- * as one value: which draft is active and its chunks change together.
- */
 class Chapter(
-    val id: ChapterId,
     override val sort: Int,
     override val title: String,
     override val label: String,
     override val audio: AssociatedAudio,
     override val resources: List<ResourceGroup>,
     override val subtreeResources: List<ResourceMetadata>,
-    private val store: WorkbookStore,
-    private val writer: WorkbookWriter,
-    /** The resources of the chunk with this id; a chunk built after a rechunk looks its own up. */
-    private val chunkResources: (ChunkId) -> List<ResourceGroup> = { emptyList() }
+    private val loadChunks: suspend () -> List<Chunk>,
+    private val addChunk: suspend (List<Content>) -> SaveResult<Unit>,
+    private val addDraft: suspend (List<Content>) -> SaveResult<RechunkReceipt>,
+    private val activateDraft: suspend (DraftId) -> SaveResult<Unit>,
+    private val deleteInactiveDrafts: suspend () -> SaveResult<Unit>,
+    val id: ChapterId
 ) : BookElement, BookElementContainer, Recordable {
 
     override val contentType: ContentType = ContentType.META
 
-    override val textItem: TextItem get() = TextItem("", MimeType.USFM)
+    /** The chunks, read the first time they are asked for; [loaded] says whether they have been. */
+    private val loadedChunks = MutableStateFlow<List<Chunk>>(emptyList())
 
-    private val _state = MutableStateFlow(ChapterState.NOT_LOADED)
+    @Volatile
+    private var loaded = false
 
-    /** The active chunk layout; [ChapterState.loaded] is false until the chunks are first read. */
-    val state: StateFlow<ChapterState> = _state.asStateFlow()
+    /** Serializes loading and changing the chunks: a save and the update after it run together. */
+    private val lock = Mutex()
 
-    private val loading = Mutex()
-
-    /** The chapter's state, loading the chunks first if nothing has read them yet. */
-    suspend fun loadedState(): ChapterState {
-        if (!_state.value.loaded) {
-            val loadedNow = loading.withLock {
-                if (_state.value.loaded) {
-                    false
-                } else {
-                    _state.value = layoutState(store.loadChunks(id))
-                    true
+    val observableFlowChunks: Flow<List<Chunk>> = flow {
+        chunksSuspend()
+        emitAll(loadedChunks)
+    }
+    val chunksSuspend: suspend () -> List<Chunk> = {
+        if (!loaded) {
+            lock.withLock {
+                if (!loaded) {
+                    loadedChunks.value = loadChunks()
+                    loaded = true
                 }
             }
-            if (loadedNow) resetStaleChecking(_state.value)
         }
-        return _state.value
+        loadedChunks.value
     }
 
-    /**
-     * A checking status belongs to the audio it was given for. Once per load, any chunk whose selected
-     * take's audio has changed since (an edit in an external program) goes back to unchecked. Reading
-     * a status never writes; this is the one place a stale one is reset.
-     */
-    private suspend fun resetStaleChecking(state: ChapterState) {
-        state.chunks.forEach { chunk ->
-            val take = chunk.audio.getSelectedTake() ?: return@forEach
-            if (take.checking.status == CheckingStatus.UNCHECKED) return@forEach
-            val current = withContext(Dispatchers.IO) { take.checksum() }
-            if (current != take.checking.checksum) {
-                chunk.audio.setChecking(take, TakeCheckingState(CheckingStatus.UNCHECKED, null))
+    suspend fun chunkCount(): Int = chunksSuspend().count { it.contentType == ContentType.TEXT }
+
+    var text: String = ""
+
+    /** Adds [chunks] as the chapter's chunks; the chunks in memory change only when they were saved. */
+    suspend fun addChunkSuspend(chunks: List<Content>): SaveResult<Unit> = lock.withLock {
+        addChunk(chunks).also {
+            if (it is SaveResult.Saved) {
+                loadedChunks.value = loadChunks()
+                loaded = true
             }
         }
     }
-
-    /** The active layout's chunks, loading them if needed. */
-    suspend fun chunks(): List<Chunk> = loadedState().chunks
-
-    /** How many text chunks (or verses) the active layout has. */
-    suspend fun chunkCount(): Int = chunks().count { it.contentType == ContentType.TEXT }
 
     /**
      * Replaces the chapter's chunks with [rows], as a new layout, in one transaction. The previous
      * layout and its takes are kept, inactive, so this can be undone with [switchDraft] until
-     * [settle] runs. Chunks of the previous layout are retired.
+     * [settle] runs. Chunks of the previous layout are retired. Memory changes only when it was saved.
      */
-    suspend fun rechunk(rows: List<Content>): SaveResult<RechunkReceipt> {
-        // Loaded first, outside the save: loading can itself save (a stale checking status), and the
-        // workbook's lock is not reentrant.
-        val previous = loadedState().activeDraft ?: DraftId(1)
-        return writer.save {
-            val next = store.rechunk(id, rows)
-            _state.value = layoutState(store.loadChunks(id))
-            RechunkReceipt(previous, next)
+    suspend fun rechunk(rows: List<Content>): SaveResult<RechunkReceipt> = lock.withLock {
+        addDraft(rows).also {
+            if (it is SaveResult.Saved) {
+                loadedChunks.value = loadChunks()
+                loaded = true
+            }
         }
     }
 
     /** Makes [to] the active layout: undo and redo of a rechunk. The other layout's chunks are retired. */
-    suspend fun switchDraft(to: DraftId): SaveResult<Unit> {
-        loadedState()
-        return writer.save {
-            store.switchDraft(id, to)
-            _state.value = layoutState(store.loadChunks(id))
+    suspend fun switchDraft(to: DraftId): SaveResult<Unit> = lock.withLock {
+        activateDraft(to).also {
+            if (it is SaveResult.Saved) {
+                loadedChunks.value = loadChunks()
+                loaded = true
+            }
         }
     }
 
     // The chapter's undo history: every saved change made to it through [execute], from any of its
-    // steps, so a rechunk stays undoable while the user moves between them. Its own lock: an action
-    // saves through the workbook's writer, whose lock is not reentrant.
+    // steps, so a rechunk stays undoable while the user moves between them. Its own lock: a change
+    // saves through the chunks' lock and the workbook's writer, neither of which is reentrant.
     private val historyLock = Mutex()
     private val history = UndoableChangeHistory()
     private val _canUndo = MutableStateFlow(false)
@@ -137,25 +124,26 @@ class Chapter(
     val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
     val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
 
-    /** Runs [action] and, once it is saved, adds it to the chapter's undo history. */
-    suspend fun execute(action: UndoableChange): SaveResult<Unit> =
-        historyLock.withLock { history.execute(action).also { publishHistory() } }
+    /** Runs [change] and, once it is saved, adds it to the chapter's undo history. */
+    suspend fun execute(change: UndoableChange): SaveResult<Unit> =
+        historyLock.withLock { history.execute(change).also { publishHistory() } }
 
     suspend fun undo(): SaveResult<Unit> = historyLock.withLock { history.undo().also { publishHistory() } }
 
     suspend fun redo(): SaveResult<Unit> = historyLock.withLock { history.redo().also { publishHistory() } }
 
-    /** The action the next [undo] would undo, if any. */
+    /** The change the next [undo] would undo, if any. */
     fun peekUndo(): UndoableChange? = history.peekUndo()
 
     /**
      * Ends the chapter's undo history and deletes every layout but the active one, with their takes:
-     * what makes a rechunk stick. Called when the user leaves the chapter, and at startup.
+     * what makes a rechunk stick. Called when the user leaves the chapter; startup settles, in the
+     * store, any chapter left unsettled.
      */
     suspend fun settle(): SaveResult<Unit> = historyLock.withLock {
         history.clear()
         publishHistory()
-        writer.save { store.deleteInactiveDrafts(id) }
+        deleteInactiveDrafts()
     }
 
     private fun publishHistory() {
@@ -163,30 +151,24 @@ class Chapter(
         _canRedo.value = history.canRedo()
     }
 
+    override val textItem
+        get() = textItem()
+
     fun hasSelectedAudio() = audio.getSelectedTake() != null
 
     fun getSelectedTake() = audio.getSelectedTake()
 
-    private fun layoutState(layout: ChapterLayout): ChapterState =
-        ChapterState(
-            activeDraft = layout.draft,
-            chunks = layout.chunks.map { record ->
-                Chunk(
-                    id = record.id,
-                    sort = record.sort,
-                    label = record.label,
-                    start = record.start,
-                    end = record.end,
-                    bridged = record.bridged,
-                    contentType = record.contentType,
-                    textItem = record.textItem,
-                    resources = chunkResources(record.id),
-                    isRetired = { _state.value.activeDraft != record.draft },
-                    audioFactory = { gate -> AssociatedAudio(record.id, record.audio, store, writer, gate) }
-                )
-            },
-            loaded = true
-        )
+    private fun textItem(): TextItem {
+        return TextItem(text, MimeType.USFM!!)
+    }
+
+    private fun verseLabel(start: Int, end: Int): String {
+        return if (start != end) {
+            "$start-$end"
+        } else {
+            "$start"
+        }
+    }
 
     override fun hashCode(): Int = id.hashCode()
 
@@ -197,15 +179,4 @@ class Chapter(
     }
 
     override fun toString(): String = "Chapter(sort=$sort, title=$title, label=$label)"
-}
-
-/** A chapter's active chunk layout: which draft is active and its chunks, as one value. */
-data class ChapterState(
-    val activeDraft: DraftId?,
-    val chunks: List<Chunk>,
-    val loaded: Boolean
-) {
-    companion object {
-        val NOT_LOADED = ChapterState(activeDraft = null, chunks = emptyList(), loaded = false)
-    }
 }

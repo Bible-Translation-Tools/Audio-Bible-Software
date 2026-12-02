@@ -57,7 +57,7 @@ class LoadChapterSourceText(
         withContext(ioDispatcher) {
             val sourceChunks = workbook.source.chapters()
                 .firstOrNull { it.sort == chapterSort }
-                ?.chunks()
+                ?.chunksSuspend()
                 .orEmpty()
             ChapterSourceText(
                 byVerseLabel = sourceChunks.associate { it.title to it.textItem.text },

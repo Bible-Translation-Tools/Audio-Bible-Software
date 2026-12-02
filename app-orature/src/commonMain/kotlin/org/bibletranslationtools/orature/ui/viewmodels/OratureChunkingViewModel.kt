@@ -25,8 +25,9 @@ import org.bibletranslationtools.shared.audio.engine.WaveformPeakCache
 import org.bibletranslationtools.shared.audio.engine.buildPeakCache
 import org.bibletranslationtools.otter.common.audio.DEFAULT_SAMPLE_RATE
 import org.bibletranslationtools.otter.common.data.audio.ChunkMarker
+import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
-import org.bibletranslationtools.otter.common.data.workbook.DraftId
+import org.bibletranslationtools.otter.common.data.workbook.ChunkId
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.AudioFileReader
@@ -111,9 +112,9 @@ class OratureChunkingViewModel(
     private var markerInfos: List<OratureMarkerInfo> = emptyList()
 
     private var waveformTickerJob: Job? = null
-    // The layout the markers were loaded from. A chapter undo or redo of a rechunk changes the
-    // chapter's active layout, and the markers are reloaded to show it.
-    private var loadedDraft: DraftId? = null
+    // The chunks of the layout the markers were loaded from. A chapter undo or redo of a rechunk
+    // changes the chapter's active layout, and the markers are reloaded to show it.
+    private var loadedLayout: List<ChunkId>? = null
     // One save or reload at a time: a second step-leave while a rechunk saves must see its result.
     private val layoutLock = Mutex()
 
@@ -142,7 +143,7 @@ class OratureChunkingViewModel(
         translationVm.setUndoRedoHandlers(
             ::undo,
             ::redo,
-            afterChapterUndo = { launchLogged { layoutLock.withLock { reloadMarkersFromLayout() } } }
+            afterChapterUndo = { launchLogged { reloadIfLayoutChanged() } }
         )
         translationVm.updateChunkUndoRedo(
             canUndo = markerModel?.canUndo() ?: false,
@@ -150,10 +151,7 @@ class OratureChunkingViewModel(
         )
         // An undo or redo of a rechunk made from another step changed the active layout while this
         // step was not showing: show that layout's markers.
-        val state = chapter?.state?.value
-        if (state != null && state.loaded && state.activeDraft != loadedDraft) {
-            launchLogged { layoutLock.withLock { reloadMarkersFromLayout() } }
-        }
+        if (loadedLayout != null) launchLogged { reloadIfLayoutChanged() }
     }
 
     /** Undock: the step's screen left composition, so it no longer drives the page header. */
@@ -183,12 +181,29 @@ class OratureChunkingViewModel(
         val model = markerModel ?: return@withLock true
         if (!model.canUndo()) return@withLock true // nothing changed
         val cues = model.markerItems.filter { it.placed }.map { it.toAudioCue() }
-        val result = saveMessages.report(chap.execute(RechunkAction(rechunkChapter, wb, chap, cues, src)))
-        if (result !is SaveResult.Saved) return@withLock false
+        val result = try {
+            chap.execute(RechunkAction(rechunkChapter, wb, chap, cues, src))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logFailure("saving chunks", e)
+            return@withLock false
+        }
+        saveMessages.report(result)
+        if (result !is SaveResult.Saved) {
+            logFailure("saving chunks", IllegalStateException("Chunks not saved: $result"))
+            return@withLock false
+        }
         // The saved layout's markers start a fresh in-memory history: undoing the rechunk itself is
         // the chapter's.
         reloadMarkersFromLayout()
         true
+    }
+
+    /** Reloads the markers when the chapter's active layout is not the one they were loaded from. */
+    private suspend fun reloadIfLayoutChanged() = layoutLock.withLock {
+        val chap = chapter ?: return@withLock
+        if (textChunkIds(chap) != loadedLayout) reloadMarkersFromLayout()
     }
 
     /**
@@ -200,10 +215,10 @@ class OratureChunkingViewModel(
         val chap = chapter ?: return
         val file = sourceFile ?: return
         try {
-            val draft = chap.loadedState().activeDraft
+            val layout = textChunkIds(chap)
             val model = withContext(Dispatchers.IO) { markerModelFor(OratureAudioFile(file)) }
             markerModel = model
-            loadedDraft = draft
+            loadedLayout = layout
             refreshMarkers()
         } catch (e: CancellationException) {
             throw e
@@ -211,6 +226,9 @@ class OratureChunkingViewModel(
             logFailure("reloading the chunk markers", e)
         }
     }
+
+    private suspend fun textChunkIds(chap: Chapter): List<ChunkId> =
+        chap.chunksSuspend().filter { it.contentType == ContentType.TEXT }.map { it.id }
 
     /** A chunk marker model loaded with [audioFile]'s chunk markers. */
     private fun markerModelFor(audioFile: OratureAudioFile): MarkerPlacementModel {
@@ -244,7 +262,7 @@ class OratureChunkingViewModel(
 
                     // The layout the markers below belong to: a later undo or redo of a rechunk
                     // switches it, and the markers are reloaded then (onDock, afterChapterUndo).
-                    val draft = chap.loadedState().activeDraft
+                    val layout = textChunkIds(chap)
                     val audioFile = OratureAudioFile(file)
                     val model = markerModelFor(audioFile)
                     val playerReader = audioFile.reader().apply { open() }
@@ -254,14 +272,14 @@ class OratureChunkingViewModel(
                     val source = FilePcmSource(file)
                     val tl = AudioTimeline.ofWholeSource(source)
                     val cache = WaveformPeakCache(source.totalFrames)
-                    Prepared(wb, chap, file, playerReader, sr, source, tl, cache, model, draft)
+                    Prepared(wb, chap, file, playerReader, sr, source, tl, cache, model, layout)
                 }
 
                 workbook = prepared.workbook
                 chapter = prepared.chapter
                 sourceFile = prepared.file
                 markerModel = prepared.model
-                loadedDraft = prepared.draft
+                loadedLayout = prepared.layout
                 sampleRate = prepared.sampleRate
                 totalFrames = prepared.playerReader.totalFrames
                 timeline = prepared.timeline
@@ -302,7 +320,7 @@ class OratureChunkingViewModel(
         val timeline: AudioTimeline,
         val cache: WaveformPeakCache,
         val model: MarkerPlacementModel,
-        val draft: DraftId?
+        val layout: List<ChunkId>
     )
 
     fun placeMarker() {

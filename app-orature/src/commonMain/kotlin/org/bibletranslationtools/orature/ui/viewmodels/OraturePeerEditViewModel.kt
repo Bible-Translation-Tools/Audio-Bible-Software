@@ -27,9 +27,9 @@ import org.bibletranslationtools.shared.audio.engine.buildPeakCache
 import org.bibletranslationtools.otter.common.audio.DEFAULT_SAMPLE_RATE
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
-import org.bibletranslationtools.otter.common.data.workbook.UndoableChange
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -359,8 +359,9 @@ class OraturePeerEditViewModel(
         }
         launchLogged {
             // Save-first: the chunk shows as confirmed only once its checking status is saved.
-            val result = saveMessages.report(execute(op))
-            if (result is SaveResult.Saved && activeChunk == chunk) _uiState.value = _uiState.value.copy(confirmed = true)
+            if (saveMessages.report(execute(op)) is SaveResult.Saved) {
+                _uiState.value = _uiState.value.copy(confirmed = true)
+            }
             translationVm.onChunkTakesChanged()
         }
     }
@@ -386,8 +387,7 @@ class OraturePeerEditViewModel(
         val takeNumber = chunk.audio.getNewTakeNumber()
         val namer = WorkbookFileNamerBuilder.createFileNamer(wb, chapter, chunk, chunk, wb.sourceMetadataSlug)
         val dir = wb.projectFilesAccessor.audioDir.resolve(namer.formatChapterNumber()).apply { mkdirs() }
-        val reserved = TakeFiles.reserve(dir, takeNumber) { namer.generateName(it, AudioFileFormat.WAV) }
-        return reserved.toTake()
+        return TakeFiles.reserve(dir, takeNumber) { namer.generateName(it, AudioFileFormat.WAV) }.toTake()
     }
 
     /** Re-record into a new take with the configured external recorder, else native (JVM:
@@ -406,7 +406,11 @@ class OraturePeerEditViewModel(
             org.bibletranslationtools.orature.plugins.launchPlugin(recorder, take.file, pluginParams(chunk))
             endPluginOpen()
             val hasAudio = runCatching { OratureAudioFile(take.file).totalFrames > 0 }.getOrDefault(false)
-            if (hasAudio) keepRecording(chunk, take) else runCatching { take.file.delete() }
+            if (hasAudio) {
+                keepRecording(chunk, take)
+            } else {
+                runCatching { take.file.delete() }
+            }
             onChunk(chunk)
             translationVm.onChunkTakesChanged()
         }

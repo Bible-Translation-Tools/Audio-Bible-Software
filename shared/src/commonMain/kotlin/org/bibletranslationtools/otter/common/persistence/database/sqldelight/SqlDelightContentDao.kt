@@ -55,6 +55,10 @@ internal class SqlDelightContentDao(
         db.chapterDraftQueries.setActiveDraft(chapterId = chapterId, draft = draft)
     }
 
+    override fun clearActiveDraft(chapterId: Int) {
+        db.chapterDraftQueries.clearActiveDraft(chapterId)
+    }
+
     override fun chaptersWithDrafts(): List<Int> =
         db.chapterDraftQueries.chaptersWithDrafts().executeAsList()
 
