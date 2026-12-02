@@ -95,6 +95,9 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
 
     private var exportJob: Job? = null
     private var loadOptionsJob: Job? = null
+    private var estimateJob: Job? = null
+    /** The workbook the options dialog was opened for, kept to estimate the export size. */
+    private var optionsWorkbook: Workbook? = null
 
     init {
         // Sweep orphaned temp dirs from prior killed exports.
@@ -161,12 +164,15 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
                 val heldBack = runCatching { upgradeBookEdition.editionState(descriptor.targetCollection.id) }
                     .onFailure { logFailure("loading the book's editions", it) }
                     .getOrNull()?.heldBackChapters.orEmpty()
-                _options.value = ExportOptionsState.Ready(
-                    descriptor = descriptor,
-                    chapters = chapterDescriptors,
-                    type = defaultType,
-                    selectedChapterSorts = initialSelection,
-                    heldBackChapters = heldBack
+                optionsWorkbook = workbook
+                updateOptions(
+                    ExportOptionsState.Ready(
+                        descriptor = descriptor,
+                        chapters = chapterDescriptors,
+                        type = defaultType,
+                        selectedChapterSorts = initialSelection,
+                        heldBackChapters = heldBack
+                    )
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -183,6 +189,8 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
     fun closeOptions() {
         loadOptionsJob?.cancel()
         loadOptionsJob = null
+        estimateJob?.cancel()
+        optionsWorkbook = null
         _options.value = ExportOptionsState.Closed
     }
 
@@ -196,7 +204,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
             .filter { it.isSelectable(type) }
             .map { it.sort }
             .toSet()
-        _options.value = current.copy(type = type, selectedChapterSorts = newSelection)
+        updateOptions(current.copy(type = type, selectedChapterSorts = newSelection))
     }
 
     fun toggleChapter(sort: Int) {
@@ -209,22 +217,43 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
         } else {
             current.selectedChapterSorts + sort
         }
-        _options.value = current.copy(selectedChapterSorts = newSelection)
+        updateOptions(current.copy(selectedChapterSorts = newSelection))
     }
 
     fun selectAllChapters() {
         val current = _options.value as? ExportOptionsState.Ready ?: return
-        _options.value = current.copy(
-            selectedChapterSorts = current.chapters
-                .filter { it.isSelectable(current.type) }
-                .map { it.sort }
-                .toSet()
+        updateOptions(
+            current.copy(
+                selectedChapterSorts = current.chapters
+                    .filter { it.isSelectable(current.type) }
+                    .map { it.sort }
+                    .toSet()
+            )
         )
     }
 
     fun deselectAllChapters() {
         val current = _options.value as? ExportOptionsState.Ready ?: return
-        _options.value = current.copy(selectedChapterSorts = emptySet())
+        updateOptions(current.copy(selectedChapterSorts = emptySet()))
+    }
+
+    /** Shows [ready] with no size yet, then fills in the exporter's size estimate for its selection. */
+    private fun updateOptions(ready: ExportOptionsState.Ready) {
+        _options.value = ready.copy(estimatedSizeBytes = null)
+        estimateJob?.cancel()
+        val workbook = optionsWorkbook ?: return
+        estimateJob = launchLogged(Dispatchers.IO) {
+            val size = runCatching {
+                exporterFor(ready.type).estimateExportSize(workbook, ready.selectedChapterSorts.toList())
+            }.onFailure { logFailure("estimating the export size", it) }.getOrNull() ?: return@launchLogged
+            // Only if the selection hasn't changed since.
+            _options.update { current ->
+                if (current is ExportOptionsState.Ready &&
+                    current.type == ready.type &&
+                    current.selectedChapterSorts == ready.selectedChapterSorts
+                ) current.copy(estimatedSizeBytes = size) else current
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -484,7 +513,9 @@ sealed interface ExportOptionsState {
         val type: ExportType,
         val selectedChapterSorts: Set<Int>,
         /** Chapters that keep an earlier source edition's verses: exporting them mixes verse structures (A13). */
-        val heldBackChapters: List<Int> = emptyList()
+        val heldBackChapters: List<Int> = emptyList(),
+        /** What the export will roughly weigh, or null while it's being worked out. */
+        val estimatedSizeBytes: Long? = null
     ) : ExportOptionsState {
         val canExport: Boolean get() = selectedChapterSorts.isNotEmpty()
     }
