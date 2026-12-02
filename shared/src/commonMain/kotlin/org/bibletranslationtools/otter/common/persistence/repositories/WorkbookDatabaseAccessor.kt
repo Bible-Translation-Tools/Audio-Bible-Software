@@ -18,16 +18,21 @@
  */
 package org.bibletranslationtools.otter.common.persistence.repositories
 
+import io.reactivex.Completable
 import io.reactivex.Maybe
+import io.reactivex.Observable
 import io.reactivex.Single
+import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IContentRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDatabaseAccessors
+import org.bibletranslationtools.otter.common.api.persistence.repositories.ModelTake
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
+import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 
 class WorkbookDatabaseAccessor(
@@ -38,9 +43,56 @@ class WorkbookDatabaseAccessor(
     private val takeRepo: ITakeRepository
 ) : IWorkbookDatabaseAccessors {
 
+    private val logger = LoggerFactory.getLogger(this::class.java)
+
+    override fun clearContentForCollection(
+        chapterCollection: Collection,
+        typeFilter: ContentType
+    ): Single<List<ModelTake>> {
+        return takeRepo
+            .getByCollection(chapterCollection, true)
+            .map {
+                it.filter { take ->
+                    takeRepo.getContentType(take).blockingGet() == typeFilter
+                }
+            }
+            .map {
+                it.forEach {
+                    takeRepo.delete(it).blockingAwait()
+                }
+                takeRepo.deleteExpiredTakes().blockingAwait()
+                contentRepo.deleteForCollection(chapterCollection, typeFilter).blockingAwait()
+                it
+            }
+    }
+
+    override fun addContentForCollection(collection: Collection, chunks: List<Content>): Completable {
+        return Observable.just(chunks)
+            .map { contents ->
+                contentRepo.insertForCollection(contents, collection)
+                    .blockingGet()
+            }
+            .flatMapCompletable { contents ->
+                val sourceContents = collectionRepo.getSource(collection)
+                    .blockingGet()
+                    ?.let { collection ->
+                        contentRepo.getByCollection(collection).blockingGet()
+                    }
+
+                if (sourceContents == null || sourceContents.isEmpty()) {
+                    Completable.complete()
+                } else {
+                    contentRepo.linkDerivedToSource(contents, sourceContents)
+                }
+            }
+    }
+
     override fun getChildren(collection: Collection) = collectionRepo.getChildren(collection)
 
     override fun getCollectionMetaContent(collection: Collection) = contentRepo.getCollectionMetaContent(collection)
+    override fun getContentByCollection(collection: Collection) = contentRepo.getByCollection(collection)
+
+    override fun updateContent(content: Content) = contentRepo.update(content)
 
     override fun getResources(content: Content, metadata: ResourceMetadata) =
         resourceRepo.getResources(content, metadata)
@@ -56,6 +108,10 @@ class WorkbookDatabaseAccessor(
 
     override fun getSubtreeResourceMetadata(collection: Collection) =
         resourceRepo.getSubtreeResourceMetadata(collection)
+
+    override fun insertTakeForContent(take: ModelTake, content: Content) = takeRepo.insertForContent(take, content)
+    override fun getTakeByContent(content: Content) = takeRepo.getByContent(content, includeDeleted = true)
+    override fun updateTake(take: ModelTake) = takeRepo.update(take)
 
     override fun getSoftDeletedTakes(metadata: ResourceMetadata, projectSlug: String) =
         takeRepo.getSoftDeletedTakes(collectionRepo.getProjectBySlugAndMetadata(projectSlug, metadata).blockingGet())

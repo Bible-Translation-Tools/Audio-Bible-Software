@@ -29,7 +29,7 @@ class LoadChapterSourceTextTest {
 
     private fun chapter(sort: Int, chunks: List<Chunk>): Chapter = mockk {
         every { this@mockk.sort } returns sort
-        coEvery { chunks() } returns chunks
+        every { chunksSuspend } returns suspend { chunks }
     }
 
     private fun workbook(sourceChapters: List<Chapter>): Workbook {

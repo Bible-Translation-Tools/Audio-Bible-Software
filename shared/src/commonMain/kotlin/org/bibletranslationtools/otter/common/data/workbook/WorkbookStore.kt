@@ -76,6 +76,7 @@ data class ChunkRecord(
     val start: Int,
     val end: Int,
     val bridged: Boolean,
+    val draftNumber: Int,
     val contentType: ContentType,
     val textItem: TextItem,
     val audio: AudioState

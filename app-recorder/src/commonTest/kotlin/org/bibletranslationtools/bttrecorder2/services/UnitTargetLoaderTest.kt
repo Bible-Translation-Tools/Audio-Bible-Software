@@ -32,7 +32,7 @@ class UnitTargetLoaderTest {
 
     private fun chapter(sort: Int, chunks: List<Chunk> = emptyList()): Chapter = mockk {
         every { this@mockk.sort } returns sort
-        coEvery { chunks() } returns chunks
+        every { chunksSuspend } returns suspend { chunks }
     }
 
     /** A single project whose collection ids match [sourceId]/[targetId]. */

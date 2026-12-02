@@ -47,7 +47,7 @@ class ChapterTranslationBuilder(
      */
     suspend fun getOrCompile(workbook: Workbook, chapter: Chapter): SaveResult<Take> {
         try {
-            val takes = chapter.chunks()
+            val takes = chapter.chunksSuspend()
                 .filter { it.hasSelectedAudio() }
                 .mapNotNull { it.audio.getSelectedTake()?.file }
             check(takes.isNotEmpty()) { "No takes to compile." }
@@ -100,7 +100,7 @@ class ChapterTranslationBuilder(
         }
     }
 
-    private suspend fun getFileNamer(
+    private fun getFileNamer(
         workbook: Workbook,
         chapter: Chapter,
     ): FileNamer {
