@@ -178,7 +178,7 @@ private fun ReadyDialog(
             }
             VerticalDivider(color = colors.outlineVariant)
             Column(modifier = Modifier.weight(1f)) {
-                val selectable = state.chapters.filter { isSelectable(it, state.type) }
+                val selectable = state.chapters.filter { it.isSelectable(state.type) }
                 val headerState = when {
                     state.selectedChapterSorts.isEmpty() -> ToggleableState.Off
                     state.selectedChapterSorts.size == selectable.size -> ToggleableState.On
@@ -200,7 +200,7 @@ private fun ReadyDialog(
                     items(state.chapters, key = { it.sort }) { chapter ->
                         ChapterRow(
                             chapter = chapter,
-                            selectable = isSelectable(chapter, state.type),
+                            selectable = chapter.isSelectable(state.type),
                             checked = chapter.sort in state.selectedChapterSorts,
                             onToggle = { onToggleChapter(chapter.sort) }
                         )
@@ -280,11 +280,6 @@ private fun ChapterRow(
         },
         progress = { ProgressBar(chapter.progress, Modifier.width(172.dp)) }
     )
-}
-
-private fun isSelectable(chapter: ExportChapter, type: ExportType): Boolean = when (type) {
-    ExportType.BACKUP -> chapter.progress > 0f
-    else -> chapter.progress >= 1f
 }
 
 /** The megabyte count only, to one decimal; the unit lives in the string so translators can localize it. */
