@@ -6,8 +6,6 @@ import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import io.reactivex.Completable
-import io.reactivex.Single
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.api.io.IBundledContentSource
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IInstalledEntityRepository
@@ -21,9 +19,8 @@ class InitializeLanguagesTest {
         """[{"pk":1,"lc":"en","ln":"English","ld":"ltr","gw":true,"ang":"English","lr":"Europe"}]"""
 
     private val installed = mockk<IInstalledEntityRepository>(relaxUnitFun = true)
-    private val languages = mockk<ILanguageRepository> {
-        every { insertAll(any()) } returns Single.just(listOf(1))
-        every { updateRegions(any()) } returns Completable.complete()
+    private val languages = mockk<ILanguageRepository>(relaxUnitFun = true) {
+        coEvery { insertAll(any()) } returns listOf(1)
     }
 
     // Only the suspending read is stubbed, so a blocking read would fail the test.

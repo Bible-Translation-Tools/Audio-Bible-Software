@@ -45,7 +45,7 @@ class RefreshBundledSources(
                 if (stamps.isCurrent(name)) continue
                 val languageCode = catalog.sources.firstOrNull { it.name == name }?.languageCode ?: continue
                 val identifier = name.removePrefix("${languageCode}_")
-                if (installedEditions.editionsOf(languageCode, identifier).isEmpty()) continue
+                if (installedEditions.editionsOfNoRx(languageCode, identifier).isEmpty()) continue
 
                 runCatching { refresh(name) }
                     .onSuccess { result ->

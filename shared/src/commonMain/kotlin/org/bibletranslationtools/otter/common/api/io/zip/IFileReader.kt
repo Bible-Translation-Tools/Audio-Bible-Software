@@ -19,9 +19,6 @@
 package org.bibletranslationtools.otter.common.api.io.zip
 
 import io.reactivex.Observable
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStream
@@ -44,9 +41,7 @@ interface IFileReader : AutoCloseable {
         source: String,
         destinationDirectory: File,
         filter: (String) -> Boolean = { _ -> true }
-    ): List<String> = withContext(Dispatchers.IO) {
-        copyDirectory(source, destinationDirectory, filter).toList().await()
-    }
+    ): List<String>
 
     fun list(directory: String): Sequence<String>
 }
