@@ -70,6 +70,8 @@ class Chapter(
         loadedChunks.value
     }
 
+    override val childrenFlow: Flow<BookElement> = flow { chunksSuspend().forEach { emit(it) } }
+
     suspend fun chunkCount(): Int = chunksSuspend().count { it.contentType == ContentType.TEXT }
 
     var text: String = ""
