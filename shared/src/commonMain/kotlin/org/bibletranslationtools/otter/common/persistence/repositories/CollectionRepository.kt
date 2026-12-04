@@ -86,40 +86,45 @@ class CollectionRepository(
     }
 
     override fun deleteProject(project: Collection, deleteAudio: Boolean): Completable {
-        return Completable
-            .fromAction {
+        return Maybe
+            .fromCallable<File> {
                 // 1. Delete the project collection from the database. The associated chunks, takes, and links
                 //    should be cascade deleted
                 collectionDao.delete(collectionMapper.mapToEntity(project))
                 // 2. Load the resource container
-                val metadata = project.resourceContainer
-                if (metadata != null) {
-                    try {
-                        ResourceContainer.load(metadata.path).use { container ->
-                            // 3. Remove the project from the manifest
-                            container.manifest.projects = container
-                                .manifest
-                                .projects
-                                .filter { it.identifier != project.slug }
-                            // 4a. If the manifest has more projects, write out the new manifest
-                            if (container.manifest.projects.isNotEmpty()) {
-                                container.writeManifest()
-                            } else {
-                                // 4b. If the manifest has no projects left,
-                                // delete the RC folder and the metadata from the database
-                                metadata.path.deleteRecursively()
-                                metadataDao.delete(metadataMapper.mapToEntity(metadata))
-                            }
+                val metadata = project.resourceContainer ?: return@fromCallable null
+                try {
+                    ResourceContainer.load(metadata.path).use { container ->
+                        // 3. Remove the project from the manifest
+                        container.manifest.projects = container
+                            .manifest
+                            .projects
+                            .filter { it.identifier != project.slug }
+                        // 4a. If the manifest has more projects, write out the new manifest
+                        if (container.manifest.projects.isNotEmpty()) {
+                            container.writeManifest()
+                            null
+                        } else {
+                            // 4b. If the manifest has no projects left, delete the metadata from
+                            // the database; the RC folder goes after the write queue is released.
+                            metadataDao.delete(metadataMapper.mapToEntity(metadata))
+                            metadata.path
                         }
-                    } catch (e: Exception) {
-                        log.info("Delete project - Manifest doesn't exist, no changes committed for ${project.slug}")
                     }
+                } catch (e: Exception) {
+                    log.info("Delete project - Manifest doesn't exist, no changes committed for ${project.slug}")
+                    null
                 }
             }
+            .subscribeOn(databaseWriter.scheduler)
+            // The folder can hold a project's audio and take minutes to delete; saves elsewhere
+            // must not wait behind it. Rows first, then files, as everywhere else.
+            .observeOn(Schedulers.io())
+            .doOnSuccess { folder -> folder.deleteRecursively() }
+            .ignoreElement()
             .doOnError { e ->
                 log.error("Error in delete project, collection: $project, deleteAudio: $deleteAudio", e)
             }
-            .subscribeOn(databaseWriter.scheduler)
     }
 
     override fun deleteResources(project: Collection, deleteAudio: Boolean): Completable {
