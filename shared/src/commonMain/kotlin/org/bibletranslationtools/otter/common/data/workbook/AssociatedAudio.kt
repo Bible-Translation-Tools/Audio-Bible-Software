@@ -83,7 +83,7 @@ class AssociatedAudio(
         val id = take.id!!
         val today = LocalDate.now()
         val wasSelected = _state.value.selected == id
-        store.markDeleted(id, today, clearSelectionOf = owner.takeIf { wasSelected })
+        store.markDeleted(owner, id, today, clearSelection = wasSelected)
         _state.update { s ->
             s.copy(
                 takes = s.takes.map { if (it.id == take.id) it.copy(deletedTimestamp = today) else it },
@@ -95,7 +95,7 @@ class AssociatedAudio(
     /** Undoes [deleteTake]. Does not select the take again; call [selectTake] for that. */
     suspend fun restoreTake(take: Take): Unit = writer.save {
         requireSaved(take)
-        store.restore(take.id!!)
+        store.restore(owner, take.id!!)
         _state.update { s -> s.copy(takes = s.takes.map { if (it.id == take.id) it.copy(deletedTimestamp = null) else it }) }
     }
 
@@ -106,7 +106,7 @@ class AssociatedAudio(
     suspend fun setChecking(take: Take, checking: TakeCheckingState): Take = writer.save {
         requireSaved(take)
         val id = take.id!!
-        store.setChecking(id, checking)
+        store.setChecking(owner, id, checking)
         val updated = (take(id) ?: take).copy(checkingState = checking)
         _state.update { s -> s.copy(takes = s.takes.map { if (it.id == take.id) updated else it }) }
         updated
