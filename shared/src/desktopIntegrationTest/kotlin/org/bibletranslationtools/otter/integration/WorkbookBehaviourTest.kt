@@ -11,6 +11,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -72,6 +73,19 @@ class WorkbookBehaviourTest {
 
         assertEquals(take, chunk.audio.getSelectedTake(), "read back on the next line")
         assertEquals(first, env.selectedTakeOn(project, 1, 1), "the selection was not saved")
+    }
+
+    @Test
+    fun `a take is only changed through the element it belongs to`() = runBlocking<Unit> {
+        val verseOne = env.addTake(project, 1, 1)
+        val workbook = env.workbook(project)
+        val take = env.workbookTake(workbook, 1, 1, verseOne)
+        val verseTwo = env.verseChunk(workbook, 1, 2)
+
+        assertFailsWith<IllegalStateException> { verseTwo.audio.selectTake(take) }
+
+        assertNull(verseTwo.audio.getSelectedTake(), "a refused change still showed in memory")
+        assertNull(env.selectedTakeOn(project, 1, 2), "another row's take was selected")
     }
 
     @Test
