@@ -18,10 +18,10 @@
  */
 package org.bibletranslationtools.otter.common.domain.narration
 
+import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFile
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
-import org.bibletranslationtools.otter.common.data.workbook.DateHolder
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import kotlin.collections.ArrayList
 import kotlin.math.absoluteValue
@@ -278,11 +278,10 @@ internal class ResetAllAction(private val chapterAudio: AssociatedAudio) : Narra
         // erasing the state from nodes as well.
         nodes.addAll(totalVerses.map { it.copy() })
         totalVerses.forEach { it.clear() }
-        chapterAudio
-            .getSelectedTake()
-            ?.also { recoverableTake = it }
-            ?.deletedTimestamp
-            ?.accept(DateHolder.now())
+        chapterAudio.getSelectedTake()?.let { take ->
+            recoverableTake = take
+            runBlocking { chapterAudio.deleteTake(take) }
+        }
     }
 
     override fun undo(totalVerses: MutableList<VerseNode>) {
@@ -291,12 +290,11 @@ internal class ResetAllAction(private val chapterAudio: AssociatedAudio) : Narra
         totalVerses.clear()
         // same as with execute; copy the nodes otherwise undo/redo will start erasing the data saved in nodes.
         totalVerses.addAll(nodes.map { it.copy() })
-        recoverableTake?.let {
-            it.deletedTimestamp
-                .accept(DateHolder.empty)
-                .also {
-                    chapterAudio.selectTake(recoverableTake)
-                }
+        recoverableTake?.let { take ->
+            runBlocking {
+                chapterAudio.restoreTake(take)
+                chapterAudio.selectTake(take)
+            }
         }
     }
 
@@ -306,8 +304,7 @@ internal class ResetAllAction(private val chapterAudio: AssociatedAudio) : Narra
         totalVerses.forEach { it.clear() }
         chapterAudio
             .getSelectedTake()
-            ?.deletedTimestamp
-            ?.accept(DateHolder.now())
+            ?.let { take -> runBlocking { chapterAudio.deleteTake(take) } }
     }
 }
 

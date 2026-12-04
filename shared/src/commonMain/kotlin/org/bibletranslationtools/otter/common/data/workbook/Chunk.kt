@@ -18,9 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
-import io.reactivex.Observable
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
-import java.util.*
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.domain.content.ResourceRecordable
 
@@ -38,56 +36,45 @@ class Chunk(
 
     var draftNumber: Int,
 
-    override val contentType: ContentType
+    override val contentType: ContentType,
+
+    val id: Int
 
 ) : BookElement, ResourceRecordable {
     override val title
         get() = if (start != end) "${start}-${end}" else "$start"
 
     fun hasSelectedAudio(): Boolean {
-        return audio.selected.value?.value?.let { take ->
+        return audio.getSelectedTake()?.let { take ->
             !take.isDeleted()
         } ?: false
     }
 
-    fun checkingStatus(): CheckingStatus {
-        return audio.getSelectedTake()?.let { take ->
-            if (take.checkingState.value?.checksum == take.checksum()) {
-                take.checkingState.value?.status
-            } else {
-                take.checkingState.accept(TakeCheckingState(CheckingStatus.UNCHECKED))
-                null
-            }
-        } ?: CheckingStatus.UNCHECKED
+    /**
+     * The selected take's checking status. If the take's audio changed since it was checked (its
+     * checksum no longer matches), the status is reset to unchecked and saved, as on main, so an
+     * export does not carry the old status.
+     */
+    suspend fun checkingStatus(): CheckingStatus {
+        val take = audio.getSelectedTake() ?: return CheckingStatus.UNCHECKED
+        if (take.checkingState.checksum == take.checksum()) {
+            return take.checkingState.status
+        }
+        // Saved once: an unchecked status with no checksum is already the reset state. Saving it
+        // again on every read would re-emit the take to observers that read the status again.
+        if (take.checkingState != UNCHECKED) {
+            audio.setChecking(take, UNCHECKED)
+        }
+        return CheckingStatus.UNCHECKED
     }
 
-    override fun hashCode(): Int {
-        return Objects.hash(
-            sort,
-            title,
-            label,
-            textItem,
-            start,
-            end,
-            contentType
-        )
-    }
+    // By id (its content row), so a rechunk that yields chunks with the same fields is still a change.
+    override fun hashCode(): Int = id.hashCode()
 
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (javaClass != other?.javaClass) return false
+    override fun equals(other: Any?): Boolean = other is Chunk && other.id == id
 
-        other as Chunk
-
-        if (sort != other.sort) return false
-        if (label != other.label) return false
-        if (contentType != other.contentType) return false
-        if (textItem != other.textItem) return false
-        if (start != other.start) return false
-        if (end != other.end) return false
-        if (draftNumber != other.draftNumber) return false
-
-        return true
+    private companion object {
+        val UNCHECKED = TakeCheckingState(CheckingStatus.UNCHECKED)
     }
 
     override fun toString(): String {

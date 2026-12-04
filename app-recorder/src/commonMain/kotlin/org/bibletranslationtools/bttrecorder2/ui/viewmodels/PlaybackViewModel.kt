@@ -3,6 +3,7 @@ package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.structure.ReferenceAlignment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -1008,7 +1009,7 @@ class PlaybackViewModel(
 
         // Naming, chapter directory, take creation, the copy and the insert all live in
         // SaveAudioAsNewTake — Orature's chapter-review screen performs the same sequence. The new
-        // take becomes the selected one via WorkbookRepository, once its insert has an id.
+        // take is saved and selected in one step.
         val newTake = saveAudioAsNewTake.execute(
             workbook = wb,
             chapter = target.chapter,
@@ -1095,22 +1096,26 @@ class PlaybackViewModel(
         selectedJob?.cancel()
 
         val audio = associatedAudio ?: return
-        val takeMap = linkedMapOf<Int, Take>()
 
         takesJob = launchLogged {
-            audio.takesFlow.collect { take ->
-                takeMap[take.number] = take
-                val takes = takeMap.values
-                    .filter { !it.isDeleted() }
-                    .sortedBy { it.number }
+            audio.takesFlow.collect { all ->
+                val takes = all.filter { !it.isDeleted() }.sortedBy { it.number }
                 updateState { it.copy(takes = takes) }
 
-                val selected = _uiState.value.selectedTake
+                // The live selection, not the UI's copy: the selection collector below may not have
+                // seen a delete yet, and a stale copy would skip choosing a fallback.
+                val selected = audio.getSelectedTake()
                 if (selected == null || selected.isDeleted()) {
                     val requested = requestedTakeNumber?.let { req -> takes.find { it.number == req } }
                     val fallback = requested ?: takes.maxByOrNull { it.number }
                     if (fallback != null) {
-                        audio.selectTake(fallback)
+                        try {
+                            audio.selectTake(fallback)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logFailure("selecting the requested or newest take", e)
+                        }
                         requestedTakeNumber = null
                     }
                 }
@@ -1118,10 +1123,11 @@ class PlaybackViewModel(
         }
 
         selectedJob = launchLogged {
-            audio.selectedFlow.collect { selectedHolder ->
-                val selectedTake = selectedHolder.value
+            audio.selectedFlow.collect { selectedTake ->
                 updateState { it.copy(selectedTake = selectedTake) }
-                if (selectedTake != null && !selectedTake.isDeleted()) {
+                // The flow also emits when the selected take's checking status changes; reload only
+                // for a different take, so that does not reset the edit session.
+                if (selectedTake != null && !selectedTake.isDeleted() && selectedTake.id != activeTake?.id) {
                     loadTakeForPlayback(selectedTake)
                 }
             }

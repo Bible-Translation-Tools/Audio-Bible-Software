@@ -53,6 +53,12 @@ import org.bibletranslationtools.otter.common.persistence.DesktopDirectoryProvid
 import org.bibletranslationtools.otter.common.persistence.database.dao.DaoProvider
 import org.bibletranslationtools.otter.common.persistence.entities.ContentEntity
 import org.bibletranslationtools.otter.common.persistence.entities.CollectionEntity
+import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.Chunk
+import org.bibletranslationtools.otter.common.data.workbook.Take
+import org.bibletranslationtools.otter.common.data.workbook.Workbook
+import org.bibletranslationtools.otter.common.data.primitives.MimeType
+import java.time.LocalDate
 import org.bibletranslationtools.shared.di.koin.appDatabaseModule
 import org.bibletranslationtools.shared.di.koin.sharedCommonModules
 import org.koin.core.Koin
@@ -496,6 +502,49 @@ class IntegrationEnvironment private constructor(
 
     /** The content row take [takeId] is on, and its stored path. */
     fun take(takeId: Int): TakeEntity = db.takeDao.fetchById(takeId)
+
+    /** Take [takeId]'s row, or null once it has been deleted. */
+    fun takeOrNull(takeId: Int): TakeEntity? = db.takeDao.fetchAll().firstOrNull { it.id == takeId }
+
+    /** The file take [takeId] points at. */
+    fun takeFile(takeId: Int): File = File(take(takeId).filepath)
+
+    /** [project] as the app opens it: the project's live workbook over its source and target books. */
+    fun workbook(project: Collection): Workbook {
+        val descriptor = koin.get<IWorkbookDescriptorRepository>().getAll(computeSourceAudio = false).blockingGet()
+            .single { it.targetCollection.id == project.id }
+        return koin.get<IWorkbookRepository>().get(descriptor.sourceCollection, descriptor.targetCollection)
+    }
+
+    /** Chapter [sort] of [workbook]'s target book. */
+    suspend fun chapter(workbook: Workbook, sort: Int): Chapter = workbook.target.chapters().single { it.sort == sort }
+
+    /** The verse chunk starting at [verse] in chapter [sort] of [workbook]'s target book. */
+    suspend fun verseChunk(workbook: Workbook, sort: Int, verse: Int): Chunk =
+        chapter(workbook, sort).chunksSuspend().single { it.start == verse && it.label == "verse" }
+
+    /** The workbook's own [Take] for row [takeId], on the verse chunk starting at [verse] of chapter [sort]. */
+    suspend fun workbookTake(workbook: Workbook, sort: Int, verse: Int, takeId: Int): Take {
+        val name = take(takeId).filename
+        return assertNotNull(
+            verseChunk(workbook, sort, verse).audio.getAllTakes().firstOrNull { it.name == name },
+            "take $takeId is not in the workbook"
+        )
+    }
+
+    /** A recording not saved yet: [name]'s file in chapter [sort]'s takes folder of [project], holding audio. */
+    fun newTake(project: Collection, sort: Int, name: String, number: Int = 1): Take {
+        val file = projectDirectory(project).resolve(".apps/orature/takes/c${"%02d".format(sort)}/$name")
+        file.parentFile.mkdirs()
+        file.writeText("recording $name")
+        return Take(name = file.name, file = file, number = number, format = MimeType.WAV, createdTimestamp = LocalDate.now())
+    }
+
+    /** The startup purge of soft-deleted takes, as `InitializeTakeRepository` runs it. */
+    fun purgeDeletedTakesAsStartupDoes() {
+        koin.get<org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository>()
+            .deleteExpiredTakes().blockingAwait()
+    }
 
     fun content(contentId: Int) = db.contentDao.fetchById(contentId)
 

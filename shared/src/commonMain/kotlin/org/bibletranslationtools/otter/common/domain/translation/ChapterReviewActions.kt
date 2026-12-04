@@ -4,10 +4,10 @@ import kotlin.reflect.KClass
 import org.bibletranslationtools.otter.common.data.audio.AudioMarker
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
-import org.bibletranslationtools.otter.common.data.workbook.DateHolder
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.domain.IUndoable
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
 import org.bibletranslationtools.otter.common.domain.model.MarkerPlacementModel
 
 /** [ofType] optionally targets a SPECIFIC marker type (e.g. Book or Chapter) instead of just the
@@ -74,33 +74,28 @@ class TakeEditAction(
     private val audio: AssociatedAudio,
     private val newTake: Take,
     private val oldTake: Take,
-) : IUndoable {
+) : UndoableChange {
 
     lateinit var newMarkerModel: MarkerPlacementModel
 
     private var undoCallback: () -> Unit = {}
     private var redoCallback: () -> Unit = {}
 
-    override fun execute() {
-        newTake.checkingState.accept(
-            TakeCheckingState(
-                CheckingStatus.VERSE,
-                newTake.checksum()
-            )
-        )
-        oldTake.deletedTimestamp.accept(DateHolder.now())
+    override suspend fun execute() {
+        audio.setChecking(newTake, TakeCheckingState(CheckingStatus.VERSE, newTake.checksum()))
+        audio.deleteTake(oldTake)
     }
 
-    override fun undo() {
-        oldTake.deletedTimestamp.accept(DateHolder.empty)
+    override suspend fun undo() {
+        audio.restoreTake(oldTake)
         audio.selectTake(oldTake)
-        newTake.deletedTimestamp.accept(DateHolder.now())
+        audio.deleteTake(newTake)
         undoCallback()
     }
 
-    override fun redo() {
+    override suspend fun redo() {
         audio.selectTake(newTake)
-        oldTake.deletedTimestamp.accept(DateHolder.now())
+        audio.deleteTake(oldTake)
         redoCallback()
     }
 

@@ -16,20 +16,17 @@
  * You should have received a copy of the GNU General Public License
  * along with Orature.  If not, see <https://www.gnu.org/licenses/>.
  */
-package org.bibletranslationtools.otter.common.data.workbook
+package org.bibletranslationtools.otter.common.utils
 
-import com.jakewharton.rxrelay2.Relay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.rx2.asFlow
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
-class AssociatedTranslation(
-    val sourceRate: Relay<Double>,
-    val targetRate: Relay<Double>
-) {
-    val sourceRateFlow: Flow<Double> get() = sourceRate.asFlow()
-    val targetRateFlow: Flow<Double> get() = targetRate.asFlow()
-
-    fun updateSourceRate(rate: Double) = sourceRate.accept(rate)
-
-    fun updateTargetRate(rate: Double) = targetRate.accept(rate)
-}
+/**
+ * Runs [block] holding this lock, and lets it finish even if the caller is cancelled. Waiting for
+ * the lock can be cancelled; [block] cannot. For a save and the in-memory update after it, where a
+ * cancel between the two would leave the saved rows and memory disagreeing.
+ */
+suspend fun <T> Mutex.withLockNonCancellable(block: suspend () -> T): T =
+    withLock { withContext(NonCancellable) { block() } }

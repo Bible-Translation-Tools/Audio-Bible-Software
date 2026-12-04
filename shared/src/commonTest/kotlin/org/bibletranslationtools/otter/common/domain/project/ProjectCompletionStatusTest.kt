@@ -2,7 +2,6 @@ package org.bibletranslationtools.otter.common.domain.project
 
 import io.mockk.every
 import io.mockk.mockk
-import io.reactivex.Observable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import org.bibletranslationtools.otter.common.data.audio.VerseMarker
@@ -68,7 +67,7 @@ class ProjectCompletionStatusTest {
             }
         }
         val chapter: Chapter = mockk(relaxed = true) {
-            every { observableChunks } returns Observable.just(chunks)
+            every { chunksSuspend } returns suspend { chunks }
             every { getSelectedTake() } returns selectedTake
         }
         val projectFilesAccessor: ProjectFilesAccessor = mockk(relaxed = true) {

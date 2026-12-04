@@ -121,7 +121,7 @@ class OratureExportProjectViewModel(
                 workbook = wb
                 // IO: the status reads each chapter's takes and files.
                 val chapters = withContext(Dispatchers.IO) {
-                    wb.target.chapters.toList().await().sortedBy { it.sort }.map { chapter ->
+                    wb.target.chapters().sortedBy { it.sort }.map { chapter ->
                         val status = chapterCompletion.status(wb, chapter, opened.mode)
                         OratureExportChapter(
                             sort = chapter.sort,
@@ -199,7 +199,8 @@ class OratureExportProjectViewModel(
         val chapters = selectedChapters()
         launchLogged {
             val size = withContext(Dispatchers.IO) {
-                runCatching { exporterFor(type).estimateExportSize(wb, chapters) }.getOrDefault(0L)
+                runCatching { exporterFor(type).estimateExportSize(wb, chapters) }
+                    .getOrElse { if (it is CancellationException) throw it else 0L }
             }
             _uiState.value = _uiState.value.copy(estimatedSizeBytes = size)
         }

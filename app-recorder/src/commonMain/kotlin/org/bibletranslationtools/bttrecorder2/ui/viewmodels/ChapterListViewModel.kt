@@ -14,13 +14,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
-import org.bibletranslationtools.otter.common.data.workbook.DateHolder
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
@@ -184,7 +182,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
                 }
 
                 coroutineScope {
-                    workbook.target.chaptersFlow.collect { chapter ->
+                    workbook.target.chapters().forEach { chapter ->
                         // Observe two streams per chapter:
                         //   1. The chunks flow — drives verse-level progress + canCompile.
                         //   2. The chapter's own selected-take flow — drives hasChapterTake.
@@ -211,12 +209,10 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
                             }
                         }
                         launch {
-                            chapter.audio.selectedFlow.collect { holder ->
-                                // A deleted take is sometimes still referenced by the
-                                // selectedFlow holder (the relay doesn't auto-clear on
-                                // delete), so treat a tombstoned take as "no chapter take"
-                                // for UI purposes.
-                                val take = holder.value
+                            var shownFor: Int? = null
+                            var first = true
+                            chapter.audio.selectedFlow.collect { take ->
+                                // Treat a tombstoned take as "no chapter take" for UI purposes.
                                 val hasChapterTake = take != null && !take.isDeleted()
                                 updateChapterRow(chapter) { existing ->
                                     existing.copy(
@@ -225,7 +221,14 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
                                         takes = liveTakes(chapter)
                                     )
                                 }
-                                _uiState.update { it.copy(shownTakeNumbers = it.shownTakeNumbers - chapter.sort) }
+                                // The flow also emits when the selected take's checking status changes
+                                // (compiling unchanged audio does that); only a new selection resets
+                                // which take the player shows, as on main.
+                                if (first || take?.id != shownFor) {
+                                    _uiState.update { it.copy(shownTakeNumbers = it.shownTakeNumbers - chapter.sort) }
+                                }
+                                first = false
+                                shownFor = take?.id
                             }
                         }
                         launch {
@@ -328,16 +331,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         _uiState.update { it.copy(compilingChapterSort = chapter.sort, error = null) }
         launchLogged {
             try {
-                withContext(Dispatchers.IO) {
-                    // getOrCompile inserts the compiled take, and inserting AUTO-selects
-                    // it — but only inside the insert's success callback, after the DB
-                    // has assigned the take's id and committed the row (see
-                    // WorkbookRepository.constructAssociatedAudio). Do NOT selectTake here:
-                    // an extra select races the async insert and points the chapter
-                    // content's selected_take_fk at an uncommitted take id, which fails the
-                    // SQLite foreign-key constraint. The auto-select drives selectedFlow.
-                    chapterTranslationBuilder.getOrCompile(workbook, chapter).await()
-                }
+                chapterTranslationBuilder.getOrCompile(workbook, chapter)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -432,15 +426,14 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         val take = shownTake(chapter) ?: return
         // Stop playback if this take is what's currently loaded.
         if (_uiState.value.loadedChapterSort == chapter.sort) unloadChapterTake()
-        take.deletedTimestamp.accept(DateHolder.now())
-        // selectedFlow doesn't always fire on take deletion (the selected
-        // reference itself doesn't change), and deleting the selected take
-        // deselects it. Update the row directly from what is left.
-        val selected = chapter.audio.getSelectedTake()?.takeIf { !it.isDeleted() }
-        updateChapterRow(chapter) {
-            it.copy(hasChapterTake = selected != null, chapterTakeNumber = selected?.number, takes = liveTakes(chapter))
+        launchLogged {
+            chapter.audio.deleteTake(take)
+            val selected = chapter.audio.getSelectedTake()?.takeIf { !it.isDeleted() }
+            updateChapterRow(chapter) {
+                it.copy(hasChapterTake = selected != null, chapterTakeNumber = selected?.number, takes = liveTakes(chapter))
+            }
+            _uiState.update { it.copy(shownTakeNumbers = it.shownTakeNumbers - chapter.sort) }
         }
-        _uiState.update { it.copy(shownTakeNumbers = it.shownTakeNumbers - chapter.sort) }
     }
 
     /** Shows the chapter's previous ([direction] -1) or next (+1) take in its player; stops at either end. */
@@ -456,7 +449,8 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
 
     /** Makes the take the chapter's player shows its selected take. */
     fun selectShownTake(chapter: Chapter) {
-        shownTake(chapter)?.let { chapter.audio.selectTake(it) }
+        val take = shownTake(chapter) ?: return
+        launchLogged { chapter.audio.selectTake(take) }
     }
 
     private fun shownTake(chapter: Chapter): Take? {

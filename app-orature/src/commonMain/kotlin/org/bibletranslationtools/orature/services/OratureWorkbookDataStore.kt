@@ -50,7 +50,7 @@ class OratureWorkbookDataStore(
      * Set the active workbook + mode (JVM: `activeWorkbookProperty` / `currentModeProperty`) and
      * make sure the project's on-disk files exist.
      *
-     * Closes the previously-open workbook (freeing its Rx connections) when switching projects,
+     * Closes the previously-open workbook when switching projects,
      * matching the JVM app's cached `workbookRepo` lifecycle.
      *
      * The scaffolding stays wired to this call rather than being left to each screen: two screens

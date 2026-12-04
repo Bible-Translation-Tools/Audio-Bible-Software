@@ -18,42 +18,36 @@
  */
 package org.bibletranslationtools.otter.common.persistence.repositories
 
-import com.jakewharton.rxrelay2.BehaviorRelay
-import com.jakewharton.rxrelay2.ReplayRelay
 import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Single
-import io.reactivex.disposables.CompositeDisposable
-import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.rx2.awaitSingleOrNull
-import org.slf4j.LoggerFactory
-import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ContainerType
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
-import org.bibletranslationtools.otter.common.data.primitives.Language
-import org.bibletranslationtools.otter.common.data.primitives.Marker
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
-import org.bibletranslationtools.otter.common.data.workbook.AssociatedTranslation
+import org.bibletranslationtools.otter.common.data.workbook.AudioState
 import org.bibletranslationtools.otter.common.data.workbook.Book
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
-import org.bibletranslationtools.otter.common.data.workbook.DateHolder
 import org.bibletranslationtools.otter.common.data.workbook.Resource
 import org.bibletranslationtools.otter.common.data.workbook.ResourceGroup
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
-import org.bibletranslationtools.otter.common.data.workbook.TakeHolder
 import org.bibletranslationtools.otter.common.data.workbook.TextItem
 import org.bibletranslationtools.otter.common.data.workbook.Translation
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
-import org.bibletranslationtools.otter.common.domain.collections.UpdateTranslation
-import java.util.WeakHashMap
-import java.util.Collections.synchronizedMap
+import org.bibletranslationtools.otter.common.domain.resourcecontainer.SourceAudioAccessor
+import org.bibletranslationtools.otter.common.domain.resourcecontainer.artwork.ArtworkAccessor
+import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.ProjectFilesAccessor
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IContentRepository
@@ -64,20 +58,17 @@ import org.bibletranslationtools.otter.common.api.persistence.repositories.ITake
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDatabaseAccessors
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ModelTake
+import org.bibletranslationtools.otter.common.data.primitives.Language
+import org.slf4j.LoggerFactory
+import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 
 private typealias WorkbookTake = org.bibletranslationtools.otter.common.data.workbook.Take
-
-enum class PlaybackRateType {
-    SOURCE,
-    TARGET
-}
 
 class WorkbookRepository(
     private val directoryProvider: IDirectoryProvider,
     private val db: IWorkbookDatabaseAccessors
 ) : IWorkbookRepository {
-    private val logger = LoggerFactory.getLogger(WorkbookRepository::class.java)
 
     constructor(
         directoryProvider: IDirectoryProvider,
@@ -86,8 +77,7 @@ class WorkbookRepository(
         resourceRepository: IResourceRepository,
         resourceMetadataRepo: IResourceMetadataRepository,
         takeRepository: ITakeRepository,
-        languageRepository: ILanguageRepository,
-        updateTranslationUseCase: UpdateTranslation
+        languageRepository: ILanguageRepository
     ) : this(
         directoryProvider,
         WorkbookDatabaseAccessor(
@@ -96,50 +86,71 @@ class WorkbookRepository(
             resourceRepository,
             resourceMetadataRepo,
             takeRepository,
-            languageRepository,
-            updateTranslationUseCase
+            languageRepository
         )
     )
 
-    /** Disposers for Relays in the current workbook. */
-    private val connections = ConcurrentHashMap<Workbook, CompositeDisposable>()
+    private val logger = LoggerFactory.getLogger(javaClass)
+
+    /** The open workbooks, by source and target book collection ids: one live copy per project. */
+    private val open = ConcurrentHashMap<Pair<Int, Int>, Workbook>()
 
     override fun get(source: Collection, target: Collection): Workbook {
-        val existing = getExistingWorkbookIfExists(source, target)
-        if (existing != null) {
-            return existing
-        }
-
-        // Clear database connections and dispose observables for the
-        // previous Workbook if a new one was requested.
-        val disposables = mutableListOf<Disposable>()
-        val sourceResourceMetadata = source.resourceContainer
-            ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
-        val targetResourceMetadata = target.resourceContainer
-            ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
-        val workbook = Workbook(
-            directoryProvider,
-            book(source, disposables),
-            book(target, disposables),
-            constructAssociatedTranslation(
-                sourceResourceMetadata.language,
-                targetResourceMetadata.language,
-                disposables
+        return open.computeIfAbsent(source.id to target.id) {
+            val sourceResourceMetadata = source.resourceContainer
+                ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
+            val targetResourceMetadata = target.resourceContainer
+                ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
+            ensureTranslation(sourceResourceMetadata.language, targetResourceMetadata.language)
+            val sourceBook = book(source)
+            val targetBook = book(target)
+            Workbook(
+                sourceBook,
+                targetBook,
+                sourceAudioAccessor = {
+                    SourceAudioAccessor(directoryProvider, sourceResourceMetadata, sourceBook.slug)
+                },
+                projectFilesAccessor = {
+                    ProjectFilesAccessor(
+                        directoryProvider,
+                        sourceResourceMetadata,
+                        targetResourceMetadata,
+                        targetBook.toCollection()
+                    )
+                },
+                artworkAccessor = {
+                    // Named, because the one provider satisfies two of the accessor's ports: artwork is
+                    // looked up in the images RCs and cached under the app cache directory.
+                    ArtworkAccessor(
+                        appDirectories = directoryProvider,
+                        rcDirectories = directoryProvider,
+                        metadata = sourceResourceMetadata,
+                        projectSlug = sourceBook.slug
+                    )
+                }
             )
-        )
-        connections[workbook] = CompositeDisposable(disposables)
-        return workbook
+        }
     }
 
-    private fun getExistingWorkbookIfExists(source: Collection, target: Collection): Workbook? {
-        return connections.keys.find { it.source.collectionId == source.id && it.target.collectionId == target.id }
+    /**
+     * Creates the source-to-target translation row if it is missing, in the background, as main's
+     * workbook did on open. Startup and project creation normally make it; this repairs a project
+     * opened without one.
+     */
+    private fun ensureTranslation(source: Language, target: Language) {
+        db.getTranslation(source, target)
+            .map { it.id }
+            .onErrorResumeNext {
+                db.insertTranslation(Translation(source = source, target = target, modifiedTs = LocalDateTime.now()))
+            }
+            .subscribeOn(Schedulers.io())
+            .subscribe({}, { e ->
+                logger.error("Error ensuring the translation, source: $source, target: $target", e)
+            })
     }
 
     override fun closeWorkbook(workbook: Workbook) {
-        connections[workbook]?.let {
-            it.dispose()
-            connections.remove(workbook)
-        }
+        open.values.remove(workbook)
     }
 
     override fun getSoftDeletedTakes(book: Book): Single<List<ModelTake>> {
@@ -197,7 +208,7 @@ class WorkbookRepository(
         return getWorkbook(project).awaitSingleOrNull()
     }
 
-    private fun book(bookCollection: Collection, disposables: MutableList<Disposable>): Book {
+    private fun book(bookCollection: Collection): Book {
         val resourceMetadata = bookCollection.resourceContainer
             ?: throw IllegalStateException("Book collection with id=${bookCollection.id} has null resource container")
 
@@ -207,7 +218,7 @@ class WorkbookRepository(
             label = bookCollection.labelKey,
             sort = bookCollection.sort,
             slug = bookCollection.slug,
-            chapters = constructBookChapters(bookCollection, disposables),
+            loadChapters = { constructBookChapters(bookCollection) },
             resourceMetadata = resourceMetadata,
             linkedResources = db.getLinkedResourceMetadata(resourceMetadata),
             subtreeResources = db.getSubtreeResourceMetadata(bookCollection),
@@ -215,75 +226,59 @@ class WorkbookRepository(
         )
     }
 
-    private fun constructBookChapters(
-        bookCollection: Collection,
-        disposables: MutableList<Disposable>
-    ): Observable<Chapter> {
-        return Observable.defer {
-            db.getChildren(bookCollection)
-                .flattenAsObservable { it }
-                .concatMapEager { constructChapter(it, disposables).toObservable() }
-        }.cache()
+    /** Builds the chapters concurrently, in order, as main's concatMapEager did. */
+    private suspend fun constructBookChapters(bookCollection: Collection): List<Chapter> {
+        return withContext(Dispatchers.IO) {
+            db.getChildren(bookCollection).await()
+                .map { async { constructChapter(it) } }
+                .awaitAll()
+        }
     }
 
-    private fun constructChapter(
-        chapterCollection: Collection,
-        disposables: MutableList<Disposable>
-    ): Single<Chapter> {
-        return db.getCollectionMetaContent(chapterCollection)
-            .map { metaContent ->
-                Chapter(
-                    title = chapterCollection.titleKey,
-                    label = chapterCollection.labelKey,
-                    sort = chapterCollection.sort,
-                    resources = constructResourceGroups(chapterCollection, disposables),
-                    audio = constructAssociatedAudio(metaContent, disposables),
-                    lazychunks = lazy { constructChunks(chapterCollection, disposables) },
-                    subtreeResources = db.getSubtreeResourceMetadata(chapterCollection),
-                    chunkCount = db.getChunkCount(chapterCollection),
-                    addChunk = {
-                        db.addContentForCollection(chapterCollection, it)
-                    },
-                    reset = {
-                        db.clearContentForCollection(chapterCollection, ContentType.TEXT).ignoreElement()
-                    }
-                ).also { it.text = metaContent.text ?: "" }
-            }
-    }
-
-    private fun constructChunks(
-        chapterCollection: Collection,
-        disposables: MutableList<Disposable>
-    ): BehaviorRelay<List<Chunk>> {
-        val relay = BehaviorRelay.create<List<Chunk>>()
-        db.getContentByCollectionActiveConnection(chapterCollection)
-            .subscribe { contents ->
-                val chunks = contents
-                    .filter { it.type == ContentType.TEXT || it.type == ContentType.TITLE }
-                    .map { chunk(it, disposables) }
-
-                relay.accept(chunks)
-            }
-            .let {
-                synchronized(disposables) {
-                    disposables.add(it)
+    private suspend fun constructChapter(chapterCollection: Collection): Chapter {
+        val metaContent = db.getCollectionMetaContent(chapterCollection).await()
+        return Chapter(
+            title = chapterCollection.titleKey,
+            label = chapterCollection.labelKey,
+            sort = chapterCollection.sort,
+            resources = constructResourceGroups(chapterCollection),
+            audio = constructAssociatedAudio(metaContent),
+            subtreeResources = db.getSubtreeResourceMetadata(chapterCollection),
+            loadChunks = { constructChunks(chapterCollection) },
+            addChunk = {
+                withContext(Dispatchers.IO) { db.addContentForCollection(chapterCollection, it).await() }
+            },
+            reset = {
+                withContext(Dispatchers.IO) {
+                    db.clearContentForCollection(chapterCollection, ContentType.TEXT).await()
                 }
             }
-        return relay
+        ).also { it.text = metaContent.text ?: "" }
     }
 
-    private fun chunk(content: Content, disposables: MutableList<Disposable>): Chunk {
+    /** Builds the chunks concurrently, in order: main read each chunk's takes in the background. */
+    private suspend fun constructChunks(chapterCollection: Collection): List<Chunk> {
+        return withContext(Dispatchers.IO) {
+            db.getContentByCollection(chapterCollection).await()
+                .filter { it.type == ContentType.TEXT || it.type == ContentType.TITLE }
+                .map { async { chunk(it) } }
+                .awaitAll()
+        }
+    }
+
+    private suspend fun chunk(content: Content): Chunk {
         return Chunk(
             sort = content.sort,
             label = content.labelKey,
-            audio = constructAssociatedAudio(content, disposables),
-            resources = constructResourceGroups(content, disposables),
+            audio = constructAssociatedAudio(content),
+            resources = constructResourceGroups(content),
             textItem = textItem(content),
             start = content.start,
             end = content.end,
             contentType = content.type,
             draftNumber = content.draftNumber,
-            bridged = content.bridged
+            bridged = content.bridged,
+            id = content.id
         )
     }
 
@@ -295,18 +290,17 @@ class WorkbookRepository(
         } ?: TextItem("", MimeType.USFM)
     }
 
-    private fun constructResource(
+    private suspend fun constructResource(
         title: Content,
         body: Content?,
-        identifier: String,
-        disposables: MutableList<Disposable>
+        identifier: String
     ): Resource? {
 
         val bodyComponent = body?.let {
             Resource.Component(
                 sort = it.sort,
                 textItem = textItem(it),
-                audio = constructAssociatedAudio(it, disposables),
+                audio = constructAssociatedAudio(it),
                 contentType = ContentType.BODY,
                 label = resourceLabel(ContentType.BODY, identifier)
             )
@@ -315,7 +309,7 @@ class WorkbookRepository(
         val titleComponent = Resource.Component(
             sort = title.sort,
             textItem = textItem(title),
-            audio = constructAssociatedAudio(title, disposables),
+            audio = constructAssociatedAudio(title),
             contentType = ContentType.TITLE,
             label = resourceLabel(ContentType.TITLE, identifier)
         )
@@ -327,110 +321,54 @@ class WorkbookRepository(
     }
 
     private fun constructResourceGroups(
-        content: Content,
-        disposables: MutableList<Disposable>
+        content: Content
     ) = constructResourceGroups(
         resourceMetadataList = db.getResourceMetadata(content),
-        getResourceContents = { db.getResources(content, it) },
-        disposables = disposables
+        getResourceContents = { db.getResources(content, it) }
     )
 
     private fun constructResourceGroups(
-        collection: Collection,
-        disposables: MutableList<Disposable>
+        collection: Collection
     ) = constructResourceGroups(
         resourceMetadataList = db.getResourceMetadata(collection),
-        getResourceContents = { db.getResources(collection, it) },
-        disposables = disposables
+        getResourceContents = { db.getResources(collection, it) }
     )
 
     private fun constructResourceGroups(
         resourceMetadataList: List<ResourceMetadata>,
-        getResourceContents: (ResourceMetadata) -> Observable<Content>,
-        disposables: MutableList<Disposable>
+        getResourceContents: (ResourceMetadata) -> Observable<Content>
     ): List<ResourceGroup> {
         return resourceMetadataList.map {
-            val resources = Observable.defer {
-                getResourceContents(it)
-                    .contentsToResources(it.identifier, disposables)
-            }.cache()
-
-            ResourceGroup(it, resources)
+            ResourceGroup(it) {
+                withContext(Dispatchers.IO) {
+                    getResourceContents(it).toList().await()
+                        .contentsToResources(it.identifier)
+                }
+            }
         }
     }
 
-    private fun Observable<Content>.contentsToResources(
-        identifier: String,
-        disposables: MutableList<Disposable>
-    ): Observable<Resource> {
+    private suspend fun List<Content>.contentsToResources(
+        identifier: String
+    ): List<Resource> {
         return this
-            .buffer(2, 1) // create a rolling window of size 2
-            .concatMapIterable { list ->
+            .windowed(2, 1, partialWindows = true) // create a rolling window of size 2
+            .mapNotNull { list ->
                 val a = list.getOrNull(0)
                 val b = list.getOrNull(1)
-                listOfNotNull(
-                    when {
-                        // If the first element isn't a title, skip this pair, because the body
-                        // was already used by the previous window.
-                        a?.type != ContentType.TITLE -> null
+                when {
+                    // If the first element isn't a title, skip this pair, because the body
+                    // was already used by the previous window.
+                    a?.type != ContentType.TITLE -> null
 
-                        // If the second element isn't a body, just use the title. (The second
-                        // element will appear again in the next window.)
-                        b?.type != ContentType.BODY -> constructResource(a, null, identifier, disposables)
+                    // If the second element isn't a body, just use the title. (The second
+                    // element will appear again in the next window.)
+                    b?.type != ContentType.BODY -> constructResource(a, null, identifier)
 
-                        // Else, we have a title/body pair, so use it.
-                        else -> constructResource(a, b, identifier, disposables)
-                    }
-                )
-            }
-    }
-
-    private fun deselectUponDelete(
-        take: WorkbookTake,
-        selectedTakeRelay: BehaviorRelay<TakeHolder>
-    ): Disposable {
-        return take.deletedTimestamp
-            .filter { dateHolder -> dateHolder.value != null }
-            .filter { take == selectedTakeRelay.value?.value }
-            .map { TakeHolder(null) }
-            .doOnError { e ->
-                logger.error("Error in deselectUponDelete, take: $take", e)
-            }
-            .subscribe(selectedTakeRelay)
-    }
-
-    private fun deleteFromDbUponDelete(take: WorkbookTake, modelTake: ModelTake): Disposable {
-        return take.deletedTimestamp
-            .filter { dateHolder -> dateHolder.value != null }
-            .doOnError { e ->
-                logger.error("Error in deleteFromDbUponDelete, wb take: $take, model take: $modelTake", e)
-            }
-            .subscribe {
-                db.deleteTake(modelTake, it)
-                    .doOnError { e -> logger.error("Error in deleteTake: wb take: $take, model take: $modelTake", e) }
-                    .subscribe()
-            }
-    }
-
-    private fun subscribeCheckingStateRelay(
-        take: WorkbookTake,
-        modelTake: ModelTake,
-        content: Content
-    ): Disposable {
-        return take.checkingState
-            .concatMapCompletable {
-                val takeToUpdate = modelTake.copy(checkingStatus = it.status, checksum = it.checksum)
-                if (content.selectedTake?.path == takeToUpdate.path) {
-                    content.selectedTake = takeToUpdate
-                    db.updateTake(takeToUpdate)
-                        .andThen(db.updateContent(content))  // update checking status of selected take
-                } else {
-                    db.updateTake(takeToUpdate)
+                    // Else, we have a title/body pair, so use it.
+                    else -> constructResource(a, b, identifier)
                 }
             }
-            .subscribeOn(Schedulers.io())
-            .doOnError { e -> logger.error("Error in Take's Checking Status subscription: $take", e) }
-            .subscribe()
     }
 
     private fun workbookTake(modelTake: ModelTake): WorkbookTake {
@@ -440,200 +378,19 @@ class WorkbookRepository(
             number = modelTake.number,
             format = MimeType.WAV, // TODO
             createdTimestamp = modelTake.created,
-            deletedTimestamp = BehaviorRelay.createDefault(DateHolder(modelTake.deleted)),
-            checkingState = BehaviorRelay.createDefault(
-                TakeCheckingState(modelTake.checkingStatus, modelTake.checksum)
-            )
+            deletedTimestamp = modelTake.deleted,
+            checkingState = TakeCheckingState(modelTake.checkingStatus, modelTake.checksum),
+            id = modelTake.id
         )
     }
 
-    private fun modelTake(workbookTake: WorkbookTake, markers: List<Marker> = listOf()): ModelTake {
-        return ModelTake(
-            filename = workbookTake.file.name,
-            path = workbookTake.file,
-            number = workbookTake.number,
-            created = workbookTake.createdTimestamp,
-            deleted = null,
-            played = false,
-            checkingStatus = workbookTake.checkingState.value?.status ?: CheckingStatus.UNCHECKED,
-            checksum = workbookTake.getSavedChecksum(),
-            markers = markers
-        )
-    }
+    private suspend fun constructAssociatedAudio(content: Content): AssociatedAudio {
+        /** Takes read from the DB. */
+        val takesFromDb = withContext(Dispatchers.IO) { db.getTakeByContent(content).await() }
+            .sortedBy { it.number }
+            .map { workbookTake(it) }
 
-    private fun constructAssociatedTranslation(
-        sourceLanguage: Language,
-        targetLanguage: Language,
-        disposables: MutableList<Disposable>
-    ): AssociatedTranslation {
-        val sourceRateRelay = BehaviorRelay.createDefault(1.0)
-        val targetRateRelay = BehaviorRelay.createDefault(1.0)
-
-        val translation = db.getTranslation(sourceLanguage, targetLanguage)
-            .onErrorResumeNext {
-                val newTranslation = Translation(
-                    source = sourceLanguage,
-                    target = targetLanguage,
-                    modifiedTs = java.time.LocalDateTime.now()
-                )
-                db.insertTranslation(newTranslation).map { id ->
-                    newTranslation.apply { this.id = id }
-                }
-            }
-
-        val translationSubscription = translation
-            .doOnError { e ->
-                logger.error("Error in getTranslation, source: $sourceLanguage, target: $targetLanguage", e)
-            }
-            .subscribe({ _translation ->
-                sourceRateRelay.accept(_translation.sourceRate)
-                targetRateRelay.accept(_translation.targetRate)
-            }, { e ->
-                // Ensure we log the error even if onErrorResumeNext failed (which shouldn't happen ideally)
-                // and prevent the crash.
-                logger.error("Critical error in translation subscription", e)
-            })
-
-        val sourceRateRelaySubscription = subscribePlaybackRateRelay(
-            sourceRateRelay,
-            translation,
-            PlaybackRateType.SOURCE
-        )
-
-        val targetRateRelaySubscription = subscribePlaybackRateRelay(
-            targetRateRelay,
-            translation,
-            PlaybackRateType.TARGET
-        )
-
-        synchronized(disposables) {
-            disposables.add(sourceRateRelaySubscription)
-            disposables.add(targetRateRelaySubscription)
-            disposables.add(translationSubscription)
-        }
-
-        return AssociatedTranslation(sourceRateRelay, targetRateRelay)
-    }
-
-    private fun subscribePlaybackRateRelay(
-        relay: BehaviorRelay<Double>,
-        translation: Single<Translation>,
-        playbackRateType: PlaybackRateType
-    ): Disposable {
-        return relay
-            .distinctUntilChanged()
-            .skip(1)
-            .flatMapCompletable { rate ->
-                translation.flatMapCompletable { _translation ->
-                    when (playbackRateType) {
-                        PlaybackRateType.SOURCE -> _translation.sourceRate = rate
-                        PlaybackRateType.TARGET -> _translation.targetRate = rate
-                    }
-                    db.updateTranslation(_translation)
-                }
-            }
-            .doOnError { e ->
-                logger.error("Error in subscribePlaybackRateRelay, relay: $relay", e)
-            }
-            .subscribe()
-    }
-
-    private fun constructAssociatedAudio(
-        content: Content,
-        disposables: MutableList<Disposable>
-    ): AssociatedAudio {
-        /** Map to recover model.Take objects from workbook.Take objects. */
-        val takeMap = synchronizedMap(WeakHashMap<WorkbookTake, ModelTake>())
-
-        /** The initial selected take, from the DB. */
-        val initialSelectedTake = content.selectedTake?.let { workbookTake(it) }
-
-        /** Relay to send selected-take updates out to consumers, but also receive updates from UI. */
-        val selectedTakeRelay = BehaviorRelay.createDefault(TakeHolder(initialSelectedTake))
-
-        // When we receive an update, write it to the DB.
-        val selectedTakeRelaySubscription = selectedTakeRelay
-            .distinctUntilChanged() // Don't write unless changed
-            .skip(1) // Don't write the value we just loaded from the DB
-            .doOnError { e ->
-                logger.error("Error in selectedTakesRelay, content: $content", e)
-            }
-            .subscribe {
-                content.selectedTake = it.value?.let { wbTake -> takeMap[wbTake] }
-                db.updateContent(content)
-                    .doOnError { e -> logger.error("Error in updating content for content: $content", e) }
-                    .subscribe()
-            }
-
-        /** Initial Takes read from the DB. */
-        val takesFromDb = db.getTakeByContent(content)
-            .flattenAsObservable { list: List<ModelTake> -> list.sortedBy { it.number } }
-            .map { modelTake ->
-                val wbTake = when (modelTake) {
-                    content.selectedTake -> initialSelectedTake
-                    else -> workbookTake(modelTake)
-                }
-                wbTake to modelTake
-            }
-
-        /** Relay to send Takes out to consumers, but also receive new Takes from UI. */
-        val takesRelay = ReplayRelay.create<WorkbookTake>()
-        takesFromDb
-            // Record the mapping between data types.
-            .doOnNext { (wbTake, modelTake) ->
-                if (content.type == ContentType.TEXT) {
-                    wbTake?.let {
-                        subscribeCheckingStateRelay(it, modelTake, content) // subscribe to takes from db
-                    }
-                }
-                takeMap[wbTake] = modelTake
-            }
-            // Feed the initial list to takesRelay
-            .map { (wbTake, _) -> wbTake }
-            .doOnError { e -> logger.error("Error in takesRelay, content: $content", e) }
-            .subscribe(takesRelay)
-
-        val takesRelaySubscription = takesRelay
-            .filter { it.deletedTimestamp.value?.value == null }
-            .map { it to (takeMap[it] ?: modelTake(it)) }
-            .doOnNext { (wbTake, modelTake) ->
-                // When the selected take becomes deleted, deselect it.
-                deselectUponDelete(wbTake, selectedTakeRelay)
-                // When a take becomes deleted, delete it from the database
-                deleteFromDbUponDelete(wbTake, modelTake)
-            }
-
-            // These are new takes
-            .filter { (wbTake, _) -> !takeMap.contains(wbTake) }
-
-            // Keep the takeMap current
-            .doOnNext { (wbTake, modelTake) ->
-                takeMap[wbTake] = modelTake
-            }
-            .doOnError { e ->
-                logger.error("Error constructing associated audio for content: $content", e)
-            }
-
-            // Insert the new take into the DB. (We already filtered existing takes out.)
-            .subscribe { (wbTake, modelTake) ->
-                db.insertTakeForContent(modelTake, content)
-                    .doOnError { e -> logger.error("Error inserting take: $modelTake for content: $content", e) }
-                    .subscribe { insertionId ->
-                        modelTake.id = insertionId
-                        selectedTakeRelay.accept(TakeHolder(wbTake))
-
-                        if (content.type == ContentType.TEXT || content.type == ContentType.META) {
-                            subscribeCheckingStateRelay(wbTake, modelTake, content) // subscribe to takes from UI
-                        }
-                    }
-            }
-
-        synchronized(disposables) {
-            disposables.add(takesRelaySubscription)
-            disposables.add(selectedTakeRelaySubscription)
-        }
-
-        return AssociatedAudio(takesRelay, selectedTakeRelay)
+        return AssociatedAudio(content, AudioState(takesFromDb, content.selectedTake?.id), db)
     }
 
     private fun resourceLabel(contentType: ContentType, identifier: String): String {

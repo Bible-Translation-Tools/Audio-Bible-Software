@@ -4,7 +4,6 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
-import io.reactivex.Observable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -113,7 +112,7 @@ class OratureNarrationViewModelTest : KoinTest {
         val targetBook: Book = mockk {
             every { title } returns "Matthew"
             every { slug } returns "mat"
-            every { this@mockk.chapters } returns Observable.fromIterable(chapters)
+            coEvery { this@mockk.chapters() } returns chapters
         }
         val workbook: Workbook = mockk(relaxed = true) {
             every { target } returns targetBook

@@ -77,8 +77,7 @@ val appRepositoriesModule = module {
             get(), // resourceRepository
             get(), // resourceMetadataRepo
             get(), // takeRepository
-            get(), // languageRepository
-            get()  // updateTranslationUseCase
+            get()  // languageRepository
         )
     }
     singleOf(::WorkbookDescriptorRepository) { bind<IWorkbookDescriptorRepository>() }

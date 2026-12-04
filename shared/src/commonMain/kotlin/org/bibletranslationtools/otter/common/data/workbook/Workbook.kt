@@ -22,40 +22,17 @@ import org.bibletranslationtools.otter.common.domain.resourcecontainer.artwork.A
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.SourceAudioAccessor
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.ProjectFilesAccessor
 import java.util.*
-import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
 
 class Workbook(
-    directoryProvider: IDirectoryProvider,
     val source: Book,
     val target: Book,
-    val translation: AssociatedTranslation
+    sourceAudioAccessor: () -> SourceAudioAccessor,
+    projectFilesAccessor: () -> ProjectFilesAccessor,
+    artworkAccessor: () -> ArtworkAccessor
 ) {
-    val sourceAudioAccessor: SourceAudioAccessor by lazy {
-        SourceAudioAccessor(
-            directoryProvider,
-            source.resourceMetadata,
-            source.slug
-        )
-    }
-    val artworkAccessor: ArtworkAccessor by lazy {
-        // Named, because the one provider satisfies two of the accessor's ports: artwork is
-        // looked up in the images RCs and cached under the app cache directory.
-        ArtworkAccessor(
-            appDirectories = directoryProvider,
-            rcDirectories = directoryProvider,
-            metadata = source.resourceMetadata,
-            projectSlug = source.slug
-        )
-    }
-
-    val projectFilesAccessor: ProjectFilesAccessor by lazy {
-        ProjectFilesAccessor(
-            directoryProvider,
-            source.resourceMetadata,
-            target.resourceMetadata,
-            target.toCollection()
-        )
-    }
+    val sourceAudioAccessor: SourceAudioAccessor by lazy(sourceAudioAccessor)
+    val artworkAccessor: ArtworkAccessor by lazy(artworkAccessor)
+    val projectFilesAccessor: ProjectFilesAccessor by lazy(projectFilesAccessor)
 
     val modifiedTs = target.modifiedTs
     val sourceMetadataSlug: String

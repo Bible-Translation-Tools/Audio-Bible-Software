@@ -22,8 +22,10 @@ import io.reactivex.Completable
 import io.reactivex.Maybe
 import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.rx2.awaitSingleOrNull
+import kotlinx.coroutines.rx2.rxSingle
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
@@ -152,11 +154,9 @@ class WorkbookDescriptorRepository(
         // part callers may defer). Absent → false until resolved via getSourceAudioSuspend.
         val hasSourceAudio = sourceAudioCache["${sourceRc.path}|${sourceCollection.slug}"] ?: false
         val mode = typeCache.getOrPut(entity.typeFk) { workbookTypeDao.fetchById(entity.typeFk)!! }
-        val progress = Single
-            .fromCallable {
-                getProgress(sourceCollection, targetCollection, mode)
-            }
-            .subscribeOn(Schedulers.io())
+        val progress = rxSingle(Dispatchers.IO) {
+            getProgress(sourceCollection, targetCollection, mode)
+        }
 
         return WorkbookDescriptor(
             entity.id,
@@ -168,7 +168,7 @@ class WorkbookDescriptorRepository(
         )
     }
 
-    private fun getProgress(
+    private suspend fun getProgress(
         source: Collection,
         target: Collection,
         mode: ProjectMode
@@ -194,12 +194,12 @@ class WorkbookDescriptorRepository(
         return chapters.count { it.selectedTake != null }.toDouble() / chapters.size
     }
 
-    private fun calculateNarrationProgress(
+    private suspend fun calculateNarrationProgress(
         source: Collection,
         target: Collection
     ): Double {
         val workbook = workbookRepository.get(source, target)
-        val chapters = workbook.target.chapters.toList().blockingGet()
+        val chapters = workbook.target.chapters()
         // The per-book RC that isInitialized() checks is only written when a book is first OPENED
         // (InitializeProjectFiles), so a freshly imported project fails it and every book would read 0%
         // until opened. Recorded work is the real signal: a chapter with a selected take — restored on

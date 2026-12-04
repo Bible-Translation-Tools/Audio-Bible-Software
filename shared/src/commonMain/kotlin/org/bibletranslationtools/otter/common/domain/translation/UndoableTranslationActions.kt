@@ -19,16 +19,16 @@
 package org.bibletranslationtools.otter.common.domain.translation
 
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
+import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
-import org.bibletranslationtools.otter.common.data.workbook.DateHolder
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
-import org.bibletranslationtools.otter.common.domain.IUndoable
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
 
 abstract class TranslationTakeAction(
     protected val chunk: Chunk,
     protected val take: Take
-) : IUndoable
+) : UndoableChange
 
 class TranslationTakeRecordAction(
     chunk: Chunk,
@@ -36,26 +36,23 @@ class TranslationTakeRecordAction(
     private val previouslySelectedTake: Take? = null
 ) : TranslationTakeAction(chunk, take) {
 
-    override fun execute() {
-        chunk.audio.insertTake(take)
+    private var savedTake: Take? = null
+
+    override suspend fun execute() {
+        savedTake = chunk.audio.insertTake(take)
     }
 
-    override fun undo() {
-        take.deletedTimestamp.accept(DateHolder.now())
-        previouslySelectedTake?.let {
-            chunk.audio.selectTake(it)
-        }
+    override suspend fun undo() {
+        val saved = savedTake ?: return
+        chunk.audio.deleteTake(saved)
+        previouslySelectedTake?.let { chunk.audio.selectTake(it) }
     }
 
-    override fun redo() {
-        chunk.audio
-            .getAllTakes()
-            .find { it == take }
-            ?.deletedTimestamp
-            ?.accept(DateHolder.empty)
-
-        take.file.setLastModified(System.currentTimeMillis())
-        chunk.audio.selectTake(take)
+    override suspend fun redo() {
+        val saved = savedTake ?: return
+        saved.file.setLastModified(System.currentTimeMillis())
+        chunk.audio.restoreTake(saved)
+        chunk.audio.selectTake(saved)
     }
 }
 
@@ -63,25 +60,23 @@ class TranslationTakeDeleteAction(
     chunk: Chunk,
     take: Take,
     private val isTakeSelected: Boolean,
-    private val postDeleteCallback: (Take, Boolean) -> Unit
+    private val postDeleteCallback: suspend (Take, Boolean) -> Unit
 ) : TranslationTakeAction(chunk, take) {
 
-    override fun execute() {
-        take.deletedTimestamp.accept(DateHolder.now())
+    override suspend fun execute() {
+        chunk.audio.deleteTake(take)
         postDeleteCallback(take, isTakeSelected)
     }
 
-    override fun undo() {
+    override suspend fun undo() {
         take.file.setLastModified(System.currentTimeMillis())
-        chunk.audio.getAllTakes()
-            .find { it == take }?.deletedTimestamp?.accept(DateHolder.empty)
-
+        chunk.audio.restoreTake(take)
         if (isTakeSelected) {
             chunk.audio.selectTake(take)
         }
     }
 
-    override fun redo() = execute()
+    override suspend fun redo() = execute()
 }
 
 class TranslationTakeSelectAction(
@@ -89,39 +84,40 @@ class TranslationTakeSelectAction(
     take: Take,
     private val previouslySelectedTake: Take? = null
 ) : TranslationTakeAction(chunk, take) {
-    override fun execute() {
+    override suspend fun execute() {
         take.file.setLastModified(System.currentTimeMillis())
         chunk.audio.selectTake(take)
     }
 
-    override fun undo() {
+    override suspend fun undo() {
         previouslySelectedTake?.let {
             chunk.audio.selectTake(it)
         }
     }
 
-    override fun redo() = execute()
+    override suspend fun redo() = execute()
 }
 
 class TranslationTakeApproveAction(
+    private val audio: AssociatedAudio,
     private val take: Take,
     private val checking: CheckingStatus,
     private val oldCheckingStage: TakeCheckingState
-) : IUndoable {
+) : UndoableChange {
 
     private var undoCallback: () -> Unit = {}
     private var redoCallback: () -> Unit = {}
 
-    override fun execute() {
-        take.checkingState.accept(TakeCheckingState(checking, take.checksum()))
+    override suspend fun execute() {
+        audio.setChecking(take, TakeCheckingState(checking, take.checksum()))
     }
 
-    override fun undo() {
-        take.checkingState.accept(oldCheckingStage)
+    override suspend fun undo() {
+        audio.setChecking(take, oldCheckingStage)
         undoCallback()
     }
 
-    override fun redo() {
+    override suspend fun redo() {
         execute()
         redoCallback()
     }

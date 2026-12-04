@@ -2,7 +2,7 @@ package org.bibletranslationtools.bttrecorder2.services
 
 import io.mockk.every
 import io.mockk.mockk
-import io.reactivex.Single
+import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
@@ -15,12 +15,15 @@ class RecorderChapterCompletionTest {
     private fun chunk(recorded: Boolean): Chunk = mockk { every { hasSelectedAudio() } returns recorded }
 
     /** A chapter with no take of its own, whose chunks are recorded as given (title first, then verses). */
-    private fun chapter(vararg recorded: Boolean): Chapter = mockk {
-        every { hasSelectedAudio() } returns false
-        every { chunks } returns Single.just(recorded.map { chunk(it) })
+    private fun chapter(vararg recorded: Boolean): Chapter {
+        val chunks = recorded.map { chunk(it) }
+        return mockk {
+            every { hasSelectedAudio() } returns false
+            every { chunksSuspend } returns suspend { chunks }
+        }
     }
 
-    private fun status(chapter: Chapter) = RecorderChapterCompletion().status(mockk(), chapter, ProjectMode.TRANSLATION)
+    private fun status(chapter: Chapter) = runBlocking { RecorderChapterCompletion().status(mockk(), chapter, ProjectMode.TRANSLATION) }
 
     @Test
     fun `a chapter with every verse recorded but no title recording is not done`() {

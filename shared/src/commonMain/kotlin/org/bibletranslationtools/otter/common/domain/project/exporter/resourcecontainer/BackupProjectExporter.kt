@@ -147,7 +147,7 @@ class BackupProjectExporter(
         }.onFailure { logger.error("Could not record the source editions of ${workbook.target.slug}", it) }
     }
 
-    override fun estimateExportSize(workbook: Workbook, chapterFilter: List<Int>): Long {
+    override suspend fun estimateExportSize(workbook: Workbook, chapterFilter: List<Int>): Long {
         var size = 0L
         val projectAccessor = workbook.projectFilesAccessor
         val chapterRegex = Regex("""c(\d+)""")

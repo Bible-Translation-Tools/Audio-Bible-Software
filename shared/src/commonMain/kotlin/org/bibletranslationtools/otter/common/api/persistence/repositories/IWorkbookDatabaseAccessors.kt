@@ -27,17 +27,16 @@ import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
-import org.bibletranslationtools.otter.common.data.workbook.DateHolder
 import org.bibletranslationtools.otter.common.data.workbook.Translation
+import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
 
 typealias ModelTake = org.bibletranslationtools.otter.common.data.primitives.Take
 
-interface IWorkbookDatabaseAccessors {
+interface IWorkbookDatabaseAccessors : WorkbookStore {
     fun addContentForCollection(collection: Collection, chunks: List<Content>): Completable
     fun getChildren(collection: Collection): Single<List<Collection>>
     fun getCollectionMetaContent(collection: Collection): Single<Content>
     fun getContentByCollection(collection: Collection): Single<List<Content>>
-    fun getContentByCollectionActiveConnection(collection: Collection): Observable<List<Content>>
     fun updateContent(content: Content): Completable
     fun getResources(content: Content, metadata: ResourceMetadata): Observable<Content>
     fun getResources(collection: Collection, metadata: ResourceMetadata): Observable<Content>
@@ -48,18 +47,14 @@ interface IWorkbookDatabaseAccessors {
     fun insertTakeForContent(take: ModelTake, content: Content): Single<Int>
     fun getTakeByContent(content: Content): Single<List<ModelTake>>
     fun updateTake(take: ModelTake): Completable
-    fun deleteTake(take: ModelTake, date: DateHolder): Completable
     fun getSoftDeletedTakes(metadata: ResourceMetadata, projectSlug: String): Single<List<ModelTake>>
     fun getDerivedProject(sourceCollection: Collection): Maybe<Collection>
     fun getDerivedProjects(): Single<List<Collection>>
     fun getSourceProject(targetProject: Collection): Maybe<Collection>
     fun getTranslation(sourceLanguage: Language, targetLanguage: Language): Single<Translation>
     fun insertTranslation(translation: Translation): Single<Int>
-    fun updateTranslation(translation: Translation): Completable
     fun clearContentForCollection(
         chapterCollection: Collection,
         typeFilter: ContentType
     ): Single<List<ModelTake>>
-
-    fun getChunkCount(chapterCollection: Collection): Single<Int>
 }
