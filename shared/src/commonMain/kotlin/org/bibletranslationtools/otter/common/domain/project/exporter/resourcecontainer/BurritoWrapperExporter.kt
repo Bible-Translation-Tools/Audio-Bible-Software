@@ -2,6 +2,7 @@ package org.bibletranslationtools.otter.common.domain.project.exporter.resourcec
 
 import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.rx2.rxSingle
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
@@ -181,6 +182,9 @@ class BurritoWrapperExporter(
                 callback?.onNotifySuccess(workbook.target.toCollection(), targetZip)
 
                 ExportResult.SUCCESS
+            } catch (e: CancellationException) {
+                // The export was disposed; that is not a failure to report.
+                throw e
             } catch (e: Exception) {
                 logger.error("Error while exporting project as burrito wrapper", e)
                 callback?.onError(workbook.target.toCollection())

@@ -80,6 +80,7 @@ val appRepositoriesModule = module {
             get(), // resourceRepository
             get(), // resourceMetadataRepo
             get(), // takeRepository
+            get(), // languageRepository
             get()  // workbook store
         )
     }

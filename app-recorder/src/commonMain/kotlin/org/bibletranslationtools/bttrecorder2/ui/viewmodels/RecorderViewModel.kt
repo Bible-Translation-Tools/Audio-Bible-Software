@@ -117,8 +117,6 @@ class RecorderViewModel(
      */
     @Volatile
     private var captureSpec: AudioSpec = audioConfig.spec
-    private var targetDirectory: File? = null
-    private var currentNamer: org.bibletranslationtools.otter.common.domain.content.FileNamer? = null
 
     private var wavFileWriter: WavFileWriter? = null
     private var currentTempAudioFile: File? = null
@@ -280,14 +278,6 @@ class RecorderViewModel(
         currentTargetIndex = index
 
         associatedAudio = target.recordable.audio
-        targetDirectory = wb.projectFilesAccessor.getChapterAudioDir(wb, target.chapter)
-        currentNamer = WorkbookFileNamerBuilder.createFileNamer(
-            workbook = wb,
-            chapter = target.chapter,
-            chunk = target.chunk,
-            recordable = target.recordable,
-            rcSlug = wb.sourceMetadataSlug
-        )
 
         val title = if (target.chunk == null) {
             "Chapter ${target.chapter.label}"
@@ -514,12 +504,21 @@ class RecorderViewModel(
     fun saveRecording() {
         if (_recordingState.value != RecordingUiState.Review || !hasRecordedAudio) return
         val sessionFile = currentTempAudioFile ?: return
-        val dir = targetDirectory ?: return
         val audio = associatedAudio ?: return
-        val namer = currentNamer ?: return
+        val wb = workbook ?: return
+        val target = currentTarget() ?: return
 
         launchLogged(Dispatchers.IO) {
             try {
+                // Built here rather than on navigation: naming reads the chapter and chunk counts.
+                val namer = WorkbookFileNamerBuilder.createFileNamer(
+                    workbook = wb,
+                    chapter = target.chapter,
+                    chunk = target.chunk,
+                    recordable = target.recordable,
+                    rcSlug = wb.sourceMetadataSlug
+                )
+                val dir = wb.projectFilesAccessor.getChapterAudioDir(wb, target.chapter)
                 // Finalize WAV header before copying. Without this, saved takes can report 0 duration.
                 wavFileWriter?.pause()
                 wavFileWriter?.closeAndJoin()

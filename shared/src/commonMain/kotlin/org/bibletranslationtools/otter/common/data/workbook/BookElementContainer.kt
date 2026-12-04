@@ -18,8 +18,10 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
+import kotlinx.coroutines.flow.Flow
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 
 interface BookElementContainer {
+    val childrenFlow: Flow<BookElement>
     val subtreeResources: List<ResourceMetadata>
 }

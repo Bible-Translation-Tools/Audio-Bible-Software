@@ -199,7 +199,8 @@ class OratureExportProjectViewModel(
         val chapters = selectedChapters()
         launchLogged {
             val size = withContext(Dispatchers.IO) {
-                runCatching { exporterFor(type).estimateExportSize(wb, chapters) }.getOrDefault(0L)
+                runCatching { exporterFor(type).estimateExportSize(wb, chapters) }
+                    .getOrElse { if (it is CancellationException) throw it else 0L }
             }
             _uiState.value = _uiState.value.copy(estimatedSizeBytes = size)
         }
