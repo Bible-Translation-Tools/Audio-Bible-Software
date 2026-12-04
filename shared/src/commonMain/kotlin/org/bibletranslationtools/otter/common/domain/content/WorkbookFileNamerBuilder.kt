@@ -18,24 +18,23 @@
  */
 package org.bibletranslationtools.otter.common.domain.content
 
-import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.otter.common.data.workbook.*
 import org.bibletranslationtools.otter.common.domain.content.FileNamer.Companion.DEFAULT_RC_SLUG
 
 object WorkbookFileNamerBuilder {
-    fun createFileNamer(
+    suspend fun createFileNamer(
         workbook: Workbook,
         chapter: Chapter,
         chunk: Chunk?,
         recordable: Recordable,
         rcSlug: String
-    ) = FileNamer(
+    ): FileNamer = FileNamer(
         bookSlug = workbook.target.slug,
         languageSlug = workbook.target.language.slug,
-        chapterCount = runBlocking { workbook.target.chapters().size.toLong() },
+        chapterCount = workbook.target.chapters().size.toLong(),
         chapterTitle = chapter.title,
         chapterSort = chapter.sort,
-        chunkCount = runBlocking { chapter.chunkCount().toLong() },
+        chunkCount = chapter.chunkCount().toLong(),
         start = chunk?.start,
         end = chunk?.end,
         contentType = recordable.contentType,

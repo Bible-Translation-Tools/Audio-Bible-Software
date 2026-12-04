@@ -484,7 +484,7 @@ class OratureTranslationViewModel(
 
     /** Publish the drawer chunk list (step-aware completion), keep a chunk active, and recompute the
      *  reachable step from the chunks' audio/checking status (JVM: loadChunks + updateStep). */
-    private fun applyChunkState(chunkList: List<Chunk>) {
+    private suspend fun applyChunkState(chunkList: List<Chunk>) {
         val activeSort = _uiState.value.activeChunkSort
         val active = chunkList.firstOrNull { it.sort == activeSort }
             ?: chunkList.firstOrNull { !it.hasSelectedAudio() }
@@ -503,7 +503,7 @@ class OratureTranslationViewModel(
     }
 
     /** Whether a chunk counts as "done" for the drawer checkmark at [step] (JVM: loadChunks.completed). */
-    private fun stepCompleted(chunk: Chunk, step: ChunkingStep): Boolean = when (step) {
+    private suspend fun stepCompleted(chunk: Chunk, step: ChunkingStep): Boolean = when (step) {
         ChunkingStep.BLIND_DRAFT -> chunk.hasSelectedAudio()
         ChunkingStep.PEER_EDIT -> chunk.checkingStatus().ordinal >= CheckingStatus.PEER_EDIT.ordinal
         ChunkingStep.KEYWORD_CHECK -> chunk.checkingStatus().ordinal >= CheckingStatus.KEYWORD.ordinal
@@ -532,7 +532,7 @@ class OratureTranslationViewModel(
     }
 
     /** The furthest reachable step given the chunks' progress (JVM: updateStep). */
-    private fun computeReachableStep(chunkList: List<Chunk>): ChunkingStep = when {
+    private suspend fun computeReachableStep(chunkList: List<Chunk>): ChunkingStep = when {
         chunkList.isEmpty() -> ChunkingStep.CHUNKING
         chunkList.all { it.checkingStatus() == CheckingStatus.VERSE } -> ChunkingStep.FINAL_REVIEW
         chunkList.all { it.checkingStatus().ordinal >= CheckingStatus.KEYWORD.ordinal } -> ChunkingStep.VERSE_CHECK

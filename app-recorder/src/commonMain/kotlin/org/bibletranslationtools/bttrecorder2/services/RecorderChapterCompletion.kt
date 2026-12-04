@@ -1,6 +1,7 @@
 package org.bibletranslationtools.bttrecorder2.services
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
@@ -14,16 +15,16 @@ import org.bibletranslationtools.otter.common.domain.project.exporter.selectedTa
  * and the book and chapter titles.
  */
 class RecorderChapterCompletion : ChapterCompletion {
-    override fun status(workbook: Workbook, chapter: Chapter, mode: ProjectMode): ChapterStatus {
+    override suspend fun status(workbook: Workbook, chapter: Chapter, mode: ProjectMode): ChapterStatus = withContext(Dispatchers.IO) {
         if (chapter.hasSelectedAudio()) {
-            return ChapterStatus(
+            return@withContext ChapterStatus(
                 anyAudioRecorded = true,
                 audioRecorded = true,
                 verseMarkersPlaced = chapter.selectedTakeHasMarkers()
             )
         }
-        val chunks = runBlocking { chapter.chunksSuspend() }
-        return ChapterStatus(
+        val chunks = chapter.chunksSuspend()
+        ChapterStatus(
             anyAudioRecorded = chunks.any { it.hasSelectedAudio() },
             audioRecorded = chunks.isNotEmpty() && chunks.all { it.hasSelectedAudio() },
             // Compiling marks where each chunk starts.

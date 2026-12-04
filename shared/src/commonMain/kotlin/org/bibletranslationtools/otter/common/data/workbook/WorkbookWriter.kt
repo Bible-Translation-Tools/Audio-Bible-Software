@@ -3,6 +3,7 @@ package org.bibletranslationtools.otter.common.data.workbook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
 import org.slf4j.LoggerFactory
 
 /**
@@ -23,12 +24,14 @@ class WorkbookWriter {
 
     /**
      * Runs [block] under the workbook's lock. [gate] runs inside the lock first; a reason it returns
-     * refuses the change without running [block].
+     * refuses the change without running [block]. Once the gate passes, [block] finishes even if the
+     * caller is cancelled, so a save and the in-memory update after it never part; waiting for the
+     * lock can still be cancelled.
      */
     suspend fun <T> save(gate: () -> RejectReason? = { null }, block: suspend () -> T): SaveResult<T> =
-        lock.withLock {
-            if (closed) return@withLock SaveResult.Rejected(RejectReason.CLOSED)
-            gate()?.let { return@withLock SaveResult.Rejected(it) }
+        lock.withLockNonCancellable {
+            if (closed) return@withLockNonCancellable SaveResult.Rejected(RejectReason.CLOSED)
+            gate()?.let { return@withLockNonCancellable SaveResult.Rejected(it) }
             try {
                 SaveResult.Saved(block())
             } catch (e: CancellationException) {

@@ -1111,7 +1111,9 @@ class PlaybackViewModel(
                 val takes = all.filter { !it.isDeleted() }.sortedBy { it.number }
                 updateState { it.copy(takes = takes) }
 
-                val selected = _uiState.value.selectedTake
+                // The live selection, not the UI's copy: the selection collector below may not have
+                // seen a delete yet, and a stale copy would skip choosing a fallback.
+                val selected = audio.getSelectedTake()
                 if (selected == null || selected.isDeleted()) {
                     val requested = requestedTakeNumber?.let { req -> takes.find { it.number == req } }
                     val fallback = requested ?: takes.maxByOrNull { it.number }
@@ -1128,7 +1130,9 @@ class PlaybackViewModel(
         selectedJob = launchLogged {
             audio.selectedFlow.collect { selectedTake ->
                 updateState { it.copy(selectedTake = selectedTake) }
-                if (selectedTake != null && !selectedTake.isDeleted()) {
+                // The flow also emits when the selected take's checking status changes; reload only
+                // for a different take, so that does not reset the edit session.
+                if (selectedTake != null && !selectedTake.isDeleted() && selectedTake.id != activeTake?.id) {
                     loadTakeForPlayback(selectedTake)
                 }
             }

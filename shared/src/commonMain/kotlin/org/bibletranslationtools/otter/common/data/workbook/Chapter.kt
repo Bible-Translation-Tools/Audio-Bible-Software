@@ -30,6 +30,7 @@ import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.content.Recordable
+import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
 
 class Chapter(
     override val sort: Int,
@@ -70,12 +71,14 @@ class Chapter(
         loadedChunks.value
     }
 
+    override val childrenFlow: Flow<BookElement> = flow { chunksSuspend().forEach { emit(it) } }
+
     suspend fun chunkCount(): Int = chunksSuspend().count { it.contentType == ContentType.TEXT }
 
     var text: String = ""
 
     /** Adds [chunks] as the chapter's chunks; the chunks in memory change only when they were saved. */
-    suspend fun addChunkSuspend(chunks: List<Content>): SaveResult<Unit> = lock.withLock {
+    suspend fun addChunkSuspend(chunks: List<Content>): SaveResult<Unit> = lock.withLockNonCancellable {
         addChunk(chunks).also {
             if (it is SaveResult.Saved) {
                 loadedChunks.value = loadChunks()
@@ -85,7 +88,7 @@ class Chapter(
     }
 
     /** Deletes the chapter's chunks and their takes; memory changes only when that was saved. */
-    suspend fun resetSuspend(): SaveResult<Unit> = lock.withLock {
+    suspend fun resetSuspend(): SaveResult<Unit> = lock.withLockNonCancellable {
         reset().also {
             if (it is SaveResult.Saved) {
                 loadedChunks.value = emptyList()
