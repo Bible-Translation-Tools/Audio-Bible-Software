@@ -21,7 +21,10 @@ package org.bibletranslationtools.otter.common.persistence.repositories
 import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Single
+import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.rx2.awaitSingleOrNull
 import kotlinx.coroutines.withContext
@@ -55,12 +58,16 @@ import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.P
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IContentRepository
+import org.bibletranslationtools.otter.common.api.persistence.repositories.ILanguageRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDatabaseAccessors
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ModelTake
+import org.bibletranslationtools.otter.common.data.primitives.Language
+import org.slf4j.LoggerFactory
+import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
@@ -77,6 +84,7 @@ class WorkbookRepository(
         resourceRepository: IResourceRepository,
         resourceMetadataRepo: IResourceMetadataRepository,
         takeRepository: ITakeRepository,
+        languageRepository: ILanguageRepository,
         store: WorkbookStore
     ) : this(
         directoryProvider,
@@ -85,10 +93,13 @@ class WorkbookRepository(
             contentRepository,
             resourceRepository,
             resourceMetadataRepo,
-            takeRepository
+            takeRepository,
+            languageRepository
         ),
         store
     )
+
+    private val logger = LoggerFactory.getLogger(javaClass)
 
     /** The open workbooks, by source and target book collection ids: one live copy per project. */
     private val open = ConcurrentHashMap<Pair<Int, Int>, Workbook>()
@@ -99,6 +110,7 @@ class WorkbookRepository(
                 ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
             val targetResourceMetadata = target.resourceContainer
                 ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
+            ensureTranslation(sourceResourceMetadata.language, targetResourceMetadata.language)
             // Every node of one workbook saves through the same writer.
             val writer = WorkbookWriter()
             val sourceBook = book(source, writer)
@@ -130,6 +142,23 @@ class WorkbookRepository(
                 }
             )
         }
+    }
+
+    /**
+     * Creates the source-to-target translation row if it is missing, in the background, as main's
+     * workbook did on open. Startup and project creation normally make it; this repairs a project
+     * opened without one.
+     */
+    private fun ensureTranslation(source: Language, target: Language) {
+        db.getTranslation(source, target)
+            .map { it.id }
+            .onErrorResumeNext {
+                db.insertTranslation(Translation(source = source, target = target, modifiedTs = LocalDateTime.now()))
+            }
+            .subscribeOn(Schedulers.io())
+            .subscribe({}, { e ->
+                logger.error("Error ensuring the translation, source: $source, target: $target", e)
+            })
     }
 
     override suspend fun closeWorkbook(workbook: Workbook) {
@@ -210,10 +239,12 @@ class WorkbookRepository(
         )
     }
 
+    /** Builds the chapters concurrently, in order, as main's concatMapEager did. */
     private suspend fun constructBookChapters(bookCollection: Collection, writer: WorkbookWriter): List<Chapter> {
         return withContext(Dispatchers.IO) {
             db.getChildren(bookCollection).await()
-                .map { constructChapter(it, writer) }
+                .map { async { constructChapter(it, writer) } }
+                .awaitAll()
         }
     }
 

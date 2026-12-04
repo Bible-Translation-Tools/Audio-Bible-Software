@@ -100,6 +100,10 @@ class ProjectFilesAccessor(
         project
     )
 
+    /**
+     * The chapter's audio directory, created if missing. Blocks to read the book's chapters, which
+     * are loaded once per workbook; call it off the main thread.
+     */
     fun getChapterAudioDir(workbook: Workbook, chapter: Chapter): File {
         val namer = FileNamer(
             bookSlug = workbook.target.slug,
@@ -107,7 +111,9 @@ class ProjectFilesAccessor(
             chapterCount = runBlocking { workbook.target.chapters().size.toLong() },
             chapterTitle = chapter.title,
             chapterSort = chapter.sort,
-            chunkCount = runBlocking { chapter.chunkCount().toLong() },
+            // The directory is named by chapter only; reading the chunk count would load (and lock)
+            // the chapter's chunks for nothing.
+            chunkCount = 0,
             contentType = ContentType.TEXT,
             rcSlug = if (workbook.source.language.slug == workbook.target.language.slug) {
                 workbook.sourceMetadataSlug

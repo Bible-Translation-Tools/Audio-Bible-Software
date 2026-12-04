@@ -33,6 +33,7 @@ import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.content.Recordable
 import org.bibletranslationtools.otter.common.domain.model.UndoableChange
 import org.bibletranslationtools.otter.common.domain.model.UndoableChangeHistory
+import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
 
 class Chapter(
     override val sort: Int,
@@ -76,12 +77,14 @@ class Chapter(
         loadedChunks.value
     }
 
+    override val childrenFlow: Flow<BookElement> = flow { chunksSuspend().forEach { emit(it) } }
+
     suspend fun chunkCount(): Int = chunksSuspend().count { it.contentType == ContentType.TEXT }
 
     var text: String = ""
 
     /** Adds [chunks] as the chapter's chunks; the chunks in memory change only when they were saved. */
-    suspend fun addChunkSuspend(chunks: List<Content>): SaveResult<Unit> = lock.withLock {
+    suspend fun addChunkSuspend(chunks: List<Content>): SaveResult<Unit> = lock.withLockNonCancellable {
         addChunk(chunks).also {
             if (it is SaveResult.Saved) {
                 loadedChunks.value = loadChunks()
@@ -95,7 +98,7 @@ class Chapter(
      * layout and its takes are kept, inactive, so this can be undone with [switchDraft] until
      * [settle] runs. Chunks of the previous layout are retired. Memory changes only when it was saved.
      */
-    suspend fun rechunk(rows: List<Content>): SaveResult<RechunkReceipt> = lock.withLock {
+    suspend fun rechunk(rows: List<Content>): SaveResult<RechunkReceipt> = lock.withLockNonCancellable {
         addDraft(rows).also {
             if (it is SaveResult.Saved) {
                 loadedChunks.value = loadChunks()
@@ -105,7 +108,7 @@ class Chapter(
     }
 
     /** Makes [to] the active layout: undo and redo of a rechunk. The other layout's chunks are retired. */
-    suspend fun switchDraft(to: DraftId): SaveResult<Unit> = lock.withLock {
+    suspend fun switchDraft(to: DraftId): SaveResult<Unit> = lock.withLockNonCancellable {
         activateDraft(to).also {
             if (it is SaveResult.Saved) {
                 loadedChunks.value = loadChunks()
