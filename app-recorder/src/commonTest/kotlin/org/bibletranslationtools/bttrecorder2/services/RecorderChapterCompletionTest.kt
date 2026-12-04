@@ -2,6 +2,7 @@ package org.bibletranslationtools.bttrecorder2.services
 
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
@@ -22,7 +23,7 @@ class RecorderChapterCompletionTest {
         }
     }
 
-    private fun status(chapter: Chapter) = RecorderChapterCompletion().status(mockk(), chapter, ProjectMode.TRANSLATION)
+    private fun status(chapter: Chapter) = runBlocking { RecorderChapterCompletion().status(mockk(), chapter, ProjectMode.TRANSLATION) }
 
     @Test
     fun `a chapter with every verse recorded but no title recording is not done`() {

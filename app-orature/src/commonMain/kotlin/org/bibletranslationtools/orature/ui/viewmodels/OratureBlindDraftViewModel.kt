@@ -43,6 +43,10 @@ import org.bibletranslationtools.orature.plugins.PluginCapability
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.time.LocalDate
+import org.bibletranslationtools.orature.plugins.OratureExternalPlugin
+import org.bibletranslationtools.orature.plugins.OraturePluginStore
+import org.bibletranslationtools.orature.ui.OratureNavigationLock
+import org.bibletranslationtools.otter.common.domain.plugins.PluginParameters
 
 /** A single take shown in the Blind Draft take list (JVM: `TakeCardModel`/`ChunkTakeCard`). */
 data class OratureTakeCard(
@@ -122,16 +126,16 @@ class OratureBlindDraftViewModel(
     private val actionHistory = UndoableChangeHistory()
 
     // External-editor plugin support (JVM: edit-take-in-plugin). Desktop-only.
-    private val pluginStore: org.bibletranslationtools.orature.plugins.OraturePluginStore by inject()
-    private val navigationLock: org.bibletranslationtools.orature.ui.OratureNavigationLock by inject()
+    private val pluginStore: OraturePluginStore by inject()
+    private val navigationLock: OratureNavigationLock by inject()
 
     /** The configured default editor plugin, if external editing is available (desktop + one selected). */
-    private fun selectedEditor(): org.bibletranslationtools.orature.plugins.OratureExternalPlugin? =
+    private fun selectedEditor(): OratureExternalPlugin? =
         pluginStore.selected(PluginCapability.EDIT)
 
     /** Open a take in the configured external editor, then reload it (edited in place). Locks
      *  in-app navigation for the duration (JVM: the window-close guard, adapted — see
-     *  [org.bibletranslationtools.orature.ui.OratureNavigationLock]); the SOURCE player is
+     *  [OratureNavigationLock]); the SOURCE player is
      *  deliberately kept alive (only the take player is torn down) so the plugin-opened cover can
      *  still offer source playback while the editor has the take open. */
     fun editTakeExternally(id: Int) {
@@ -166,13 +170,13 @@ class OratureBlindDraftViewModel(
 
     /** Translation context handed to a plugin (JVM: PluginParameters). Populated with what's cheaply
      *  available; the plugin's args template selects which fields it actually receives. */
-    private fun pluginParams(chunk: Chunk): org.bibletranslationtools.otter.common.domain.plugins.PluginParameters {
+    private fun pluginParams(chunk: Chunk): PluginParameters {
         val wb = workbookDataStore.activeWorkbook.value
         val chapter = workbookDataStore.activeChapter.value
         val sourceAudio = wb?.let { w ->
             chapter?.let { runCatching { w.sourceAudioAccessor.getChapter(it.sort, w.target)?.file }.getOrNull() }
         }
-        return org.bibletranslationtools.otter.common.domain.plugins.PluginParameters(
+        return PluginParameters(
             languageName = wb?.target?.language?.name ?: "",
             bookSlug = wb?.target?.slug ?: "",
             bookTitle = wb?.target?.title ?: (wb?.target?.slug ?: ""),
@@ -340,7 +344,7 @@ class OratureBlindDraftViewModel(
 
     private fun takeDurationMs(take: Take): Int {
         val reader = runCatching {
-            org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile(take.file).reader().apply { open() }
+            OratureAudioFile(take.file).reader().apply { open() }
         }.getOrNull() ?: return 0
         return try {
             val sr = reader.spec.sampleRate.takeIf { it > 0 } ?: DEFAULT_SAMPLE_RATE
@@ -362,7 +366,7 @@ class OratureBlindDraftViewModel(
         val sa = runCatching {
             wb.sourceAudioAccessor.getChunk(chapterSort, chunk.sort, chunk.start, wb.target)
         }.getOrNull() ?: return null
-        val reader = org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile(sa.file)
+        val reader = OratureAudioFile(sa.file)
             .reader(sa.start, sa.end).apply { open() }
         val sr = reader.spec.sampleRate.takeIf { it > 0 } ?: DEFAULT_SAMPLE_RATE
         val durationMs = (reader.totalFrames.toLong() * 1000 / sr).toInt()
@@ -433,7 +437,7 @@ class OratureBlindDraftViewModel(
         }
         takePlayer?.pause()
         takePlayer?.release()
-        val reader = org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile(take.file)
+        val reader = OratureAudioFile(take.file)
             .reader().apply { open() }
         val p = AudioPlayerConnection(TAKE_PLAYER_ID, playerFactory, viewModelScope, Dispatchers.Default)
         p.load(reader)
@@ -443,7 +447,7 @@ class OratureBlindDraftViewModel(
     }
 
     /** The configured default recorder plugin, if external recording is available. */
-    private fun selectedRecorder(): org.bibletranslationtools.orature.plugins.OratureExternalPlugin? =
+    private fun selectedRecorder(): OratureExternalPlugin? =
         pluginStore.selected(PluginCapability.RECORD)
 
     /** Build a new, un-persisted take for the active chunk (JVM: recorderViewModel.createTake). */

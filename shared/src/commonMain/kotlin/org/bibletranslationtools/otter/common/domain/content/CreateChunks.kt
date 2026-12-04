@@ -18,11 +18,9 @@
  */
 package org.bibletranslationtools.otter.common.domain.content
 
-import io.reactivex.Completable
-import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.rxCompletable
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import java.io.File
 import org.slf4j.LoggerFactory
@@ -73,15 +71,14 @@ class CreateChunks(
         workbook: Workbook,
         chapter: Chapter,
         chunks: List<AudioCue>
-    ): SaveResult<Unit> {
+    ): SaveResult<Unit> = withContext(Dispatchers.IO) {
         val projectSlug = workbook.target.slug
         val chapterNumber = chapter.sort
 
         logger.info("Creating ${chunks.size} user defined chunks for project: $projectSlug chapter: $chapterNumber")
-        val chunksToAdd = withContext(Dispatchers.IO) {
-            buildChunkContent(workbook, chapterNumber, chunks).also { writeChunkFile(workbook, chapterNumber, it) }
-        }
-        return chapter.addChunkSuspend(chunksToAdd)
+        val chunksToAdd = buildChunkContent(workbook, chapterNumber, chunks)
+        writeChunkFile(workbook, chapterNumber, chunksToAdd)
+        chapter.addChunkSuspend(chunksToAdd)
     }
 
     /**
@@ -91,33 +88,33 @@ class CreateChunks(
      * @param projectSlug the slug of the project to create chunks for
      * @param draftNumber the draft number to create chunks for
      */
-    fun createChunksFromVerses(
+    suspend fun createChunksFromVerses(
         workbook: Workbook,
         chapter: Chapter,
         draftNumber: Int
-    ): Completable {
-        val chapterNumber = chapter.sort
-        val projectSlug = workbook.target.slug
+    ): SaveResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val chapterNumber = chapter.sort
+            val projectSlug = workbook.target.slug
 
-        return ResourceContainer
-            .load(workbook.source.resourceMetadata.path).use { rc ->
-                val vrsSlug = rc.manifest.projects.firstOrNull {
-                    it.versification.isNotEmpty()
-                }?.versification ?: ""
-
-                versificationRepository.getVersification(vrsSlug)
-            }
-            .flatMapCompletable {
-                val allocatedVerses = preallocateVerses(it, workbook.target, chapterNumber, draftNumber)
-                val versesFromText = getVersesFromText(workbook, projectSlug, chapterNumber, draftNumber)
-                val finalizedVerses = overlayVerses(allocatedVerses, versesFromText)
-                rxCompletable {
-                    // The Completable fails when the chunks were not saved.
-                    (chapter.addChunkSuspend(finalizedVerses) as? SaveResult.Failed)?.let { throw it.cause }
+            val vrsSlug = ResourceContainer
+                .load(workbook.source.resourceMetadata.path).use { rc ->
+                    rc.manifest.projects.firstOrNull {
+                        it.versification.isNotEmpty()
+                    }?.versification ?: ""
                 }
-            }
-            .doOnError { logger.error("Error creating chunks from verses", it) }
-            .subscribeOn(Schedulers.io())
+            // No versification: nothing is added, as main's empty Maybe completed without chunks.
+            val versification = versificationRepository.getVersificationSuspend(vrsSlug)
+                ?: return@withContext SaveResult.Saved(Unit)
+
+            val allocatedVerses = preallocateVerses(versification, workbook.target, chapterNumber, draftNumber)
+            val versesFromText = getVersesFromText(workbook, projectSlug, chapterNumber, draftNumber)
+            val finalizedVerses = overlayVerses(allocatedVerses, versesFromText)
+            chapter.addChunkSuspend(finalizedVerses)
+        } catch (e: Exception) {
+            if (e !is CancellationException) logger.error("Error creating chunks from verses", e)
+            throw e
+        }
     }
 
     private fun buildChunkContent(

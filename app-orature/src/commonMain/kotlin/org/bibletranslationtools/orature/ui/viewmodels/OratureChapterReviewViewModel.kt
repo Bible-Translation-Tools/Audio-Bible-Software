@@ -222,7 +222,7 @@ class OratureChapterReviewViewModel(
                 val wb = workbookDataStore.activeWorkbook.value ?: error("No active workbook")
                 workbook = wb
                 // Compile (or reuse) the chapter take from the chunk takes (JVM: getOrCompile).
-                val compiled = withContext(Dispatchers.IO) { chapterTranslationBuilder.getOrCompile(wb, chap) }
+                val compiled = chapterTranslationBuilder.getOrCompile(wb, chap)
                 val take = (compiled as? SaveResult.Saved)?.value ?: run {
                     // Nothing to review without the chapter take: say why in the screen's error state.
                     logFailure("compiling the chapter take for review", IllegalStateException("Not saved: $compiled"))
@@ -439,33 +439,39 @@ class OratureChapterReviewViewModel(
             // and the edit never wrapped in an undo action.
             translationVm.setPluginOpen(true)
             navigationLock.lock()
-
-            // Snapshot the selected take into a fresh one for the plugin to edit in place. The use
-            // case does its file work on Dispatchers.IO and saves the new take, selected, before it
-            // returns.
-            val snapshot = saveMessages.report(
-                saveAudioAsNewTake.execute(
-                    workbook = wb,
-                    chapter = chap,
-                    chunk = null,
-                    recordable = chap,
-                    audioFile = existingTake.file
-                )
-            )
-            val newTake = (snapshot as? SaveResult.Saved)?.value
-
-            // No snapshot, no edit: the plugin never gets a take the project does not know about.
-            val success = newTake != null && withContext(Dispatchers.IO) {
-                runCatching { launchPlugin(editor, newTake.file, pluginParams(wb, chap)) }.getOrDefault(false)
-            }
-
+            // Unlocked in finally: the lock must not outlive a failed or cancelled edit.
             try {
+                // Snapshot the selected take into a fresh one for the plugin to edit in place. The
+                // use case does its file work on Dispatchers.IO and saves the new take, selected,
+                // before it returns.
+                val snapshot = saveMessages.report(
+                    saveAudioAsNewTake.execute(
+                        workbook = wb,
+                        chapter = chap,
+                        chunk = null,
+                        recordable = chap,
+                        audioFile = existingTake.file
+                    )
+                )
+                val newTake = (snapshot as? SaveResult.Saved)?.value
+
+                // No snapshot, no edit: the plugin never gets a take the project does not know about.
+                val success = newTake != null && withContext(Dispatchers.IO) {
+                    runCatching { launchPlugin(editor, newTake.file, pluginParams(wb, chap)) }.getOrDefault(false)
+                }
+
                 if (success && newTake != null) {
                     val action = TakeEditAction(chap.audio, newTake, existingTake).apply {
                         setUndoCallback { reloadFromSelectedTake(chap) }
                         setRedoCallback { reloadFromSelectedTake(chap) }
                     }
-                    if (saveMessages.report(actionHistory.execute(action)) is SaveResult.Saved) onUndoableAction()
+                    if (saveMessages.report(actionHistory.execute(action)) is SaveResult.Saved) {
+                        onUndoableAction()
+                    } else {
+                        // A failed save leaves no undo entry, so put the take from before the edit
+                        // back, as when the plugin is cancelled. Main's edit could not fail part way.
+                        saveMessages.report(chap.audio.selectTake(existingTake))
+                    }
                 } else if (newTake != null) {
                     saveMessages.report(chap.audio.selectTake(existingTake))
                 }
@@ -473,12 +479,13 @@ class OratureChapterReviewViewModel(
                 throw e
             } catch (e: Exception) {
                 logFailure("editing the chapter take in a plugin", e)
+            } finally {
+                _uiState.value = _uiState.value.copy(isPluginOpen = false)
+                translationVm.setPluginOpen(false)
+                navigationLock.unlock()
+                // The take player was released above; rebuild it whether or not the edit saved.
+                reloadFromSelectedTake(chap)
             }
-
-            _uiState.value = _uiState.value.copy(isPluginOpen = false)
-            translationVm.setPluginOpen(false)
-            navigationLock.unlock()
-            reloadFromSelectedTake(chap)
         }
     }
 
