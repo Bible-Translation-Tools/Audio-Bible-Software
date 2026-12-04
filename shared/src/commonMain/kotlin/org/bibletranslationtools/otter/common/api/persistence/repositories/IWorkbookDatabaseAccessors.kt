@@ -28,11 +28,10 @@ import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.data.workbook.Translation
-import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
 
 typealias ModelTake = org.bibletranslationtools.otter.common.data.primitives.Take
 
-interface IWorkbookDatabaseAccessors : WorkbookStore {
+interface IWorkbookDatabaseAccessors {
     fun addContentForCollection(collection: Collection, chunks: List<Content>): Completable
     fun getChildren(collection: Collection): Single<List<Collection>>
     fun getCollectionMetaContent(collection: Collection): Single<Content>

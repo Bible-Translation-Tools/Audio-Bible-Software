@@ -26,6 +26,7 @@ import java.util.*
 class Workbook(
     val source: Book,
     val target: Book,
+    private val writer: WorkbookWriter,
     sourceAudioAccessor: () -> SourceAudioAccessor,
     projectFilesAccessor: () -> ProjectFilesAccessor,
     artworkAccessor: () -> ArtworkAccessor

@@ -57,6 +57,9 @@ val appPreferencesModule = module {
 }
 
 val appRepositoriesModule = module {
+    single<org.bibletranslationtools.otter.common.data.workbook.WorkbookStore> {
+        org.bibletranslationtools.otter.common.persistence.repositories.SqlWorkbookStore(get())
+    }
     singleOf(::LanguageRepository) { bind<ILanguageRepository>() }
     singleOf(::CollectionRepository) { bind<ICollectionRepository>() }
     singleOf(::ContentRepository) { bind<IContentRepository>() }
@@ -77,7 +80,8 @@ val appRepositoriesModule = module {
             get(), // resourceRepository
             get(), // resourceMetadataRepo
             get(), // takeRepository
-            get()  // languageRepository
+            get(), // languageRepository
+            get()  // workbook store
         )
     }
     singleOf(::WorkbookDescriptorRepository) { bind<IWorkbookDescriptorRepository>() }

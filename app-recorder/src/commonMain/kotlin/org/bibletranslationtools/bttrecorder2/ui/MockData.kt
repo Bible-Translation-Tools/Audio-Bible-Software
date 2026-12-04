@@ -12,11 +12,18 @@ import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.AudioState
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.ChapterId
+import org.bibletranslationtools.otter.common.data.workbook.ChapterLayout
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
+import org.bibletranslationtools.otter.common.data.workbook.ChunkId
+import org.bibletranslationtools.otter.common.data.workbook.ElementId
 import org.bibletranslationtools.otter.common.data.workbook.Take
+import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
+import org.bibletranslationtools.otter.common.data.workbook.TakeId
 import org.bibletranslationtools.otter.common.data.workbook.TextItem
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
+import org.bibletranslationtools.otter.common.data.workbook.WorkbookWriter
 import java.io.File
 import java.time.LocalDate
 
@@ -79,15 +86,11 @@ object MockData {
         number = number,
         format = MimeType.WAV!!,
         createdTimestamp = LocalDate.now(),
-        id = number
+        id = TakeId(number)
     )
 
     fun createMockAssociatedAudio(takesList: List<Take> = emptyList()): AssociatedAudio {
-        val owner = Content(
-            sort = 0, labelKey = "", start = 0, end = 0, text = null, format = null,
-            type = ContentType.TEXT, draftNumber = 1
-        )
-        return AssociatedAudio(owner, AudioState(takesList, takesList.firstOrNull()?.id), PreviewStore)
+        return AssociatedAudio(ChunkId(0), AudioState(takesList, takesList.firstOrNull()?.id), PreviewStore, previewWriter)
     }
 
     fun createMockChunk(sort: Int, label: String, hasAudio: Boolean = false) = Chunk(
@@ -100,7 +103,7 @@ object MockData {
         end = sort,
         draftNumber = 1,
         contentType = ContentType.TEXT,
-        id = sort
+        id = ChunkId(sort)
     )
 
     fun createMockChapter(sort: Int, title: String, label: String, chunkCount: Int = 1) = Chapter(
@@ -122,11 +125,19 @@ object MockData {
         reset = { }
     )
 
+    private val previewWriter = WorkbookWriter()
+
     /** Previews do not save: every change is refused. */
     private object PreviewStore : WorkbookStore {
-        override suspend fun insertTake(content: Content, take: Take): Take = refuse()
-        override suspend fun selectTake(content: Content, take: Take?) = refuse()
-        override suspend fun updateTake(content: Content, take: Take, deselect: Boolean) = refuse()
+        override suspend fun loadAudio(owner: ElementId) = AudioState.EMPTY
+        override suspend fun loadChunks(chapter: ChapterId) = ChapterLayout(chunks = emptyList())
+        override suspend fun addTake(owner: ElementId, take: Take): Take = refuse()
+        override suspend fun setSelected(owner: ElementId, take: TakeId?) = refuse()
+        override suspend fun markDeleted(owner: ElementId, take: TakeId, on: LocalDate, clearSelection: Boolean) = refuse()
+        override suspend fun restore(owner: ElementId, take: TakeId) = refuse()
+        override suspend fun setChecking(owner: ElementId, take: TakeId, checking: TakeCheckingState) = refuse()
+        override suspend fun clearChunks(chapter: ChapterId, type: ContentType) = refuse()
+        override suspend fun addChunks(chapter: ChapterId, rows: List<Content>) = refuse()
 
         private fun refuse(): Nothing = throw UnsupportedOperationException("Previews do not save.")
     }

@@ -20,6 +20,7 @@ import org.bibletranslationtools.otter.common.api.persistence.repositories.IWork
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Take
+import org.bibletranslationtools.otter.common.data.workbook.TakeId
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -209,7 +210,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
                             }
                         }
                         launch {
-                            var shownFor: Int? = null
+                            var shownFor: TakeId? = null
                             var first = true
                             chapter.audio.selectedFlow.collect { take ->
                                 // Treat a tombstoned take as "no chapter take" for UI purposes.
