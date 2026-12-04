@@ -1,7 +1,7 @@
 package org.bibletranslationtools.otter.common.data.workbook
 
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
 
 /**
  * The one writer of a workbook: every node of one workbook saves through the same instance.
@@ -17,6 +17,10 @@ class WorkbookWriter {
 
     private val lock = Mutex()
 
-    /** Runs [block] under the workbook's lock and returns its value; its exceptions propagate. */
-    suspend fun <T> save(block: suspend () -> T): T = lock.withLock { block() }
+    /**
+     * Runs [block] under the workbook's lock and returns its value; its exceptions propagate. Once
+     * [block] starts it finishes even if the caller is cancelled, so a save and the in-memory update
+     * after it never part; waiting for the lock can still be cancelled.
+     */
+    suspend fun <T> save(block: suspend () -> T): T = lock.withLockNonCancellable { block() }
 }

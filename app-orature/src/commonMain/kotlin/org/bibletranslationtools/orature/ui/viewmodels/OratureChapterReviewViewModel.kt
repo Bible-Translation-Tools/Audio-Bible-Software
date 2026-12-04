@@ -196,13 +196,11 @@ class OratureChapterReviewViewModel(
     private fun loadChapterTake(chap: Chapter) {
         launchLogged {
             try {
-                val prepared = withContext(Dispatchers.IO) {
-                    val wb = workbookDataStore.activeWorkbook.value ?: error("No active workbook")
-                    workbook = wb
-                    // Compile (or reuse) the chapter take from the chunk takes (JVM: getOrCompile).
-                    val take = chapterTranslationBuilder.getOrCompile(wb, chap)
-                    prepareFromTake(wb, chap, take)
-                }
+                val wb = workbookDataStore.activeWorkbook.value ?: error("No active workbook")
+                workbook = wb
+                // Compile (or reuse) the chapter take from the chunk takes (JVM: getOrCompile).
+                val take = chapterTranslationBuilder.getOrCompile(wb, chap)
+                val prepared = withContext(Dispatchers.IO) { prepareFromTake(wb, chap, take) }
                 applyPrepared(prepared, chap)
             } catch (e: CancellationException) {
                 throw e
@@ -408,23 +406,24 @@ class OratureChapterReviewViewModel(
             // and the edit never wrapped in an undo action.
             translationVm.setPluginOpen(true)
             navigationLock.lock()
-
-            // Snapshot the selected take into a fresh one for the plugin to edit in place. The use
-            // case does its file work on Dispatchers.IO and saves the new take, selected, before it
-            // returns.
-            val newTake = saveAudioAsNewTake.execute(
-                workbook = wb,
-                chapter = chap,
-                chunk = null,
-                recordable = chap,
-                audioFile = existingTake.file
-            )
-
-            val success = withContext(Dispatchers.IO) {
-                runCatching { launchPlugin(editor, newTake.file, pluginParams(wb, chap)) }.getOrDefault(false)
-            }
-
+            // Unlocked in finally: the save below throws if it fails, and the lock must not outlive
+            // a failed or cancelled edit.
             try {
+                // Snapshot the selected take into a fresh one for the plugin to edit in place. The
+                // use case does its file work on Dispatchers.IO and saves the new take, selected,
+                // before it returns.
+                val newTake = saveAudioAsNewTake.execute(
+                    workbook = wb,
+                    chapter = chap,
+                    chunk = null,
+                    recordable = chap,
+                    audioFile = existingTake.file
+                )
+
+                val success = withContext(Dispatchers.IO) {
+                    runCatching { launchPlugin(editor, newTake.file, pluginParams(wb, chap)) }.getOrDefault(false)
+                }
+
                 if (success) {
                     val action = TakeEditAction(chap.audio, newTake, existingTake).apply {
                         setUndoCallback { reloadFromSelectedTake(chap) }
@@ -439,12 +438,22 @@ class OratureChapterReviewViewModel(
                 throw e
             } catch (e: Exception) {
                 logFailure("editing the chapter take in a plugin", e)
+                // A failed save leaves no undo entry, so put the take from before the edit back, as
+                // when the plugin is cancelled. Main's edit could not fail part way.
+                try {
+                    chap.audio.selectTake(existingTake)
+                } catch (e2: CancellationException) {
+                    throw e2
+                } catch (e2: Exception) {
+                    logFailure("restoring the chapter take after a failed edit", e2)
+                }
+            } finally {
+                _uiState.value = _uiState.value.copy(isPluginOpen = false)
+                translationVm.setPluginOpen(false)
+                navigationLock.unlock()
+                // The take player was released above; rebuild it whether or not the edit saved.
+                reloadFromSelectedTake(chap)
             }
-
-            _uiState.value = _uiState.value.copy(isPluginOpen = false)
-            translationVm.setPluginOpen(false)
-            navigationLock.unlock()
-            reloadFromSelectedTake(chap)
         }
     }
 

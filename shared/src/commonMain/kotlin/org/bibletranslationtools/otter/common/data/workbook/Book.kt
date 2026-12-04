@@ -18,6 +18,8 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.bibletranslationtools.otter.common.data.primitives.Language
@@ -53,6 +55,8 @@ class Book(
      */
     suspend fun chapters(): List<Chapter> =
         loaded ?: loading.withLock { loaded ?: loadChapters().also { loaded = it } }
+
+    override val childrenFlow: Flow<BookElement> = flow { chapters().forEach { emit(it) } }
 
     fun toCollection(): Collection = Collection(
         sort,

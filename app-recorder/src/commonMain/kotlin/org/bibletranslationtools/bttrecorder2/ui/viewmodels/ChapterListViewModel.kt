@@ -20,6 +20,7 @@ import org.bibletranslationtools.otter.common.api.persistence.repositories.IWork
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Take
+import org.bibletranslationtools.otter.common.data.workbook.TakeId
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -209,6 +210,8 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
                             }
                         }
                         launch {
+                            var shownFor: TakeId? = null
+                            var first = true
                             chapter.audio.selectedFlow.collect { take ->
                                 // Treat a tombstoned take as "no chapter take" for UI purposes.
                                 val hasChapterTake = take != null && !take.isDeleted()
@@ -219,7 +222,14 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
                                         takes = liveTakes(chapter)
                                     )
                                 }
-                                _uiState.update { it.copy(shownTakeNumbers = it.shownTakeNumbers - chapter.sort) }
+                                // The flow also emits when the selected take's checking status changes
+                                // (compiling unchanged audio does that); only a new selection resets
+                                // which take the player shows, as on main.
+                                if (first || take?.id != shownFor) {
+                                    _uiState.update { it.copy(shownTakeNumbers = it.shownTakeNumbers - chapter.sort) }
+                                }
+                                first = false
+                                shownFor = take?.id
                             }
                         }
                         launch {
@@ -322,9 +332,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         _uiState.update { it.copy(compilingChapterSort = chapter.sort, error = null) }
         launchLogged {
             try {
-                withContext(Dispatchers.IO) {
-                    chapterTranslationBuilder.getOrCompile(workbook, chapter)
-                }
+                chapterTranslationBuilder.getOrCompile(workbook, chapter)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

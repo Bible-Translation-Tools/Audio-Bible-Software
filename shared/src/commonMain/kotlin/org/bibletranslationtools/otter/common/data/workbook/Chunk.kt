@@ -50,20 +50,32 @@ class Chunk(
         } ?: false
     }
 
-    fun checkingStatus(): CheckingStatus {
-        return audio.getSelectedTake()?.let { take ->
-            if (take.checkingState.checksum == take.checksum()) {
-                take.checkingState.status
-            } else {
-                null
-            }
-        } ?: CheckingStatus.UNCHECKED
+    /**
+     * The selected take's checking status. If the take's audio changed since it was checked (its
+     * checksum no longer matches), the status is reset to unchecked and saved, as on main, so an
+     * export does not carry the old status.
+     */
+    suspend fun checkingStatus(): CheckingStatus {
+        val take = audio.getSelectedTake() ?: return CheckingStatus.UNCHECKED
+        if (take.checkingState.checksum == take.checksum()) {
+            return take.checkingState.status
+        }
+        // Saved once: an unchecked status with no checksum is already the reset state. Saving it
+        // again on every read would re-emit the take to observers that read the status again.
+        if (take.checkingState != UNCHECKED) {
+            audio.setChecking(take, UNCHECKED)
+        }
+        return CheckingStatus.UNCHECKED
     }
 
     // By id (its content row), so a rechunk that yields chunks with the same fields is still a change.
     override fun hashCode(): Int = id.hashCode()
 
     override fun equals(other: Any?): Boolean = other is Chunk && other.id == id
+
+    private companion object {
+        val UNCHECKED = TakeCheckingState(CheckingStatus.UNCHECKED)
+    }
 
     override fun toString(): String {
         return "Chunk(sort=$sort, label=$label, textItem=$textItem, start=$start, end=$end, draftNumber=$draftNumber)"

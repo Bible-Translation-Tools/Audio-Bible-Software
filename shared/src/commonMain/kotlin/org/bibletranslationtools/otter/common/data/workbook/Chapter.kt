@@ -30,6 +30,7 @@ import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.content.Recordable
+import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
 
 class Chapter(
     override val sort: Int,
@@ -70,17 +71,19 @@ class Chapter(
         loadedChunks.value
     }
 
+    override val childrenFlow: Flow<BookElement> = flow { chunksSuspend().forEach { emit(it) } }
+
     suspend fun chunkCount(): Int = chunksSuspend().count { it.contentType == ContentType.TEXT }
 
     var text: String = ""
 
-    suspend fun addChunkSuspend(chunks: List<Content>) = lock.withLock {
+    suspend fun addChunkSuspend(chunks: List<Content>) = lock.withLockNonCancellable {
         addChunk(chunks)
         loadedChunks.value = loadChunks()
         loaded = true
     }
 
-    suspend fun resetSuspend() = lock.withLock {
+    suspend fun resetSuspend() = lock.withLockNonCancellable {
         reset()
         loadedChunks.value = emptyList()
         loaded = true

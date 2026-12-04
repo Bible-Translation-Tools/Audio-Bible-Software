@@ -36,7 +36,8 @@ import java.time.LocalDate
  *
  * Every change saves itself: the method saves through the [WorkbookStore] first, under the
  * workbook's [WorkbookWriter], and only when that succeeds does it change the state. A change that
- * fails to save throws, and memory is untouched.
+ * fails to save throws, and memory is untouched. Once a change starts saving it finishes, even if
+ * its caller is cancelled, so the saved rows and the state never part.
  */
 class AssociatedAudio(
     val owner: ElementId,

@@ -379,7 +379,13 @@ class OraturePeerEditViewModel(
             endPluginOpen()
             val hasAudio = runCatching { OratureAudioFile(take.file).totalFrames > 0 }.getOrDefault(false)
             if (hasAudio) {
-                runCatching { chunk.audio.insertTake(take) }.onFailure { logFailure("saving the re-recorded take", it) }
+                try {
+                    chunk.audio.insertTake(take)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logFailure("saving the re-recorded take", e)
+                }
             } else {
                 runCatching { take.file.delete() }
             }
@@ -499,7 +505,13 @@ class OraturePeerEditViewModel(
             stopRecordingPipeline()
             val hasAudio = runCatching { OratureAudioFile(take.file).totalFrames > 0 }.getOrDefault(false)
             if (hasAudio) {
-                runCatching { chunk.audio.insertTake(take) }.onFailure { logFailure("saving the re-recorded take", it) }
+                try {
+                    chunk.audio.insertTake(take)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logFailure("saving the re-recorded take", e)
+                }
             } else {
                 runCatching { take.file.delete() }
             }
