@@ -14,6 +14,8 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -75,6 +77,21 @@ class WorkbookBehaviourTest {
 
         assertEquals(take, chunk.audio.getSelectedTake(), "read back on the next line")
         assertEquals(first, env.selectedTakeOn(project, 1, 1), "the selection was not saved")
+    }
+
+    @Test
+    fun `a take is only changed through the element it belongs to`() = runBlocking<Unit> {
+        val verseOne = env.addTake(project, 1, 1)
+        val workbook = env.workbook(project)
+        val take = env.workbookTake(workbook, 1, 1, verseOne)
+        val verseTwo = env.verseChunk(workbook, 1, 2)
+
+        val result = verseTwo.audio.selectTake(take)
+
+        assertIs<SaveResult.Failed>(result)
+
+        assertNull(verseTwo.audio.getSelectedTake(), "a refused change still showed in memory")
+        assertNull(env.selectedTakeOn(project, 1, 2), "another row's take was selected")
     }
 
     @Test
@@ -266,5 +283,25 @@ class WorkbookBehaviourTest {
         assertEquals(SaveResult.Rejected(RejectReason.CLOSED), result)
         assertNull(chunk.audio.getSelectedTake(), "a refused change still showed in memory")
         assertEquals(null, env.selectedTakeOn(project, 1, 1), "a change to a closed workbook was saved")
+    }
+
+    @Test
+    fun `a closed workbook is never opened again`() = runBlocking<Unit> {
+        val workbook = env.workbook(project)
+
+        env.closeWorkbook(workbook)
+        val reopened = env.workbook(project)
+
+        assertNotSame(workbook, reopened, "the closed copy was handed out again")
+        assertFalse(reopened.isClosed)
+    }
+
+    @Test
+    fun `closing a project book closes its open workbook`() = runBlocking<Unit> {
+        val workbook = env.workbook(project)
+
+        env.closeOpenWorkbook(project.id)
+
+        assertTrue(workbook.isClosed)
     }
 }

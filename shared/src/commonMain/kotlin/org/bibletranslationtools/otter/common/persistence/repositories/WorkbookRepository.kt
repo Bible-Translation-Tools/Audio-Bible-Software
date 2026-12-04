@@ -27,6 +27,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.rx2.awaitSingleOrNull
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ContainerType
@@ -105,43 +106,49 @@ class WorkbookRepository(
     private val open = ConcurrentHashMap<Pair<Int, Int>, Workbook>()
 
     override fun get(source: Collection, target: Collection): Workbook {
-        return open.computeIfAbsent(source.id to target.id) {
-            val sourceResourceMetadata = source.resourceContainer
-                ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
-            val targetResourceMetadata = target.resourceContainer
-                ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
-            ensureTranslation(sourceResourceMetadata.language, targetResourceMetadata.language)
-            // Every node of one workbook saves through the same writer.
-            val writer = WorkbookWriter()
-            val sourceBook = book(source, writer)
-            val targetBook = book(target, writer)
-            Workbook(
-                sourceBook,
-                targetBook,
-                writer,
-                sourceAudioAccessor = {
-                    SourceAudioAccessor(directoryProvider, sourceResourceMetadata, sourceBook.slug)
-                },
-                projectFilesAccessor = {
-                    ProjectFilesAccessor(
-                        directoryProvider,
-                        sourceResourceMetadata,
-                        targetResourceMetadata,
-                        targetBook.toCollection()
-                    )
-                },
-                artworkAccessor = {
-                    // Named, because the one provider satisfies two of the accessor's ports: artwork is
-                    // looked up in the images RCs and cached under the app cache directory.
-                    ArtworkAccessor(
-                        appDirectories = directoryProvider,
-                        rcDirectories = directoryProvider,
-                        metadata = sourceResourceMetadata,
-                        projectSlug = sourceBook.slug
-                    )
-                }
-            )
-        }
+        // A closed copy is never handed out: it refuses every change. The next copy is built from
+        // storage, which by then has everything the closed one saved.
+        return open.compute(source.id to target.id) { _, existing ->
+            existing?.takeUnless { it.isClosed } ?: build(source, target)
+        }!!
+    }
+
+    private fun build(source: Collection, target: Collection): Workbook {
+        val sourceResourceMetadata = source.resourceContainer
+            ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
+        val targetResourceMetadata = target.resourceContainer
+            ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
+        ensureTranslation(sourceResourceMetadata.language, targetResourceMetadata.language)
+        // Every node of one workbook saves through the same writer.
+        val writer = WorkbookWriter()
+        val sourceBook = book(source, writer)
+        val targetBook = book(target, writer)
+        return Workbook(
+            sourceBook,
+            targetBook,
+            writer,
+            sourceAudioAccessor = {
+                SourceAudioAccessor(directoryProvider, sourceResourceMetadata, sourceBook.slug)
+            },
+            projectFilesAccessor = {
+                ProjectFilesAccessor(
+                    directoryProvider,
+                    sourceResourceMetadata,
+                    targetResourceMetadata,
+                    targetBook.toCollection()
+                )
+            },
+            artworkAccessor = {
+                // Named, because the one provider satisfies two of the accessor's ports: artwork is
+                // looked up in the images RCs and cached under the app cache directory.
+                ArtworkAccessor(
+                    appDirectories = directoryProvider,
+                    rcDirectories = directoryProvider,
+                    metadata = sourceResourceMetadata,
+                    projectSlug = sourceBook.slug
+                )
+            }
+        )
     }
 
     /**
@@ -161,9 +168,16 @@ class WorkbookRepository(
             })
     }
 
-    override suspend fun closeWorkbook(workbook: Workbook) {
-        open.values.remove(workbook)
+    override suspend fun closeWorkbook(workbook: Workbook) = withContext(NonCancellable) {
+        // Closed before it leaves the cache: until the change being saved has finished, a fresh
+        // copy built from storage would miss it. Once closed, get() builds a fresh one anyway.
         workbook.close()
+        open.values.remove(workbook)
+        Unit
+    }
+
+    override suspend fun closeOpenWorkbook(projectBookId: Int) {
+        open.filterKeys { (_, target) -> target == projectBookId }.values.forEach { closeWorkbook(it) }
     }
 
     override fun getSoftDeletedTakes(book: Book): Single<List<ModelTake>> {
@@ -274,16 +288,17 @@ class WorkbookRepository(
 
     /**
      * [chapterId]'s chunks. A text chunk is retired once [activeDraft] is another layout than its own:
-     * its audio then refuses every change rather than write to a layout nobody sees.
+     * its audio then refuses every change rather than write to a layout nobody sees. Runs on
+     * [Dispatchers.IO] as a whole: each chunk's resource lookup is a blocking query.
      */
     private suspend fun constructChunks(
         chapterId: ChapterId,
         activeDraft: AtomicReference<DraftId?>,
         writer: WorkbookWriter
-    ): List<Chunk> {
+    ): List<Chunk> = withContext(Dispatchers.IO) {
         val layout = store.loadChunks(chapterId)
         activeDraft.set(layout.draft)
-        return layout.chunks.map { record ->
+        layout.chunks.map { record ->
             val retired = {
                 val active = activeDraft.get()
                 active != null && record.contentType == ContentType.TEXT && record.draftNumber != active.raw

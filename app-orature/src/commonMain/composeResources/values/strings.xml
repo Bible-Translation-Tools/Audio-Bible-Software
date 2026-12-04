@@ -509,4 +509,8 @@
     <string name="importFailedUnsupported">%1$s (%2$s): this file type isn\'t supported.</string>
     <string name="importFailedCannotOpen">%1$s (%2$s): the project could not be opened.</string>
     <string name="importFailedWithCode">%1$s (%2$s)</string>
+    <string name="closeStillSavingTitle">Still saving</string>
+    <string name="closeStillSavingMessage">Orature is still saving your project. If you quit now, your last change may be lost.</string>
+    <string name="closeKeepWaiting">Keep waiting</string>
+    <string name="closeQuitAnyway">Quit anyway</string>
 </resources>

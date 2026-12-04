@@ -529,6 +529,9 @@ class IntegrationEnvironment private constructor(
     /** Closes [workbook] the way the app does when it switches projects. */
     suspend fun closeWorkbook(workbook: Workbook) = koin.get<IWorkbookRepository>().closeWorkbook(workbook)
 
+    /** Closes project book [projectBookId]'s open workbook, the way deleting or reimporting it does. */
+    suspend fun closeOpenWorkbook(projectBookId: Int) = koin.get<IWorkbookRepository>().closeOpenWorkbook(projectBookId)
+
     /** Chapter [sort] of [workbook]'s target book. */
     suspend fun chapter(workbook: Workbook, sort: Int): Chapter = workbook.target.chapters().single { it.sort == sort }
 

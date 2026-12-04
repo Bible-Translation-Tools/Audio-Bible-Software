@@ -28,6 +28,7 @@ import org.bibletranslationtools.otter.common.data.audio.ChunkMarker
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.ChunkId
+import org.bibletranslationtools.otter.common.data.workbook.SaveFailure
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.AudioFileReader
@@ -186,7 +187,9 @@ class OratureChunkingViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // A file step (writing the chunked source audio, say) threw: shown like a failed save.
             logFailure("saving chunks", e)
+            saveMessages.report(SaveResult.Failed(SaveFailure.of(e), e))
             return@withLock false
         }
         saveMessages.report(result)

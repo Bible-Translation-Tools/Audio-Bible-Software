@@ -100,19 +100,24 @@ class OratureWorkbookDataStore(
     }
 
     /**
-     * Closes [project]'s workbook (the repository's live copy) before its files are deleted or reset,
-     * so nothing writes to the project while it goes. A project whose books cannot be built has no
-     * workbook to close, and must still be deletable.
+     * Closes [project]'s workbook, if it is open, before its files are deleted or reset, so nothing
+     * writes to the project while it goes.
      */
-    suspend fun closeProject(project: WorkbookDescriptor) = withContext(NonCancellable) {
-        val live = runCatching { workbookRepository.get(project.sourceCollection, project.targetCollection) }
-            .getOrNull() ?: return@withContext
-        if (live === _activeWorkbook.value) {
+    suspend fun closeProject(project: WorkbookDescriptor) = closeProjectBooks(listOf(project.targetCollection.id))
+
+    /**
+     * Closes the open workbooks of [projectBookIds] (target collections), so each saves what it has,
+     * writes no more, and is built again from storage when next opened. For changes made underneath
+     * them: deleting, resetting, or moving to another source edition. Builds none, so a project
+     * whose books cannot be built is still handled.
+     */
+    suspend fun closeProjectBooks(projectBookIds: Collection<Int>) = withContext(NonCancellable) {
+        if (_activeWorkbook.value?.target?.collectionId in projectBookIds) {
             _activeWorkbook.value = null
             _activeChapter.value = null
             _activeChunk.value = null
         }
-        workbookRepository.closeWorkbook(live)
+        projectBookIds.forEach { workbookRepository.closeOpenWorkbook(it) }
     }
 
     /**

@@ -64,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -145,8 +146,10 @@ fun OratureTranslationScreen(
     ) { file -> file?.let(importVm::importFile) }
     LaunchedEffect(importState) {
         if (importState is OratureImportState.Success) {
-            viewModel.refresh() // source audio may now exist — recompute noSourceAudio
             importVm.acknowledge()
+            // A project file of this same book replaced the open project: back to the project list.
+            if (viewModel.projectClosed()) onBack()
+            else viewModel.refresh() // source audio may now exist — recompute noSourceAudio
         }
     }
 
@@ -194,10 +197,18 @@ fun OratureTranslationScreen(
             }
         }
 
-        // Import progress scrim.
+        // Import progress scrim. It takes every click, so nothing underneath can be used while the
+        // import runs (JVM: a modal progress dialog).
         if (importState is OratureImportState.InProgress) {
             Box(
-                modifier = Modifier.fillMaxSize().background(Color(0x80000000)),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x80000000))
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

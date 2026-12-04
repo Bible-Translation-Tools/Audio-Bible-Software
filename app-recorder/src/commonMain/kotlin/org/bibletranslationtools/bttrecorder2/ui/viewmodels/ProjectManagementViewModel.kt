@@ -298,8 +298,9 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
             try {
                 withContext(Dispatchers.IO) {
                     // Closed first: an open workbook saves what it has and refuses later changes,
-                    // so nothing writes into the project's files while they are deleted.
-                    workbookRepository.closeWorkbook(workbookRepository.get(workbook.sourceCollection, workbook.targetCollection))
+                    // so nothing writes into the project's files while they are deleted. Only an
+                    // open one is closed, so a project whose books cannot be built still deletes.
+                    workbookRepository.closeOpenWorkbook(workbook.targetCollection.id)
                     workbookDescriptorRepository.deleteSuspend(listOf(workbook))
                 }
                 loadWorkbooks()
