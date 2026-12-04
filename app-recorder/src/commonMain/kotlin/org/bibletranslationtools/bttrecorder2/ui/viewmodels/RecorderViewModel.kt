@@ -117,7 +117,6 @@ class RecorderViewModel(
      */
     @Volatile
     private var captureSpec: AudioSpec = audioConfig.spec
-    private var targetDirectory: File? = null
 
     private var wavFileWriter: WavFileWriter? = null
     private var currentTempAudioFile: File? = null
@@ -279,7 +278,6 @@ class RecorderViewModel(
         currentTargetIndex = index
 
         associatedAudio = target.recordable.audio
-        targetDirectory = wb.projectFilesAccessor.getChapterAudioDir(wb, target.chapter)
 
         val title = if (target.chunk == null) {
             "Chapter ${target.chapter.label}"
@@ -506,7 +504,6 @@ class RecorderViewModel(
     fun saveRecording() {
         if (_recordingState.value != RecordingUiState.Review || !hasRecordedAudio) return
         val sessionFile = currentTempAudioFile ?: return
-        val dir = targetDirectory ?: return
         val audio = associatedAudio ?: return
         val wb = workbook ?: return
         val target = currentTarget() ?: return
@@ -521,6 +518,7 @@ class RecorderViewModel(
                     recordable = target.recordable,
                     rcSlug = wb.sourceMetadataSlug
                 )
+                val dir = wb.projectFilesAccessor.getChapterAudioDir(wb, target.chapter)
                 // Finalize WAV header before copying. Without this, saved takes can report 0 duration.
                 wavFileWriter?.pause()
                 wavFileWriter?.closeAndJoin()

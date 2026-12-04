@@ -22,6 +22,8 @@ import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Single
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.rx2.awaitSingleOrNull
 import kotlinx.coroutines.withContext
@@ -197,10 +199,12 @@ class WorkbookRepository(
         )
     }
 
+    /** Builds the chapters concurrently, in order, as main's concatMapEager did. */
     private suspend fun constructBookChapters(bookCollection: Collection): List<Chapter> {
         return withContext(Dispatchers.IO) {
             db.getChildren(bookCollection).await()
-                .map { constructChapter(it) }
+                .map { async { constructChapter(it) } }
+                .awaitAll()
         }
     }
 
@@ -225,11 +229,13 @@ class WorkbookRepository(
         ).also { it.text = metaContent.text ?: "" }
     }
 
+    /** Builds the chunks concurrently, in order: main read each chunk's takes in the background. */
     private suspend fun constructChunks(chapterCollection: Collection): List<Chunk> {
         return withContext(Dispatchers.IO) {
             db.getContentByCollection(chapterCollection).await()
                 .filter { it.type == ContentType.TEXT || it.type == ContentType.TITLE }
-                .map { chunk(it) }
+                .map { async { chunk(it) } }
+                .awaitAll()
         }
     }
 

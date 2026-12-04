@@ -52,7 +52,7 @@ class SaveAudioAsNewTake(
     /**
      * @param audioFile the audio to copy into the new take; must exist
      * @param chunk the chunk being recorded, or null for a whole-chapter take
-     * @return the saved, selected take. A failed save removes the copied file and throws.
+     * @return the saved, selected take. A failed save throws; the copied file is left in place.
      */
     suspend fun execute(
         workbook: Workbook,
