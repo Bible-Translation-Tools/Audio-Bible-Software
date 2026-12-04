@@ -6,12 +6,15 @@ import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.RejectReason
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -185,5 +188,40 @@ class WorkbookBehaviourTest {
 
         assertEquals(listOf(1 to 10, 11 to 25), textRanges(chapter))
         assertEquals(2, env.chunkCount(project, 1))
+    }
+
+    @Test
+    fun `a closed workbook saves nothing`() = runBlocking<Unit> {
+        val takeId = env.addTake(project, 1, 1)
+        val workbook = env.workbook(project)
+        val take = env.workbookTake(workbook, 1, 1, takeId)
+        val chunk = env.verseChunk(workbook, 1, 1)
+
+        env.closeWorkbook(workbook)
+        val result = chunk.audio.selectTake(take)
+
+        assertEquals(SaveResult.Rejected(RejectReason.CLOSED), result)
+        assertNull(chunk.audio.getSelectedTake(), "a refused change still showed in memory")
+        assertEquals(null, env.selectedTakeOn(project, 1, 1), "a change to a closed workbook was saved")
+    }
+
+    @Test
+    fun `a closed workbook is never opened again`() = runBlocking<Unit> {
+        val workbook = env.workbook(project)
+
+        env.closeWorkbook(workbook)
+        val reopened = env.workbook(project)
+
+        assertNotSame(workbook, reopened, "the closed copy was handed out again")
+        assertFalse(reopened.isClosed)
+    }
+
+    @Test
+    fun `closing a project book closes its open workbook`() = runBlocking<Unit> {
+        val workbook = env.workbook(project)
+
+        env.closeOpenWorkbook(project.id)
+
+        assertTrue(workbook.isClosed)
     }
 }

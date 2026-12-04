@@ -2,6 +2,7 @@ package org.bibletranslationtools.otter.common.data.workbook
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
 import org.slf4j.LoggerFactory
 
@@ -19,6 +20,11 @@ class WorkbookWriter {
 
     private val logger = LoggerFactory.getLogger(WorkbookWriter::class.java)
     private val lock = Mutex()
+    @Volatile
+    private var closed = false
+
+    /** Whether [close] has finished: the workbook refuses every change. */
+    val isClosed: Boolean get() = closed
 
     /**
      * Runs [block] under the workbook's lock. [gate] runs inside the lock first; a reason it returns
@@ -28,6 +34,7 @@ class WorkbookWriter {
      */
     suspend fun <T> save(gate: () -> RejectReason? = { null }, block: suspend () -> T): SaveResult<T> =
         lock.withLockNonCancellable {
+            if (closed) return@withLockNonCancellable SaveResult.Rejected(RejectReason.CLOSED)
             gate()?.let { return@withLockNonCancellable SaveResult.Rejected(it) }
             try {
                 SaveResult.Saved(block())
@@ -38,4 +45,9 @@ class WorkbookWriter {
                 SaveResult.Failed(SaveFailure.of(e), e)
             }
         }
+
+    /** Refuses later changes and waits for the one in progress to finish. */
+    suspend fun close() {
+        lock.withLock { closed = true }
+    }
 }
