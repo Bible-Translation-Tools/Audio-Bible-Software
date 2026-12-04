@@ -21,8 +21,8 @@ data class ChapterStatus(
  * differently: Orature by project mode, the recorder chunk by chunk.
  */
 interface ChapterCompletion {
-    /** Reads the chapter's takes and files, so call it off the main thread. */
-    fun status(workbook: Workbook, chapter: Chapter, mode: ProjectMode): ChapterStatus
+    /** Reads the chapter's takes and files; implementations switch to IO themselves. */
+    suspend fun status(workbook: Workbook, chapter: Chapter, mode: ProjectMode): ChapterStatus
 }
 
 /** Which chapters an export type takes. */
