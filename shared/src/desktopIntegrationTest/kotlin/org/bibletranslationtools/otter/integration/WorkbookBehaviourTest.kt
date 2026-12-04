@@ -49,7 +49,7 @@ class WorkbookBehaviourTest {
         Content(sort = 2, labelKey = "chunk", start = 11, end = 25, text = null, format = null, type = ContentType.TEXT, draftNumber = 0)
     )
 
-    /** The verse ranges of [chapter]'s chunks, loading them if needed. */
+    /** The verse ranges of [chapter]'s active layout, loading it if needed. */
     private suspend fun textRanges(chapter: Chapter) =
         chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT }.map { it.start to it.end }
 
@@ -183,11 +183,101 @@ class WorkbookBehaviourTest {
         val before = chapter.chunkCount()
         assertTrue(before > 2, "the verse-by-verse project starts with one row per verse")
 
-        chapter.resetSuspend().saved()
-        chapter.addChunkSuspend(twoChunks()).saved()
+        chapter.rechunk(twoChunks()).saved()
 
         assertEquals(listOf(1 to 10, 11 to 25), textRanges(chapter))
         assertEquals(2, env.chunkCount(project, 1))
+    }
+
+    @Test
+    fun `undoing a rechunk brings back the old chunks and their takes`() = runBlocking<Unit> {
+        val takeId = env.recordTake(project, 1, 1)
+        val workbook = env.workbook(project)
+        val chapter = env.chapter(workbook, 1)
+        val verses = textRanges(chapter)
+
+        val receipt = chapter.rechunk(twoChunks()).saved()
+        val newChunk = chapter.chunksSuspend().first { it.contentType == ContentType.TEXT }
+        chapter.switchDraft(receipt.previous).saved()
+
+        assertEquals(verses, textRanges(chapter), "the verse layout is back")
+        val verse = env.verseChunk(workbook, 1, 1)
+        assertEquals(env.take(takeId).filename, verse.audio.getSelectedTake()?.name, "the verse's take and selection are back")
+        assertEquals(takeId, env.selectedTakeOn(project, 1, 1))
+        assertTrue(env.takeFile(takeId).exists())
+        assertEquals(0, env.chunkCount(project, 1), "the database's active layout is the verses again")
+
+        val refused = newChunk.audio.insertTake(env.newTake(project, 1, "retired_t1.wav"))
+        assertEquals(SaveResult.Rejected(RejectReason.RETIRED), refused, "a chunk of the undone layout still saved")
+
+        env.closeWorkbook(workbook)
+        val reopened = env.chapter(env.workbook(project), 1)
+        assertEquals(verses, textRanges(reopened), "the undo did not reach the database")
+    }
+
+    @Test
+    fun `undoing a chapter's first chunking leaves it with no chunks`() = runBlocking<Unit> {
+        val source = env.sourceEditions().single()
+        val unchunked = env.createProject(env.sourceBook("jud", source.id), env.language("es"))
+        val chapter = env.chapter(env.workbook(unchunked), 1)
+        assertEquals(0, chapter.chunkCount(), "a chapter not chunked yet has no chunks")
+
+        val receipt = chapter.rechunk(twoChunks()).saved()
+        chapter.switchDraft(receipt.previous).saved()
+        assertEquals(emptyList(), textRanges(chapter), "the undo did not go back to no chunks")
+
+        chapter.switchDraft(receipt.next).saved()
+        assertEquals(listOf(1 to 10, 11 to 25), textRanges(chapter))
+    }
+
+    @Test
+    fun `settling a rechunk retires the old layout's takes and startup deletes them`() = runBlocking<Unit> {
+        val oldTake = env.addTake(project, 1, 1)
+        val oldFile = env.takeFile(oldTake)
+        val workbook = env.workbook(project)
+        val chapter = env.chapter(workbook, 1)
+
+        chapter.rechunk(twoChunks()).saved()
+        assertNotNull(env.takeOrNull(oldTake), "a rechunk alone must stay undoable")
+        assertTrue(oldFile.exists())
+        val kept = chapter.chunksSuspend().first { it.contentType == ContentType.TEXT }.audio
+            .insertTake(env.newTake(project, 1, "chunk_1_t1.wav")).saved()
+
+        chapter.settle().saved()
+
+        // Nothing is deleted while the app runs: the old layout's takes are marked deleted, so they
+        // leave backups, and the rechunk can no longer be undone.
+        assertNotNull(env.take(oldTake).deletedTs, "the old layout's take was not retired")
+        assertTrue(oldFile.exists(), "the old layout's take audio went before the next startup")
+        assertFalse(chapter.canUndo.value, "the rechunk could still be undone after it stuck")
+        assertNull(env.take(env.db.takeDao.fetchAll().single { it.filename == kept.name }.id).deletedTs, "the active layout's take was retired")
+
+        env.closeWorkbook(workbook)
+        env.initializeTakesAsStartupDoes()
+
+        assertNull(env.takeOrNull(oldTake), "the old layout's take row outlived the next startup")
+        assertFalse(oldFile.exists(), "the old layout's take audio outlived the next startup")
+        assertTrue(env.allDraftTextRows(project, 1).none { it.labelKey == "verse" }, "the old layout's rows outlived the next startup")
+        assertTrue(env.db.takeDao.fetchAll().any { it.filename == kept.name }, "the active layout's take was deleted")
+        assertTrue(kept.file.exists())
+    }
+
+    @Test
+    fun `startup settles a chapter left with an unsettled rechunk`() = runBlocking<Unit> {
+        val oldTake = env.addTake(project, 1, 1)
+        val oldFile = env.takeFile(oldTake)
+        val workbook = env.workbook(project)
+        env.chapter(workbook, 1).rechunk(twoChunks()).saved()
+        env.closeWorkbook(workbook)
+        assertNotNull(env.takeOrNull(oldTake), "nothing settled the rechunk before startup")
+
+        env.initializeTakesAsStartupDoes()
+
+        assertNull(env.takeOrNull(oldTake), "the old layout's take row survived startup")
+        assertFalse(oldFile.exists(), "the old layout's take audio survived startup")
+        assertTrue(env.allDraftTextRows(project, 1).none { it.labelKey == "verse" }, "the old layout's rows survived startup")
+        val reopened = env.chapter(env.workbook(project), 1)
+        assertEquals(listOf(1 to 10, 11 to 25), textRanges(reopened))
     }
 
     @Test

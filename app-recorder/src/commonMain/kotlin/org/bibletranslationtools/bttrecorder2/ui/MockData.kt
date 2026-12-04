@@ -16,7 +16,9 @@ import org.bibletranslationtools.otter.common.data.workbook.ChapterId
 import org.bibletranslationtools.otter.common.data.workbook.ChapterLayout
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.ChunkId
+import org.bibletranslationtools.otter.common.data.workbook.DraftId
 import org.bibletranslationtools.otter.common.data.workbook.ElementId
+import org.bibletranslationtools.otter.common.data.workbook.RechunkReceipt
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
@@ -123,7 +125,9 @@ object MockData {
             }
         },
         addChunk = { SaveResult.Saved(Unit) },
-        reset = { SaveResult.Saved(Unit) },
+        addDraft = { SaveResult.Saved(RechunkReceipt(previous = DraftId(1), next = DraftId(2))) },
+        activateDraft = { SaveResult.Saved(Unit) },
+        retireInactiveDrafts = { SaveResult.Saved(Unit) },
         id = ChapterId(sort)
     )
 
@@ -132,14 +136,18 @@ object MockData {
     /** Previews do not save: every change is refused. */
     private object PreviewStore : WorkbookStore {
         override suspend fun loadAudio(owner: ElementId) = AudioState.EMPTY
-        override suspend fun loadChunks(chapter: ChapterId) = ChapterLayout(chunks = emptyList())
+        override suspend fun loadChunks(chapter: ChapterId) = ChapterLayout(draft = null, chunks = emptyList())
         override suspend fun addTake(owner: ElementId, take: Take): Take = refuse()
         override suspend fun setSelected(owner: ElementId, take: TakeId?) = refuse()
         override suspend fun markDeleted(owner: ElementId, take: TakeId, on: LocalDate, clearSelection: Boolean) = refuse()
         override suspend fun restore(owner: ElementId, take: TakeId) = refuse()
         override suspend fun setChecking(owner: ElementId, take: TakeId, checking: TakeCheckingState) = refuse()
-        override suspend fun clearChunks(chapter: ChapterId, type: ContentType) = refuse()
         override suspend fun addChunks(chapter: ChapterId, rows: List<Content>) = refuse()
+        override suspend fun rechunk(chapter: ChapterId, rows: List<Content>): RechunkReceipt = refuse()
+        override suspend fun switchDraft(chapter: ChapterId, to: DraftId) = refuse()
+        override suspend fun retireInactiveDrafts(chapter: ChapterId, on: LocalDate) = refuse()
+        override suspend fun deleteInactiveDrafts(chapter: ChapterId) = refuse()
+        override suspend fun chaptersWithDrafts(): List<ChapterId> = emptyList()
 
         private fun refuse(): Nothing = throw UnsupportedOperationException("Previews do not save.")
     }

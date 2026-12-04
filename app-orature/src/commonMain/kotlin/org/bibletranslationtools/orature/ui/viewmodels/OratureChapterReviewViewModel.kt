@@ -465,6 +465,8 @@ class OratureChapterReviewViewModel(
                         setUndoCallback { reloadFromSelectedTake(chap) }
                         setRedoCallback { reloadFromSelectedTake(chap) }
                     }
+                    // In the same history as the marker edits, so undo and redo keep their order:
+                    // undoing the edit brings back the take the markers before it were placed on.
                     if (saveMessages.report(actionHistory.execute(action)) is SaveResult.Saved) {
                         onUndoableAction()
                     } else {

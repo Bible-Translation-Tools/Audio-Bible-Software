@@ -20,7 +20,6 @@ import org.bibletranslationtools.orature.services.OratureSaveMessages
 import org.bibletranslationtools.orature.services.OratureWorkbookDataStore
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.audio.DEFAULT_SAMPLE_RATE
-import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
@@ -33,6 +32,7 @@ import org.bibletranslationtools.otter.common.device.AudioRecorderConnectionFact
 import org.bibletranslationtools.otter.common.device.AudioSpec
 import org.bibletranslationtools.otter.common.device.IAudioPlayer
 import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
+import org.bibletranslationtools.otter.common.domain.content.TakeFiles
 import org.bibletranslationtools.otter.common.domain.content.WorkbookFileNamerBuilder
 import org.bibletranslationtools.otter.common.domain.translation.TranslationTakeDeleteAction
 import org.bibletranslationtools.otter.common.domain.translation.TranslationTakeRecordAction
@@ -121,8 +121,9 @@ class OratureBlindDraftViewModel(
     private var takePlayer: IAudioPlayer? = null
     private var positionTickerJob: Job? = null
 
-    // Take select/delete/record are undoable (JVM: BlindDraftViewModel.actionHistory). The page header's
-    // undo/redo route here while Blind Draft is active (JVM: writes translationViewModel can-undo/redo).
+    // Take select/delete/record are undoable (JVM: BlindDraftViewModel.actionHistory), per chunk. The
+    // page header's undo/redo route here while Blind Draft is active (JVM: writes translationViewModel
+    // can-undo/redo).
     private val actionHistory = UndoableChangeHistory()
 
     // External-editor plugin support (JVM: edit-take-in-plugin). Desktop-only.
@@ -287,8 +288,10 @@ class OratureBlindDraftViewModel(
 
     private fun onChunk(chunk: Chunk?) {
         stopAll()
-        // Undo history is per-chunk (JVM: actionHistory.clear() on chunk change).
-        if (chunk?.sort != activeChunk?.sort) {
+        // Undo history is per-chunk (JVM: actionHistory.clear() on chunk change). A new object for
+        // the same chunk (its layout was reloaded by a rechunk undo) counts as a change: the history's
+        // entries act on the old object.
+        if (chunk !== activeChunk) {
             actionHistory.clear()
             if (docked) translationVm.updateChunkUndoRedo(canUndo = false, canRedo = false)
         }
@@ -457,8 +460,7 @@ class OratureBlindDraftViewModel(
         val takeNumber = chunk.audio.getNewTakeNumber()
         val namer = WorkbookFileNamerBuilder.createFileNamer(wb, chapter, chunk, chunk, wb.sourceMetadataSlug)
         val dir = wb.projectFilesAccessor.audioDir.resolve(namer.formatChapterNumber()).apply { mkdirs() }
-        val name = namer.generateName(takeNumber, AudioFileFormat.WAV)
-        return Take(name, dir.resolve(name), takeNumber, MimeType.WAV, LocalDate.now())
+        return TakeFiles.reserve(dir, takeNumber) { namer.generateName(it, AudioFileFormat.WAV) }.toTake()
     }
 
     /**

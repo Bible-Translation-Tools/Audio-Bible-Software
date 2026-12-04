@@ -11,7 +11,9 @@ import org.bibletranslationtools.otter.common.data.workbook.ChapterId
 import org.bibletranslationtools.otter.common.data.workbook.ChapterLayout
 import org.bibletranslationtools.otter.common.data.workbook.ChunkId
 import org.bibletranslationtools.otter.common.data.workbook.ChunkRecord
+import org.bibletranslationtools.otter.common.data.workbook.DraftId
 import org.bibletranslationtools.otter.common.data.workbook.ElementId
+import org.bibletranslationtools.otter.common.data.workbook.RechunkReceipt
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.data.workbook.TakeId
@@ -61,6 +63,7 @@ class SqlWorkbookStore(
             .filter { (it.type_fk == text || it.type_fk == title) && !it.bridged }
         val takesByRow = takeDao.fetchByCollectionId(chapter.raw, includeDeleted = true).groupBy { it.contentFk }
         ChapterLayout(
+            draft = contentDao.activeDraft(chapter.raw)?.let(::DraftId),
             chunks = rows.map { row ->
                 ChunkRecord(
                     id = ChunkId(row.id),
@@ -134,36 +137,76 @@ class SqlWorkbookStore(
         }
     }
 
-    override suspend fun clearChunks(chapter: ChapterId, type: ContentType) {
+    override suspend fun addChunks(chapter: ChapterId, rows: List<Content>) {
+        writer.write { insertLinked(chapter, rows, draft = contentDao.activeDraft(chapter.raw)) }
+    }
+
+    override suspend fun rechunk(chapter: ChapterId, rows: List<Content>): RechunkReceipt = writer.write {
+        val text = database.contentTypeDao.fetchId(ContentType.TEXT)
+        val drafts = contentDao.fetchAllDraftsByCollectionId(chapter.raw).filter { it.type_fk == text }.map { it.draftNumber }
+        val active = contentDao.activeDraft(chapter.raw)
+        // While a chapter has one layout, its newest draft number names it. A chapter with no chunks
+        // yet gets a number for its empty layout, so that undoing its first chunking goes back to it.
+        val top = (drafts + listOfNotNull(active)).maxOrNull() ?: 0
+        val previous = active ?: drafts.maxOrNull() ?: (top + 1)
+        val next = maxOf(top, previous) + 1
+        insertLinked(chapter, rows, draft = next)
+        contentDao.setActiveDraft(chapter.raw, next)
+        RechunkReceipt(DraftId(previous), DraftId(next))
+    }
+
+    override suspend fun switchDraft(chapter: ChapterId, to: DraftId) = writer.write {
+        contentDao.setActiveDraft(chapter.raw, to.raw)
+    }
+
+    override suspend fun retireInactiveDrafts(chapter: ChapterId, on: LocalDate) = writer.write {
+        val active = contentDao.activeDraft(chapter.raw) ?: return@write
+        val text = database.contentTypeDao.fetchId(ContentType.TEXT)
+        contentDao.fetchAllDraftsByCollectionId(chapter.raw)
+            .filter { it.type_fk == text && it.draftNumber != active }
+            .flatMap { takeDao.fetchByContentId(it.id) }
+            .forEach { takeDao.updateDeleted(it.id, on.toString()) }
+    }
+
+    override suspend fun deleteInactiveDrafts(chapter: ChapterId) {
         val files = writer.write {
-            val typeId = database.contentTypeDao.fetchId(type)
-            val takes = takeDao.fetchByCollectionId(chapter.raw, includeDeleted = true)
-                .filter { take -> contentDao.fetchById(take.contentFk).type_fk == typeId }
+            val active = contentDao.activeDraft(chapter.raw) ?: return@write emptyList()
+            val text = database.contentTypeDao.fetchId(ContentType.TEXT)
+            val inactive = contentDao.fetchAllDraftsByCollectionId(chapter.raw)
+                .filter { it.type_fk == text && it.draftNumber != active }
+            // Takes are deleted explicitly: databases migrated from before version 13 have no
+            // take-to-content cascade.
+            val takes = inactive.flatMap { takeDao.fetchByContentId(it.id, includeDeleted = true) }
             takes.forEach { takeDao.delete(it) }
-            contentDao.deleteForCollection(database.collectionDao.fetchById(chapter.raw), typeId)
+            inactive.forEach { contentDao.delete(it) }
+            // One layout is left, so all of the chapter's rows are current again.
+            contentDao.clearActiveDraft(chapter.raw)
             takes.map { File(it.filepath) }
         }
         // Files after rows: a file left behind by a failure here is harmless, a row pointing at a
         // deleted file is not.
         withContext(Dispatchers.IO) {
             files.forEach { file ->
-                if (file.exists() && !file.delete()) logger.warn("Could not delete the audio of a cleared take: $file")
+                if (file.exists() && !file.delete()) logger.warn("Could not delete the audio of a settled draft's take: $file")
             }
         }
     }
 
-    override suspend fun addChunks(chapter: ChapterId, rows: List<Content>) {
-        writer.write {
-            val sources = database.collectionDao.fetchById(chapter.raw).sourceFk
-                ?.let { contentDao.fetchByCollectionId(it) }
-                .orEmpty()
-            rows.forEach { content ->
-                val id = contentDao.insert(contentMapper.mapToEntity(content, chapter.raw).apply { collectionFk = chapter.raw })
-                content.id = id
-                val type = database.contentTypeDao.fetchId(content.type)
-                sources.filter { it.labelKey == content.labelKey && it.type_fk == type }
-                    .forEach { contentDao.linkDerivative(id, it.id) }
-            }
+    override suspend fun chaptersWithDrafts(): List<ChapterId> =
+        withContext(Dispatchers.IO) { contentDao.chaptersWithDrafts().map(::ChapterId) }
+
+    /** Inserts [rows] into [chapter], each linked to its source row; under [draft] when one is given. */
+    private fun insertLinked(chapter: ChapterId, rows: List<Content>, draft: Int?) {
+        val sources = database.collectionDao.fetchById(chapter.raw).sourceFk
+            ?.let { contentDao.fetchByCollectionId(it) }
+            .orEmpty()
+        rows.forEach { content ->
+            draft?.let { content.draftNumber = it }
+            val id = contentDao.insert(contentMapper.mapToEntity(content, chapter.raw).apply { collectionFk = chapter.raw })
+            content.id = id
+            val type = database.contentTypeDao.fetchId(content.type)
+            sources.filter { it.labelKey == content.labelKey && it.type_fk == type }
+                .forEach { contentDao.linkDerivative(id, it.id) }
         }
     }
 

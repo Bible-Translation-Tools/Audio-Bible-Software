@@ -71,14 +71,12 @@ class CreateChunks(
         workbook: Workbook,
         chapter: Chapter,
         chunks: List<AudioCue>
-    ): SaveResult<Unit> = withContext(Dispatchers.IO) {
+    ): List<Content> = withContext(Dispatchers.IO) {
         val projectSlug = workbook.target.slug
         val chapterNumber = chapter.sort
 
         logger.info("Creating ${chunks.size} user defined chunks for project: $projectSlug chapter: $chapterNumber")
-        val chunksToAdd = buildChunkContent(workbook, chapterNumber, chunks)
-        writeChunkFile(workbook, chapterNumber, chunksToAdd)
-        chapter.addChunkSuspend(chunksToAdd)
+        buildChunkContent(workbook, chapterNumber, chunks)
     }
 
     /**
@@ -281,7 +279,7 @@ class CreateChunks(
         return verses
     }
 
-    private fun writeChunkFile(
+    fun writeChunkFile(
         workbook: Workbook,
         chapterNumber: Int,
         chunksToAdd: List<Content>

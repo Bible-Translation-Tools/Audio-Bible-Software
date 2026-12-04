@@ -33,7 +33,22 @@ import org.bibletranslationtools.otter.common.persistence.entities.ContentEntity
  * omitted; they are handled elsewhere.
  */
 interface ContentDao {
+    /** The chapter's rows; text rows only of its active chunk layout. */
     fun fetchByCollectionId(collectionId: Int): List<ContentEntity>
+
+    /** Every row of the collection, text rows of every chunk layout included. */
+    fun fetchAllDraftsByCollectionId(collectionId: Int): List<ContentEntity>
+
+    /** The chapter's active chunk layout (draft number), or null while it has only one. */
+    fun activeDraft(chapterId: Int): Int?
+
+    fun setActiveDraft(chapterId: Int, draft: Int)
+
+    /** Forgets the chapter's active draft: it has one chunk layout again, all of it current. */
+    fun clearActiveDraft(chapterId: Int)
+
+    /** Chapters that record an active draft: a rechunk not settled yet, so they may have inactive layouts. */
+    fun chaptersWithDrafts(): List<Int>
     fun fetchByCollectionIdAndStart(
         collectionId: Int,
         start: Int,

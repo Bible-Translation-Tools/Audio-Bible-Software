@@ -50,6 +50,7 @@ import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionFi
 import org.bibletranslationtools.otter.common.persistence.entities.EditionFingerprintEntity
 import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.otter.common.initialization.InitializeVersification
+import org.bibletranslationtools.otter.common.initialization.InitializeTakeRepository
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.SourceStructureFindings
 import org.bibletranslationtools.otter.common.persistence.DesktopDirectoryProvider
 import org.bibletranslationtools.otter.common.persistence.database.dao.DaoProvider
@@ -555,10 +556,27 @@ class IntegrationEnvironment private constructor(
         return Take(name = file.name, file = file, number = number, format = MimeType.WAV, createdTimestamp = LocalDate.now())
     }
 
+    /** Every text row of chapter [sort] of [project], inactive chunk layouts included. */
+    fun allDraftTextRows(project: Collection, sort: Int): List<ContentEntity> {
+        val textType = db.contentTypeDao.fetchId(ContentType.TEXT)
+        return db.contentDao.fetchAllDraftsByCollectionId(projectChapter(project, sort).id).filter { it.type_fk == textType }
+    }
+
     /** The startup purge of soft-deleted takes, as `InitializeTakeRepository` runs it. */
     fun purgeDeletedTakesAsStartupDoes() {
         koin.get<org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository>()
             .deleteExpiredTakes().blockingAwait()
+    }
+
+    /**
+     * The whole startup take clean-up, `InitializeTakeRepository`: chapters left with unsettled chunk
+     * layouts are settled, then missing and soft-deleted takes are removed.
+     */
+    fun initializeTakesAsStartupDoes() {
+        Observable.create<ProgressStatus> { emitter ->
+            koin.get<InitializeTakeRepository>().exec(emitter).blockingAwait()
+            emitter.onComplete()
+        }.blockingSubscribe()
     }
 
     fun content(contentId: Int) = db.contentDao.fetchById(contentId)

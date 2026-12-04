@@ -26,7 +26,6 @@ import org.bibletranslationtools.shared.audio.engine.WaveformPeakCache
 import org.bibletranslationtools.shared.audio.engine.buildPeakCache
 import org.bibletranslationtools.otter.common.audio.DEFAULT_SAMPLE_RATE
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
-import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
@@ -41,6 +40,7 @@ import org.bibletranslationtools.otter.common.device.AudioPlayerEvent
 import org.bibletranslationtools.otter.common.device.IAudioPlayer
 import org.bibletranslationtools.shared.audio.engine.PlaybackDisplayPosition
 import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
+import org.bibletranslationtools.otter.common.domain.content.TakeFiles
 import org.bibletranslationtools.otter.common.domain.content.WorkbookFileNamerBuilder
 import org.bibletranslationtools.otter.common.domain.translation.TranslationTakeApproveAction
 import org.bibletranslationtools.otter.common.recorder.ActiveRecordingRenderer
@@ -48,7 +48,6 @@ import org.bibletranslationtools.otter.common.recorder.WavFileWriter
 import org.bibletranslationtools.orature.plugins.PluginCapability
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import java.time.LocalDate
 
 
 /** UI state for the Peer Edit step (JVM: `PeerEditViewModel`). */
@@ -135,6 +134,8 @@ class OraturePeerEditViewModel(
     private val recordingActiveFlow = MutableStateFlow(false)
     private val emptyWave = FloatArray(RECORD_WIDTH * 2)
 
+    // Confirming a chunk is undoable, per chunk; the page header's undo/redo route here while Peer
+    // Edit is active.
     private val actionHistory = UndoableChangeHistory()
 
     // Waveform providers read by the screen each display frame.
@@ -191,7 +192,9 @@ class OraturePeerEditViewModel(
 
     private fun onChunk(chunk: Chunk?) {
         stopAll()
-        if (chunk?.sort != activeChunk?.sort) {
+        // Undo history is per-chunk. A new object for the same chunk (its layout was reloaded by a
+        // rechunk undo) counts as a change: the history's entries act on the old object.
+        if (chunk !== activeChunk) {
             actionHistory.clear()
             if (docked) translationVm.updateChunkUndoRedo(canUndo = false, canRedo = false)
         }
@@ -393,8 +396,7 @@ class OraturePeerEditViewModel(
         val takeNumber = chunk.audio.getNewTakeNumber()
         val namer = WorkbookFileNamerBuilder.createFileNamer(wb, chapter, chunk, chunk, wb.sourceMetadataSlug)
         val dir = wb.projectFilesAccessor.audioDir.resolve(namer.formatChapterNumber()).apply { mkdirs() }
-        val name = namer.generateName(takeNumber, AudioFileFormat.WAV)
-        return Take(name, dir.resolve(name), takeNumber, MimeType.WAV, LocalDate.now())
+        return TakeFiles.reserve(dir, takeNumber) { namer.generateName(it, AudioFileFormat.WAV) }.toTake()
     }
 
     /** Re-record into a new take with the configured external recorder, else native (JVM:

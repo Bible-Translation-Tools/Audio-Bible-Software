@@ -20,6 +20,8 @@ package org.bibletranslationtools.otter.common.data.workbook
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
@@ -29,6 +31,8 @@ import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.content.Recordable
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
+import org.bibletranslationtools.otter.common.domain.model.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
 
 class Chapter(
@@ -40,7 +44,9 @@ class Chapter(
     override val subtreeResources: List<ResourceMetadata>,
     private val loadChunks: suspend () -> List<Chunk>,
     private val addChunk: suspend (List<Content>) -> SaveResult<Unit>,
-    private val reset: suspend () -> SaveResult<Unit>,
+    private val addDraft: suspend (List<Content>) -> SaveResult<RechunkReceipt>,
+    private val activateDraft: suspend (DraftId) -> SaveResult<Unit>,
+    private val retireInactiveDrafts: suspend () -> SaveResult<Unit>,
     val id: ChapterId
 ) : BookElement, BookElementContainer, Recordable {
 
@@ -87,14 +93,67 @@ class Chapter(
         }
     }
 
-    /** Deletes the chapter's chunks and their takes; memory changes only when that was saved. */
-    suspend fun resetSuspend(): SaveResult<Unit> = lock.withLockNonCancellable {
-        reset().also {
+    /**
+     * Replaces the chapter's chunks with [rows], as a new layout, in one transaction. The previous
+     * layout and its takes are kept, inactive, so this can be undone with [switchDraft] until
+     * [settle] runs. Chunks of the previous layout are retired. Memory changes only when it was saved.
+     */
+    suspend fun rechunk(rows: List<Content>): SaveResult<RechunkReceipt> = lock.withLockNonCancellable {
+        addDraft(rows).also {
             if (it is SaveResult.Saved) {
-                loadedChunks.value = emptyList()
+                loadedChunks.value = loadChunks()
                 loaded = true
             }
         }
+    }
+
+    /** Makes [to] the active layout: undo and redo of a rechunk. The other layout's chunks are retired. */
+    suspend fun switchDraft(to: DraftId): SaveResult<Unit> = lock.withLockNonCancellable {
+        activateDraft(to).also {
+            if (it is SaveResult.Saved) {
+                loadedChunks.value = loadChunks()
+                loaded = true
+            }
+        }
+    }
+
+    // The chapter's undo history of rechunks, made and undone from the Chunking step: a rechunk stays
+    // undoable while the user moves between the chapter's steps. Recording steps keep their own
+    // per-chunk histories. Its own lock: a change saves through the chunks' lock and the workbook's
+    // writer, neither of which is reentrant. A change, once started, finishes with its entry even if
+    // the caller is cancelled: a rechunk saved without one could not be undone.
+    private val historyLock = Mutex()
+    private val history = UndoableChangeHistory()
+    private val _canUndo = MutableStateFlow(false)
+    private val _canRedo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
+    /** Runs [change] and, once it is saved, adds it to the chapter's undo history. */
+    suspend fun execute(change: UndoableChange): SaveResult<Unit> =
+        historyLock.withLockNonCancellable { history.execute(change).also { publishHistory() } }
+
+    suspend fun undo(): SaveResult<Unit> = historyLock.withLockNonCancellable { history.undo().also { publishHistory() } }
+
+    suspend fun redo(): SaveResult<Unit> = historyLock.withLockNonCancellable { history.redo().also { publishHistory() } }
+
+    /** The change the next [undo] would undo, if any. */
+    fun peekUndo(): UndoableChange? = history.peekUndo()
+
+    /**
+     * Ends the chapter's undo history and marks the takes of every layout but the active one deleted:
+     * what makes a rechunk stick. Nothing is deleted: startup deletes the inactive layouts, with their
+     * rows and files. Called when the user leaves the chapter.
+     */
+    suspend fun settle(): SaveResult<Unit> = historyLock.withLockNonCancellable {
+        history.clear()
+        publishHistory()
+        retireInactiveDrafts()
+    }
+
+    private fun publishHistory() {
+        _canUndo.value = history.canUndo()
+        _canRedo.value = history.canRedo()
     }
 
     override val textItem

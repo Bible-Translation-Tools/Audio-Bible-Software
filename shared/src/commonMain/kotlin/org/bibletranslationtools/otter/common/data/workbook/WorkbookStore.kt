@@ -43,15 +43,40 @@ interface WorkbookStore {
     /** Sets [owner]'s [take]'s checking status and the checksum it was given for. */
     suspend fun setChecking(owner: ElementId, take: TakeId, checking: TakeCheckingState)
 
-    /**
-     * Deletes [chapter]'s rows of [type] and their takes' rows in one transaction, then the takes'
-     * audio files.
-     */
-    suspend fun clearChunks(chapter: ChapterId, type: ContentType = ContentType.TEXT)
-
-    /** Adds [rows] to [chapter], linked to their source rows, in one transaction. */
+    /** Adds [rows] to [chapter]'s active chunk layout, linked to their source rows, in one transaction. */
     suspend fun addChunks(chapter: ChapterId, rows: List<Content>)
+
+    /**
+     * Adds [rows] as a new chunk layout (draft) of [chapter], linked to their source rows, and makes it
+     * the active one, in one transaction. The previous layout's rows and takes are kept, inactive, so
+     * the rechunk can be undone with [switchDraft].
+     */
+    suspend fun rechunk(chapter: ChapterId, rows: List<Content>): RechunkReceipt
+
+    /** Makes [to] the active chunk layout of [chapter]; nothing is deleted. */
+    suspend fun switchDraft(chapter: ChapterId, to: DraftId)
+
+    /**
+     * Marks the takes of every chunk layout of [chapter] but the active one deleted [on] that date,
+     * in one transaction, deleting nothing: what makes a rechunk stick while the app runs. The takes
+     * then leave backups like any deleted take, and [deleteInactiveDrafts] removes the layouts, rows
+     * and files at the next startup.
+     */
+    suspend fun retireInactiveDrafts(chapter: ChapterId, on: LocalDate)
+
+    /**
+     * Deletes every chunk layout of [chapter] except the active one: their rows and their takes' rows
+     * in one transaction, then the takes' audio files. The chapter then has one layout again. Run at
+     * startup, when no workbook is open.
+     */
+    suspend fun deleteInactiveDrafts(chapter: ChapterId)
+
+    /** Chapters that may have inactive chunk layouts, for the clean-up at startup. */
+    suspend fun chaptersWithDrafts(): List<ChapterId>
 }
+
+/** The layouts before and after a rechunk: what undo and redo switch between. */
+data class RechunkReceipt(val previous: DraftId, val next: DraftId)
 
 /** An element's takes and its selection, as one value: the two must always agree. */
 data class AudioState(
@@ -66,8 +91,12 @@ data class AudioState(
     }
 }
 
-/** One chunk layout of a chapter, as storage holds it. */
+/**
+ * One chunk layout of a chapter, as storage holds it. [draft] is the active layout's draft, or null
+ * while the chapter has only one layout, all of it current.
+ */
 data class ChapterLayout(
+    val draft: DraftId?,
     val chunks: List<ChunkRecord>
 )
 
