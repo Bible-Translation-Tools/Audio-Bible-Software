@@ -247,6 +247,27 @@ fun OratureTranslationScreen(
                 text = { Text(err.message) }
             )
         }
+        // Re-chunk data-loss warning (JVM: `ChunkingViewModel.requestToNavigate`'s ConfirmDialog):
+        // moving forward out of Chunking with unsaved chunk edits replaces this chapter's layout, and
+        // its recordings are lost once the rechunk sticks. Cancelling keeps the edits unsaved so they
+        // can be undone and the takes kept.
+        if (uiState.pendingChunkNavStep != null) {
+            AlertDialog(
+                onDismissRequest = viewModel::cancelPendingChunkNav,
+                confirmButton = {
+                    TextButton(onClick = viewModel::confirmPendingChunkNav) {
+                        Text(stringResource(Res.string.`continue`))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = viewModel::cancelPendingChunkNav) {
+                        Text(stringResource(Res.string.cancel))
+                    }
+                },
+                title = { Text(stringResource(Res.string.warning)) },
+                text = { Text(stringResource(Res.string.rechunk_data_loss_warning)) }
+            )
+        }
         // Undoing a rechunk that recordings were made into since: the earlier layout becomes active
         // again, and the recordings stay with the newer one, which is deleted when the user leaves
         // the chapter unless they redo first. Cancelling keeps the rechunk.

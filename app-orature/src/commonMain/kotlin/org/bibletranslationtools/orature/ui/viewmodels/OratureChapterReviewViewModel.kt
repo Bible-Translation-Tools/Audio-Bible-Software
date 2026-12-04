@@ -465,12 +465,10 @@ class OratureChapterReviewViewModel(
                         setUndoCallback { reloadFromSelectedTake(chap) }
                         setRedoCallback { reloadFromSelectedTake(chap) }
                     }
-                    // The edit saves take changes, so it goes in the chapter's undo history. The marker
-                    // edits before it were saved into the take it replaced, and the markers reload
-                    // from the new take, so they leave this step's history: undo keeps time order.
-                    if (saveMessages.report(chap.execute(action)) is SaveResult.Saved) {
-                        actionHistory.clear()
-                        if (docked) translationVm.updateChunkUndoRedo(canUndo = false, canRedo = false)
+                    // In the same history as the marker edits, so undo and redo keep their order:
+                    // undoing the edit brings back the take the markers before it were placed on.
+                    if (saveMessages.report(actionHistory.execute(action)) is SaveResult.Saved) {
+                        onUndoableAction()
                     } else {
                         // A failed save leaves no undo entry, so put the take from before the edit
                         // back, as when the plugin is cancelled. Main's edit could not fail part way.
@@ -753,7 +751,7 @@ class OratureChapterReviewViewModel(
     }
 }
 
-/** A marker edit in this step's [UndoableChangeHistory] of unsaved edits. */
+/** A marker edit in the same history as the take edits, so undo and redo keep their order. */
 private class MarkerChange(private val action: IUndoable) : UndoableChange {
     override suspend fun execute(): SaveResult<Unit> = SaveResult.Saved(action.execute())
     override suspend fun undo(): SaveResult<Unit> = SaveResult.Saved(action.undo())
