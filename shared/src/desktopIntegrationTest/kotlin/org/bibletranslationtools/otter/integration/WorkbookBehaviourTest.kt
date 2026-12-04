@@ -6,12 +6,13 @@ import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -82,7 +83,9 @@ class WorkbookBehaviourTest {
         val take = env.workbookTake(workbook, 1, 1, verseOne)
         val verseTwo = env.verseChunk(workbook, 1, 2)
 
-        assertFailsWith<IllegalStateException> { verseTwo.audio.selectTake(take) }
+        val result = verseTwo.audio.selectTake(take)
+
+        assertIs<SaveResult.Failed>(result)
 
         assertNull(verseTwo.audio.getSelectedTake(), "a refused change still showed in memory")
         assertNull(env.selectedTakeOn(project, 1, 2), "another row's take was selected")
