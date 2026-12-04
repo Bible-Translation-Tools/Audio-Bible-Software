@@ -18,6 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.persistence.repositories
 
+import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
 import io.reactivex.Completable
 import io.reactivex.Maybe
 import io.reactivex.Single
@@ -53,6 +54,7 @@ import java.time.LocalDateTime
 
 class CollectionRepository(
     private val database: DaoProvider,
+    private val databaseWriter: DatabaseWriter,
     private val directoryProvider: IResourceContainerDirectories,
     private val collectionMapper: CollectionMapper,
     private val metadataMapper: ResourceMetadataMapper,
@@ -80,44 +82,49 @@ class CollectionRepository(
             .doOnError { e ->
                 log.error("Error in delete for collection $obj", e)
             }
-            .subscribeOn(Schedulers.io())
+            .subscribeOn(databaseWriter.scheduler)
     }
 
     override fun deleteProject(project: Collection, deleteAudio: Boolean): Completable {
-        return Completable
-            .fromAction {
+        return Maybe
+            .fromCallable<File> {
                 // 1. Delete the project collection from the database. The associated chunks, takes, and links
                 //    should be cascade deleted
                 collectionDao.delete(collectionMapper.mapToEntity(project))
                 // 2. Load the resource container
-                val metadata = project.resourceContainer
-                if (metadata != null) {
-                    try {
-                        ResourceContainer.load(metadata.path).use { container ->
-                            // 3. Remove the project from the manifest
-                            container.manifest.projects = container
-                                .manifest
-                                .projects
-                                .filter { it.identifier != project.slug }
-                            // 4a. If the manifest has more projects, write out the new manifest
-                            if (container.manifest.projects.isNotEmpty()) {
-                                container.writeManifest()
-                            } else {
-                                // 4b. If the manifest has no projects left,
-                                // delete the RC folder and the metadata from the database
-                                metadata.path.deleteRecursively()
-                                metadataDao.delete(metadataMapper.mapToEntity(metadata))
-                            }
+                val metadata = project.resourceContainer ?: return@fromCallable null
+                try {
+                    ResourceContainer.load(metadata.path).use { container ->
+                        // 3. Remove the project from the manifest
+                        container.manifest.projects = container
+                            .manifest
+                            .projects
+                            .filter { it.identifier != project.slug }
+                        // 4a. If the manifest has more projects, write out the new manifest
+                        if (container.manifest.projects.isNotEmpty()) {
+                            container.writeManifest()
+                            null
+                        } else {
+                            // 4b. If the manifest has no projects left, delete the metadata from
+                            // the database; the RC folder goes after the write queue is released.
+                            metadataDao.delete(metadataMapper.mapToEntity(metadata))
+                            metadata.path
                         }
-                    } catch (e: Exception) {
-                        log.info("Delete project - Manifest doesn't exist, no changes committed for ${project.slug}")
                     }
+                } catch (e: Exception) {
+                    log.info("Delete project - Manifest doesn't exist, no changes committed for ${project.slug}")
+                    null
                 }
             }
+            .subscribeOn(databaseWriter.scheduler)
+            // The folder can hold a project's audio and take minutes to delete; saves elsewhere
+            // must not wait behind it. Rows first, then files, as everywhere else.
+            .observeOn(Schedulers.io())
+            .doOnSuccess { folder -> folder.deleteRecursively() }
+            .ignoreElement()
             .doOnError { e ->
                 log.error("Error in delete project, collection: $project, deleteAudio: $deleteAudio", e)
             }
-            .subscribeOn(Schedulers.io())
     }
 
     override fun deleteResources(project: Collection, deleteAudio: Boolean): Completable {
@@ -130,7 +137,7 @@ class CollectionRepository(
             .doOnError { e ->
                 log.error("Error in deleteResources for collection: $project, deleteAudio: $deleteAudio", e)
             }
-            .subscribeOn(Schedulers.io())
+            .subscribeOn(databaseWriter.scheduler)
     }
 
     override fun collectionsWithoutTakes(project: Collection): Single<List<Collection>> {
@@ -359,7 +366,7 @@ class CollectionRepository(
             .doOnError { e ->
                 log.error("Error in update source for collection: $collection, new source: $newSource", e)
             }
-            .subscribeOn(Schedulers.io())
+            .subscribeOn(databaseWriter.scheduler)
     }
 
     override fun updateParent(collection: Collection, newParent: Collection): Completable {
@@ -372,7 +379,7 @@ class CollectionRepository(
             .doOnError { e ->
                 log.error("Error in updateParent for collection: $collection, new parent: $collection", e)
             }
-            .subscribeOn(Schedulers.io())
+            .subscribeOn(databaseWriter.scheduler)
     }
 
     override fun insert(collection: Collection): Single<Int> {
@@ -383,7 +390,7 @@ class CollectionRepository(
             .doOnError { e ->
                 log.error("Error in insert for collection: $collection", e)
             }
-            .subscribeOn(Schedulers.io())
+            .subscribeOn(databaseWriter.scheduler)
     }
 
     override fun update(obj: Collection): Completable {
@@ -396,7 +403,7 @@ class CollectionRepository(
             .doOnError { e ->
                 log.error("Error in update for collection: $obj", e)
             }
-            .subscribeOn(Schedulers.io())
+            .subscribeOn(databaseWriter.scheduler)
     }
 
     override fun deriveProjects(
@@ -488,7 +495,7 @@ class CollectionRepository(
                 }
                 log.error("End Metadata", e)
             }
-            .subscribeOn(Schedulers.io())
+            .subscribeOn(databaseWriter.scheduler)
     }
 
     /** Adds project book [book] to derived container [derived]'s manifest, if it isn't listed yet. */
