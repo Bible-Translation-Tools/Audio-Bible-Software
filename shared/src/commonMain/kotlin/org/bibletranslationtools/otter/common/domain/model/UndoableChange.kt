@@ -1,5 +1,7 @@
 package org.bibletranslationtools.otter.common.domain.model
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import java.util.ArrayDeque
 import java.util.Deque
@@ -32,41 +34,53 @@ suspend fun inOrder(vararg steps: suspend () -> SaveResult<*>): SaveResult<Unit>
 /**
  * The undo and redo history of [UndoableChange]s. A change moves between the stacks only when its
  * step was saved, so an undo that failed to save stays undoable instead of vanishing.
+ *
+ * Steps run one at a time, as main's synchronous history did: a second undo, or a change made
+ * while an undo is saving, waits for the first to finish. A [clear] while a step runs wins: the
+ * step's change is not put back on either stack.
  */
 class UndoableChangeHistory {
     private val undoStack: Deque<UndoableChange> = ArrayDeque()
     private val redoStack: Deque<UndoableChange> = ArrayDeque()
+    private val lock = Mutex()
 
-    suspend fun execute(change: UndoableChange): SaveResult<Unit> {
+    /** Counts [clear]s, so a step can tell the history was cleared while it ran. */
+    private var generation = 0
+
+    suspend fun execute(change: UndoableChange): SaveResult<Unit> = lock.withLock {
+        val started = generation
         val result = change.execute()
-        if (result is SaveResult.Saved) {
+        if (result is SaveResult.Saved && started == generation) {
             undoStack.push(change)
             redoStack.clear()
         }
-        return result
+        result
     }
 
-    suspend fun undo(): SaveResult<Unit> {
-        val change = undoStack.peek() ?: return SaveResult.Saved(Unit)
+    suspend fun undo(): SaveResult<Unit> = lock.withLock {
+        val change = undoStack.peek() ?: return@withLock SaveResult.Saved(Unit)
+        val started = generation
         val result = change.undo()
-        if (result is SaveResult.Saved) {
+        if (result is SaveResult.Saved && started == generation) {
             undoStack.pop()
             redoStack.push(change)
         }
-        return result
+        result
     }
 
-    suspend fun redo(): SaveResult<Unit> {
-        val change = redoStack.peek() ?: return SaveResult.Saved(Unit)
+    suspend fun redo(): SaveResult<Unit> = lock.withLock {
+        val change = redoStack.peek() ?: return@withLock SaveResult.Saved(Unit)
+        val started = generation
         val result = change.redo()
-        if (result is SaveResult.Saved) {
+        if (result is SaveResult.Saved && started == generation) {
             redoStack.pop()
             undoStack.push(change)
         }
-        return result
+        result
     }
 
     fun clear() {
+        generation++
         undoStack.clear()
         redoStack.clear()
     }
