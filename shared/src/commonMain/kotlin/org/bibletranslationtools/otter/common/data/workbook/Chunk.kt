@@ -57,12 +57,12 @@ class Chunk(
      */
     suspend fun checkingStatus(): CheckingStatus {
         val take = audio.getSelectedTake() ?: return CheckingStatus.UNCHECKED
-        if (take.checkingState.checksum == take.checksum()) {
-            return take.checkingState.status
+        if (take.checking.checksum == take.checksum()) {
+            return take.checking.status
         }
         // Saved once: an unchecked status with no checksum is already the reset state. Saving it
         // again on every read would re-emit the take to observers that read the status again.
-        if (take.checkingState != UNCHECKED) {
+        if (take.checking != UNCHECKED) {
             audio.setChecking(take, UNCHECKED)
         }
         return CheckingStatus.UNCHECKED

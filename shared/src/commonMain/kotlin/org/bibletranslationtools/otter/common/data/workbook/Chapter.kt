@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.*
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
@@ -41,7 +40,8 @@ class Chapter(
     override val subtreeResources: List<ResourceMetadata>,
     private val loadChunks: suspend () -> List<Chunk>,
     private val addChunk: suspend (List<Content>) -> SaveResult<Unit>,
-    private val reset: suspend () -> SaveResult<Unit>
+    private val reset: suspend () -> SaveResult<Unit>,
+    val id: ChapterId
 ) : BookElement, BookElementContainer, Recordable {
 
     override val contentType: ContentType = ContentType.META
@@ -116,30 +116,13 @@ class Chapter(
         }
     }
 
-    override fun hashCode(): Int {
-        return Objects.hash(
-            sort,
-            title,
-            label,
-            contentType
-        )
-    }
+    override fun hashCode(): Int = id.hashCode()
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        if (javaClass != other?.javaClass) return false
-
-        other as Chapter
-
-        if (sort != other.sort) return false
-        if (title != other.title) return false
-        if (label != other.label) return false
-        if (contentType != other.contentType) return false
-
-        return true
+        if (other !is Chapter) return false
+        return id == other.id
     }
 
-    override fun toString(): String {
-        return "Chapter(sort=$sort, title=$title, label=$label, textItem=$textItem, contentType=$contentType)"
-    }
+    override fun toString(): String = "Chapter(sort=$sort, title=$title, label=$label)"
 }

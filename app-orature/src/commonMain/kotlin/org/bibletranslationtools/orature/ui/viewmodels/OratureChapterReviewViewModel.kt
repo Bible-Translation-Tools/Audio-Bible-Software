@@ -161,8 +161,27 @@ class OratureChapterReviewViewModel(
     fun currentTotalFrames(): Int = totalFrames
     fun currentMarkers(): List<OratureMarkerInfo> = markerInfos
 
-    init {
+    /**
+     * Dock: the step's screen entered composition (the screen calls this from a DisposableEffect,
+     * with [onUndock] on leaving). The step's ViewModel outlives the step, so it takes over the page
+     * header's undo and redo here rather than in init.
+     */
+    fun onDock() {
+        docked = true
         translationVm.setUndoRedoHandlers(::undo, ::redo)
+        translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = actionHistory.canRedo())
+    }
+
+    /** Undock: the step's screen left composition, so it no longer drives the page header. */
+    fun onUndock() {
+        docked = false
+        translationVm.clearUndoRedoHandlers()
+    }
+
+    /** Whether the step's screen is in composition; only then does it drive the page header. */
+    private var docked = false
+
+    init {
         translationVm.setOpenInHandler(::processWithPlugin)
         launchLogged {
             workbookDataStore.activeChapter.collect { chap -> onChapter(chap) }
@@ -184,7 +203,7 @@ class OratureChapterReviewViewModel(
         writeMarkersBlocking()
         stopAll()
         actionHistory.clear()
-        translationVm.updateChunkUndoRedo(canUndo = false, canRedo = false)
+        if (docked) translationVm.updateChunkUndoRedo(canUndo = false, canRedo = false)
         chapter = chap
         if (chap == null) {
             _uiState.value = OratureChapterReviewUiState(hasChapter = false, isLoading = false)
@@ -583,7 +602,7 @@ class OratureChapterReviewViewModel(
         if (!actionHistory.canUndo()) return
         launchLogged {
             if (saveMessages.report(actionHistory.undo()) is SaveResult.Saved) {
-                translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
+                if (docked) translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
             }
             refreshMarkers()
         }
@@ -593,14 +612,14 @@ class OratureChapterReviewViewModel(
         if (!actionHistory.canRedo()) return
         launchLogged {
             if (saveMessages.report(actionHistory.redo()) is SaveResult.Saved) {
-                translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
+                if (docked) translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
             }
             refreshMarkers()
         }
     }
 
     private fun onUndoableAction() {
-        translationVm.updateChunkUndoRedo(canUndo = true, canRedo = false)
+        if (docked) translationVm.updateChunkUndoRedo(canUndo = true, canRedo = false)
     }
 
     /** Advance to the next chapter (JVM: GoToNextChapterEvent). Saves markers first. */

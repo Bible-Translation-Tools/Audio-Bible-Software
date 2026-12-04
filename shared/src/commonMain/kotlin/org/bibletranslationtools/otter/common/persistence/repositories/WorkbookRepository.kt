@@ -272,7 +272,8 @@ class WorkbookRepository(
             loadChunks = { constructChunks(chapterId, writer) },
             // Each is one transaction, run on the workbook's writer.
             addChunk = { writer.save { store.addChunks(chapterId, it) } },
-            reset = { writer.save { store.clearChunks(chapterId) } }
+            reset = { writer.save { store.clearChunks(chapterId) } },
+            id = chapterId
         ).also { it.text = metaContent.text ?: "" }
     }
 
