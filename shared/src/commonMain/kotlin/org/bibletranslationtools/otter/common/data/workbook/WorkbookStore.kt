@@ -25,20 +25,23 @@ interface WorkbookStore {
     /** Saves [take] as [owner]'s and selects it, in one transaction. */
     suspend fun addTake(owner: ElementId, take: Take): Take
 
-    /** Sets [owner]'s selected take; null clears it. */
+    /**
+     * Sets [owner]'s selected take; null clears it. Like every take change below, throws if [take]
+     * is not one of [owner]'s stored takes: a stale element must not write another row's take.
+     */
     suspend fun setSelected(owner: ElementId, take: TakeId?)
 
     /**
-     * Marks [take] deleted [on] that date, and clears [clearSelectionOf]'s selection in the same
-     * transaction when the take was selected there.
+     * Marks [owner]'s [take] deleted [on] that date, and clears [owner]'s selection in the same
+     * transaction when [clearSelection] is set and the take was selected there.
      */
-    suspend fun markDeleted(take: TakeId, on: LocalDate, clearSelectionOf: ElementId?)
+    suspend fun markDeleted(owner: ElementId, take: TakeId, on: LocalDate, clearSelection: Boolean)
 
     /** Undoes [markDeleted]. */
-    suspend fun restore(take: TakeId)
+    suspend fun restore(owner: ElementId, take: TakeId)
 
-    /** Sets [take]'s checking status and the checksum it was given for. */
-    suspend fun setChecking(take: TakeId, checking: TakeCheckingState)
+    /** Sets [owner]'s [take]'s checking status and the checksum it was given for. */
+    suspend fun setChecking(owner: ElementId, take: TakeId, checking: TakeCheckingState)
 
     /** Adds [rows] to [chapter]'s active chunk layout, linked to their source rows, in one transaction. */
     suspend fun addChunks(chapter: ChapterId, rows: List<Content>)
@@ -54,8 +57,17 @@ interface WorkbookStore {
     suspend fun switchDraft(chapter: ChapterId, to: DraftId)
 
     /**
+     * Marks the takes of every chunk layout of [chapter] but the active one deleted [on] that date,
+     * in one transaction, deleting nothing: what makes a rechunk stick while the app runs. The takes
+     * then leave backups like any deleted take, and [deleteInactiveDrafts] removes the layouts, rows
+     * and files at the next startup.
+     */
+    suspend fun retireInactiveDrafts(chapter: ChapterId, on: LocalDate)
+
+    /**
      * Deletes every chunk layout of [chapter] except the active one: their rows and their takes' rows
-     * in one transaction, then the takes' audio files. The chapter then has one layout again.
+     * in one transaction, then the takes' audio files. The chapter then has one layout again. Run at
+     * startup, when no workbook is open.
      */
     suspend fun deleteInactiveDrafts(chapter: ChapterId)
 

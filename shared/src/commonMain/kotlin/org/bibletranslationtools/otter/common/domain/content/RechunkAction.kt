@@ -13,7 +13,8 @@ import java.io.File
 /**
  * A rechunk, as an entry in the chapter's undo history. Undo makes the previous layout active again
  * with its takes; redo makes the new one active. Neither deletes anything: the layout that is not
- * active is deleted when the rechunk sticks, which is when the user leaves the chapter.
+ * active is retired when the rechunk sticks, which is when the user leaves the chapter, and deleted
+ * at the next startup.
  */
 class RechunkAction(
     private val rechunk: RechunkChapter,
@@ -30,21 +31,32 @@ class RechunkAction(
     // Whether the new layout is the active one: after execute and redo, not after undo.
     private var applied = false
 
-    override suspend fun execute(): SaveResult<Unit> =
-        when (val result = rechunk.rechunk(workbook, chapter, cues, sourceAudio)) {
-            is SaveResult.Saved -> { receipt = result.value; applied = true; SaveResult.Saved(Unit) }
+    // The previous layout's chunk markers, as placed: undo puts them back where the user had them.
+    private var previousCues: List<AudioCue>? = null
+
+    override suspend fun execute(): SaveResult<Unit> {
+        val before = rechunk.currentCues(sourceAudio)
+        return when (val result = rechunk.rechunk(workbook, chapter, cues, sourceAudio)) {
+            is SaveResult.Saved -> {
+                receipt = result.value
+                previousCues = before
+                applied = true
+                SaveResult.Saved(Unit)
+            }
             is SaveResult.Failed -> result
             is SaveResult.Rejected -> result
         }
+    }
 
     override suspend fun undo(): SaveResult<Unit> =
-        receipt?.let { switchTo(it.previous, applied = false) } ?: SaveResult.Saved(Unit)
+        receipt?.let { switchTo(it.previous, previousCues, applied = false) } ?: SaveResult.Saved(Unit)
 
+    // Redo puts back the markers the user placed, not ones rebuilt from verse starts.
     override suspend fun redo(): SaveResult<Unit> =
-        receipt?.let { switchTo(it.next, applied = true) } ?: SaveResult.Saved(Unit)
+        receipt?.let { switchTo(it.next, cues, applied = true) } ?: SaveResult.Saved(Unit)
 
-    private suspend fun switchTo(draft: DraftId, applied: Boolean): SaveResult<Unit> =
-        rechunk.switchDraft(workbook, chapter, draft, sourceAudio).also {
+    private suspend fun switchTo(draft: DraftId, markers: List<AudioCue>?, applied: Boolean): SaveResult<Unit> =
+        rechunk.switchDraft(workbook, chapter, draft, sourceAudio, markers).also {
             if (it is SaveResult.Saved) this.applied = applied
         }
 

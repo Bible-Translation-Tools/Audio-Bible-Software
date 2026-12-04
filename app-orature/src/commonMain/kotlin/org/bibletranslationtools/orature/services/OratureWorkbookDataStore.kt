@@ -1,7 +1,9 @@
 package org.bibletranslationtools.orature.services
 
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
@@ -38,8 +40,17 @@ class OratureWorkbookDataStore(
     private val _activeChapter = MutableStateFlow<Chapter?>(null)
     val activeChapter: StateFlow<Chapter?> = _activeChapter.asStateFlow()
 
-    private val _activeChunk = MutableStateFlow<Chunk?>(null)
-    val activeChunk: StateFlow<Chunk?> = _activeChunk.asStateFlow()
+    // Held by identity, not by the chunk's id: when a chunk layout is reloaded (a rechunk undone),
+    // its chunks are new objects equal to the old ones, and the steps must switch to them.
+    private class HeldChunk(val chunk: Chunk?)
+
+    private val _activeChunk = MutableStateFlow(HeldChunk(null))
+
+    /** The active chunk; emits whenever the chunk object changes, even for an equal one. */
+    val activeChunk: Flow<Chunk?> = _activeChunk.map { it.chunk }
+
+    /** The active chunk now. */
+    val currentChunk: Chunk? get() = _activeChunk.value.chunk
 
     private val _currentMode = MutableStateFlow<ProjectMode?>(null)
     val currentMode: StateFlow<ProjectMode?> = _currentMode.asStateFlow()
@@ -83,7 +94,7 @@ class OratureWorkbookDataStore(
         _activeWorkbook.value = workbook
         _currentMode.value = mode
         _activeChapter.value = null
-        _activeChunk.value = null
+        setActiveChunk(null)
         return initializeProjectFiles.execute(workbook, mode)
     }
 
@@ -96,23 +107,28 @@ class OratureWorkbookDataStore(
         _activeWorkbook.value?.let { workbookRepository.closeWorkbook(it) }
         _activeWorkbook.value = null
         _activeChapter.value = null
-        _activeChunk.value = null
+        setActiveChunk(null)
     }
 
     /**
-     * Closes [project]'s workbook (the repository's live copy) before its files are deleted or reset,
-     * so nothing writes to the project while it goes. A project whose books cannot be built has no
-     * workbook to close, and must still be deletable.
+     * Closes [project]'s workbook, if it is open, before its files are deleted or reset, so nothing
+     * writes to the project while it goes.
      */
-    suspend fun closeProject(project: WorkbookDescriptor) = withContext(NonCancellable) {
-        val live = runCatching { workbookRepository.get(project.sourceCollection, project.targetCollection) }
-            .getOrNull() ?: return@withContext
-        if (live === _activeWorkbook.value) {
+    suspend fun closeProject(project: WorkbookDescriptor) = closeProjectBooks(listOf(project.targetCollection.id))
+
+    /**
+     * Closes the open workbooks of [projectBookIds] (target collections), so each saves what it has,
+     * writes no more, and is built again from storage when next opened. For changes made underneath
+     * them: deleting, resetting, or moving to another source edition. Builds none, so a project
+     * whose books cannot be built is still handled.
+     */
+    suspend fun closeProjectBooks(projectBookIds: Collection<Int>) = withContext(NonCancellable) {
+        if (_activeWorkbook.value?.target?.collectionId in projectBookIds) {
             _activeWorkbook.value = null
             _activeChapter.value = null
-            _activeChunk.value = null
+            setActiveChunk(null)
         }
-        workbookRepository.closeWorkbook(live)
+        projectBookIds.forEach { workbookRepository.closeOpenWorkbook(it) }
     }
 
     /**
@@ -127,12 +143,13 @@ class OratureWorkbookDataStore(
     /** Set the active chapter and remember it for [workbookDescriptorId] (JVM: `updateLastSelectedChapter`). */
     fun setActiveChapter(chapter: Chapter, workbookDescriptorId: Int) {
         _activeChapter.value = chapter
-        _activeChunk.value = null
+        setActiveChunk(null)
         recentChapterByWorkbook[workbookDescriptorId] = chapter.sort
     }
 
+    /** Makes [chunk] the active one, unless it already is (the same object). */
     fun setActiveChunk(chunk: Chunk?) {
-        _activeChunk.value = chunk
+        if (_activeChunk.value.chunk !== chunk) _activeChunk.value = HeldChunk(chunk)
     }
 
     /** The chapter sort last viewed for this workbook, if any (restored on reopen). */

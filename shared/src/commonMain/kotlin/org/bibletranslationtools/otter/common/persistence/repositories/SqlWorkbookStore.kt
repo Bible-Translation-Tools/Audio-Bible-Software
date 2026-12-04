@@ -104,25 +104,37 @@ class SqlWorkbookStore(
     }
 
     override suspend fun setSelected(owner: ElementId, take: TakeId?) = writer.write {
+        take?.let { requireOwned(owner, it) }
         contentDao.updateSelectedTake(owner.contentRaw, take?.raw)
     }
 
-    override suspend fun markDeleted(take: TakeId, on: LocalDate, clearSelectionOf: ElementId?) = writer.write {
+    override suspend fun markDeleted(owner: ElementId, take: TakeId, on: LocalDate, clearSelection: Boolean) = writer.write {
+        requireOwned(owner, take)
         takeDao.updateDeleted(take.raw, on.toString())
-        clearSelectionOf?.let { owner ->
-            if (contentDao.fetchById(owner.contentRaw).selectedTakeFk == take.raw) {
-                contentDao.updateSelectedTake(owner.contentRaw, null)
-            }
+        if (clearSelection && contentDao.fetchById(owner.contentRaw).selectedTakeFk == take.raw) {
+            contentDao.updateSelectedTake(owner.contentRaw, null)
         }
         Unit
     }
 
-    override suspend fun restore(take: TakeId) = writer.write {
+    override suspend fun restore(owner: ElementId, take: TakeId) = writer.write {
+        requireOwned(owner, take)
         takeDao.updateDeleted(take.raw, null)
     }
 
-    override suspend fun setChecking(take: TakeId, checking: TakeCheckingState) = writer.write {
+    override suspend fun setChecking(owner: ElementId, take: TakeId, checking: TakeCheckingState) = writer.write {
+        requireOwned(owner, take)
         takeDao.updateChecking(take.raw, database.checkingStatusDao.fetchId(checking.status), checking.checksum)
+    }
+
+    /**
+     * Throws unless [take] is stored for [owner]'s row. An element left over from an older chunk
+     * layout would otherwise update nothing, or another row's take, and still report success.
+     */
+    private fun requireOwned(owner: ElementId, take: TakeId) {
+        check(takeDao.fetchByContentId(owner.contentRaw, includeDeleted = true).any { it.id == take.raw }) {
+            "Take ${take.raw} is not stored for content ${owner.contentRaw}"
+        }
     }
 
     override suspend fun addChunks(chapter: ChapterId, rows: List<Content>) {
@@ -145,6 +157,15 @@ class SqlWorkbookStore(
 
     override suspend fun switchDraft(chapter: ChapterId, to: DraftId) = writer.write {
         contentDao.setActiveDraft(chapter.raw, to.raw)
+    }
+
+    override suspend fun retireInactiveDrafts(chapter: ChapterId, on: LocalDate) = writer.write {
+        val active = contentDao.activeDraft(chapter.raw) ?: return@write
+        val text = database.contentTypeDao.fetchId(ContentType.TEXT)
+        contentDao.fetchAllDraftsByCollectionId(chapter.raw)
+            .filter { it.type_fk == text && it.draftNumber != active }
+            .flatMap { takeDao.fetchByContentId(it.id) }
+            .forEach { takeDao.updateDeleted(it.id, on.toString()) }
     }
 
     override suspend fun deleteInactiveDrafts(chapter: ChapterId) {

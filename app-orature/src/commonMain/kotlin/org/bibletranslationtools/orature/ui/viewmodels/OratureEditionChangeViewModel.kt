@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import org.bibletranslationtools.orature.services.OratureWorkbookDataStore
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.collections.EditionChoice
 import org.bibletranslationtools.otter.common.domain.collections.ProjectUpgradePlan
@@ -45,7 +46,8 @@ sealed interface OratureEditionChangeState {
  */
 class OratureEditionChangeViewModel(
     private val target: OratureEditionChangeTarget,
-    private val upgradeProjectEdition: UpgradeProjectEdition
+    private val upgradeProjectEdition: UpgradeProjectEdition,
+    private val workbookDataStore: OratureWorkbookDataStore
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<OratureEditionChangeState>(OratureEditionChangeState.Loading)
@@ -92,6 +94,9 @@ class OratureEditionChangeViewModel(
         _state.value = OratureEditionChangeState.Applying(previewing.choice, 0, previewing.plan.books.size)
         launchLogged {
             _state.value = attempt("changing the edition") {
+                // A workbook still open for these books holds their chapters under the old edition:
+                // close it first, so it saves what it has and the next open reads the new structure.
+                workbookDataStore.closeProjectBooks(target.projectBookIds)
                 withContext(Dispatchers.IO) {
                     upgradeProjectEdition.apply(previewing.plan) { done, total ->
                         _state.value = OratureEditionChangeState.Applying(previewing.choice, done, total)

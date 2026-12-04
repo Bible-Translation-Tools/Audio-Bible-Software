@@ -39,6 +39,13 @@ interface IWorkbookRepository {
      */
     suspend fun closeWorkbook(workbook: Workbook)
 
+    /**
+     * Closes the open workbook of project book [projectBookId] (its target collection), as
+     * [closeWorkbook] does, if one is open. Builds none: a project whose books cannot be built
+     * has nothing open, and a whole project's books close without being loaded first.
+     */
+    suspend fun closeOpenWorkbook(projectBookId: Int)
+
     suspend fun getSoftDeletedTakesSuspend(book: Book): List<Take>
     suspend fun getProjectsSuspend(): List<Workbook>
     suspend fun getProjectsSuspend(translation: Translation): List<Workbook>

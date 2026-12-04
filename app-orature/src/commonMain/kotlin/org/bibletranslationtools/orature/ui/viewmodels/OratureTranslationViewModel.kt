@@ -48,23 +48,31 @@ internal enum class ChunkNavAction {
     /** Switch steps without touching chunks (never destructive). */
     NAVIGATE,
     /** Commit chunk edits (one undoable rechunk in the chapter's undo history) and then switch. */
-    SAVE_THEN_NAVIGATE
+    SAVE_THEN_NAVIGATE,
+    /** Ask first — committing would lose existing recordings once the rechunk sticks. */
+    CONFIRM_DATA_LOSS
 }
 
 /**
  * The chunk-navigation rules, mirroring the JVM (`ChunkingViewModel.requestToNavigate` +
- * `undock`): only moving FORWARD out of Chunking may commit chunk edits (going back to Consume
- * must not). Committing is one undoable rechunk in the chapter's undo history: the old layout and
- * its takes stay, inactive, until the user leaves the chapter, so it needs no warning. The warning
- * is on undoing it ([OratureTranslationUiState.undoRechunkRecordings]).
+ * `undock`). Committing chunk edits is a rechunk: the old layout and its takes stay, inactive and
+ * undoable from Chunking, until the user leaves the chapter, when the rechunk sticks and they are
+ * lost. So:
+ *  - only moving FORWARD out of Chunking may commit (going back to Consume must not);
+ *  - and if that commit would replace a layout with recordings ([existingChunkCount] > 0) while
+ *    there are unsaved edits, the user must confirm first — cancelling leaves the edits unsaved so
+ *    they can be undone with the takes intact.
  */
 internal fun chunkNavAction(
     current: ChunkingStep,
-    target: ChunkingStep
+    target: ChunkingStep,
+    hasUnsavedChunkEdits: Boolean,
+    existingChunkCount: Int
 ): ChunkNavAction {
     val leavingChunkingForward =
         current == ChunkingStep.CHUNKING && target.ordinal > ChunkingStep.CHUNKING.ordinal
     if (!leavingChunkingForward) return ChunkNavAction.NAVIGATE
+    if (hasUnsavedChunkEdits && existingChunkCount > 0) return ChunkNavAction.CONFIRM_DATA_LOSS
     return ChunkNavAction.SAVE_THEN_NAVIGATE
 }
 
@@ -93,6 +101,14 @@ data class OratureTranslationUiState(
     val noSourceAudio: Boolean = false,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    /**
+     * Set when the user tried to navigate FORWARD out of Chunking with unsaved chunk edits while the
+     * chapter already has chunks (and therefore recordings) that the rechunk would replace. Holds the
+     * step they asked for until they confirm or cancel (JVM: `ChunkingViewModel.requestToNavigate`'s
+     * `rechunk_data_loss_warning` ConfirmDialog). Cancelling leaves the chunk edits unsaved, so the
+     * user can undo them and keep their existing takes.
+     */
+    val pendingChunkNavStep: ChunkingStep? = null,
     /**
      * Set when the header's undo would undo a rechunk that recordings were made into since: how many.
      * Undoing makes the layout they were recorded in inactive, and it is deleted when the user
@@ -295,10 +311,11 @@ class OratureTranslationViewModel(
     }
 
     // The active step's undo/redo registers handlers here so the page header's undo/redo drive it
-    // (JVM: the chunking VM writes translationViewModel's can-undo/redo). The step's handlers undo
-    // its unsaved in-memory edits (Chunking's chunk markers, Final Review's verse markers); once
-    // there are none, the header drives the active chapter's undo history, one for every step.
-    // [beforeChapterUndoHandler] and [afterChapterUndoHandler] run around a chapter undo or redo.
+    // (JVM: the chunking VM writes translationViewModel's can-undo/redo). Each step keeps its own
+    // history (Blind Draft and Peer Edit per chunk). On Chunking, once its unsaved marker edits are
+    // undone, the header drives the chapter's history of rechunks: only there can a rechunk be
+    // undone. [beforeChapterUndoHandler] and [afterChapterUndoHandler] run around a chapter undo or
+    // redo.
     private var undoHandler: (() -> Unit)? = null
     private var redoHandler: (() -> Unit)? = null
     private var beforeChapterUndoHandler: () -> Unit = {}
@@ -334,8 +351,12 @@ class OratureTranslationViewModel(
         publishUndoRedo()
     }
 
+    /** The chapter's history of rechunks, while Chunking is the step on screen; null elsewhere. */
+    private fun rechunkHistory(): Chapter? =
+        workbookDataStore.activeChapter.value?.takeIf { _uiState.value.selectedStep == ChunkingStep.CHUNKING }
+
     private fun publishUndoRedo() {
-        val chapter = workbookDataStore.activeChapter.value
+        val chapter = rechunkHistory()
         val canUndo = stepCanUndo || chapter?.canUndo?.value == true
         val canRedo = stepCanRedo || chapter?.canRedo?.value == true
         val s = _uiState.value
@@ -351,7 +372,7 @@ class OratureTranslationViewModel(
     fun onUndo() {
         val undo = undoHandler
         if (undo != null && stepCanUndo) { undo(); return }
-        val chapter = workbookDataStore.activeChapter.value ?: return
+        val chapter = rechunkHistory() ?: return
         if (!chapter.canUndo.value) return
         launchLogged {
             // Undoing a rechunk makes the layout recorded into since inactive, and it is deleted with
@@ -378,7 +399,7 @@ class OratureTranslationViewModel(
     }
 
     private fun undoChapter() {
-        val chapter = workbookDataStore.activeChapter.value ?: return
+        val chapter = rechunkHistory() ?: return
         val after = afterChapterUndoHandler
         launchLogged {
             beforeChapterUndoHandler()
@@ -390,7 +411,7 @@ class OratureTranslationViewModel(
     fun onRedo() {
         val redo = redoHandler
         if (redo != null && stepCanRedo) { redo(); return }
-        val chapter = workbookDataStore.activeChapter.value ?: return
+        val chapter = rechunkHistory() ?: return
         if (!chapter.canRedo.value) return
         val after = afterChapterUndoHandler
         launchLogged {
@@ -400,24 +421,11 @@ class OratureTranslationViewModel(
         }
     }
 
-    /**
-     * The step on screen and the steps drawer show what the chapter undo or redo saved. Undoing a
-     * chapter's first chunking leaves it with no chunks: a later step then has nothing to show, so
-     * the page goes back to Chunking.
-     */
-    private suspend fun afterChapterUndoRedo(after: () -> Unit) {
+    /** The step on screen and the steps drawer show what the chapter undo or redo saved. */
+    private fun afterChapterUndoRedo(after: () -> Unit) {
         // Only while the step that started the undo or redo is still the registered one.
         if (afterChapterUndoHandler === after) after()
         onChunkTakesChanged()
-        val chapterSort = _uiState.value.activeChapterSort ?: return
-        val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return
-        val noChunks = withContext(Dispatchers.IO) {
-            runCatching { chapter.chunksSuspend().none { it.contentType == ContentType.TEXT } }.getOrDefault(false)
-        }
-        val s = _uiState.value
-        if (noChunks && s.activeChapterSort == chapterSort && s.selectedStep.ordinal > ChunkingStep.CHUNKING.ordinal) {
-            commitStepNavigation(ChunkingStep.CHUNKING)
-        }
     }
 
     /**
@@ -472,6 +480,13 @@ class OratureTranslationViewModel(
     fun setChunkSaveHandler(handler: suspend () -> Boolean) { chunkSaveHandler = handler }
     fun clearChunkSaveHandler() { chunkSaveHandler = null }
 
+    /**
+     * Whether the open project was closed underneath this screen: an import of this same book's
+     * project file closes it, and a closed workbook refuses every change. The user then opens the
+     * project again from the project list.
+     */
+    fun projectClosed(): Boolean = workbookDataStore.activeWorkbook.value?.isClosed == true
+
     /** Reload after an import (source audio may now exist → recompute noSourceAudio). */
     fun refresh() {
         // Re-fetch the workbook so the source-audio accessor rescans (its cache is per-instance).
@@ -489,6 +504,26 @@ class OratureTranslationViewModel(
         val s = _uiState.value
         if (s.pluginOpen) return
         if (step.ordinal > s.reachableStep.ordinal) return
+
+        // Committing chunk edits replaces the chapter's layout and, once the rechunk sticks, its
+        // recordings, so navigating FORWARD out of Chunking with unsaved edits must be confirmed when
+        // the chapter already has chunks. Until the user confirms we neither save nor navigate —
+        // that's what lets them cancel, undo the chunk move, and keep their takes. chunkCount is only
+        // read when it can matter (a forward leave with unsaved edits), so the common path stays
+        // synchronous.
+        val mayNeedConfirm = chunkNavAction(s.selectedStep, step, stepCanUndo, existingChunkCount = 1) ==
+            ChunkNavAction.CONFIRM_DATA_LOSS
+        if (mayNeedConfirm) {
+            launchLogged {
+                val action = chunkNavAction(s.selectedStep, step, stepCanUndo, activeChapterChunkCount())
+                if (action == ChunkNavAction.CONFIRM_DATA_LOSS) {
+                    _uiState.value = _uiState.value.copy(pendingChunkNavStep = step)
+                } else {
+                    commitStepNavigation(step) // nothing recorded yet — nothing to lose
+                }
+            }
+            return
+        }
         commitStepNavigation(step)
     }
 
@@ -499,7 +534,9 @@ class OratureTranslationViewModel(
         // `selectedStep.ordinal > CHUNKING.ordinal`). Going backward (e.g. to Consume) must not
         // rechunk. The handler itself no-ops when there are no edits.
         val save = chunkSaveHandler
-        if (chunkNavAction(s.selectedStep, step) == ChunkNavAction.SAVE_THEN_NAVIGATE && save != null) {
+        val leavingForward = chunkNavAction(s.selectedStep, step, hasUnsavedChunkEdits = false, existingChunkCount = 0) ==
+            ChunkNavAction.SAVE_THEN_NAVIGATE
+        if (leavingForward && save != null) {
             // Persist and WAIT before switching, so the next step reads committed chunk content
             // (JVM saves synchronously in undock before navigating).
             launchLogged {
@@ -507,13 +544,41 @@ class OratureTranslationViewModel(
                 val saved = runCatching { save() }
                     .onFailure { logFailure("saving chunks before leaving the step", it) }
                     .getOrDefault(false)
-                if (!saved) return@launchLogged
-                _uiState.value = _uiState.value.copy(selectedStep = step, activeChunkSort = null)
+                if (!saved) {
+                    // The failure has been shown.
+                    _uiState.value = _uiState.value.copy(pendingChunkNavStep = null)
+                    return@launchLogged
+                }
+                _uiState.value = _uiState.value.copy(selectedStep = step, activeChunkSort = null, pendingChunkNavStep = null)
+                publishUndoRedo() // the chapter's rechunk history shows on Chunking only
                 if (step.ordinal >= ChunkingStep.BLIND_DRAFT.ordinal) loadChunks()
             }
         } else {
-            _uiState.value = s.copy(selectedStep = step, activeChunkSort = null)
+            _uiState.value = s.copy(selectedStep = step, activeChunkSort = null, pendingChunkNavStep = null)
+            publishUndoRedo() // the chapter's rechunk history shows on Chunking only
             if (step.ordinal >= ChunkingStep.BLIND_DRAFT.ordinal) loadChunks()
+        }
+    }
+
+    /** The user accepted replacing this chapter's recordings — commit the chunk edits and navigate. */
+    fun confirmPendingChunkNav() {
+        val step = _uiState.value.pendingChunkNavStep ?: return
+        commitStepNavigation(step)
+    }
+
+    /** Dismiss the warning and stay on Chunking with the edits still UNSAVED (so undo can restore
+     *  the previous chunk layout and the existing takes remain intact). */
+    fun cancelPendingChunkNav() {
+        _uiState.value = _uiState.value.copy(pendingChunkNavStep = null)
+    }
+
+    /** The active chapter's existing chunk count (JVM: `workbookDataStore.chapter.chunkCount`) —
+     *  non-zero means there are chunks whose takes a rechunk would replace. */
+    private suspend fun activeChapterChunkCount(): Int {
+        val chapterSort = _uiState.value.activeChapterSort ?: return 0
+        val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return 0
+        return withContext(Dispatchers.IO) {
+            runCatching { chapter.chunkCount() }.getOrDefault(0)
         }
     }
 
@@ -558,9 +623,9 @@ class OratureTranslationViewModel(
         val active = chunkList.firstOrNull { it.sort == activeSort }
             ?: chunkList.firstOrNull { !it.hasSelectedAudio() }
             ?: chunkList.firstOrNull()
-        if (active?.sort != workbookDataStore.activeChunk.value?.sort) {
-            workbookDataStore.setActiveChunk(active)
-        }
+        // The same object, not only the same sort: after a layout reload (a rechunk undone or redone)
+        // the chunks are new objects, and the steps must act on those.
+        workbookDataStore.setActiveChunk(active)
         val step = _uiState.value.selectedStep
         _uiState.value = _uiState.value.copy(
             chunks = chunkList.map {

@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
@@ -18,14 +19,15 @@ import androidx.compose.ui.window.rememberWindowState
 import java.awt.Taskbar
 import java.awt.Toolkit
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.bibletranslationtools.orature.di.oratureDirectoryProviderModule
 import org.bibletranslationtools.orature.di.oratureViewModelModule
 import org.bibletranslationtools.orature.services.OratureWorkbookDataStore
 import org.bibletranslationtools.orature.ui.OratureApp
 import org.bibletranslationtools.orature.ui.OratureNavigationLock
 import org.bibletranslationtools.orature.ui.OratureTheme
+import org.bibletranslationtools.orature.ui.components.OratureClosingDialog
 import org.bibletranslationtools.orature.ui.screens.OratureSplashScreen
 import org.bibletranslationtools.orature.ui.viewmodels.OratureSplashViewModel
 import org.bibletranslationtools.otter.common.device.AudioConfig
@@ -133,18 +135,27 @@ fun main() {
         } else {
             // JVM Orature opens maximized (OtterApp.start: stage.isMaximized = true).
             val windowState = rememberWindowState(placement = WindowPlacement.Maximized)
+            val scope = rememberCoroutineScope()
+            // Closing: the open project is being closed before the app quits. Slow: it has taken
+            // long enough that the user may choose to quit without waiting.
+            var closing by remember { mutableStateOf(false) }
+            var slow by remember { mutableStateOf(false) }
             Window(
                 // JVM: `OtterApp`'s `setOnCloseRequest` — veto the close (and show a snackbar) while
                 // an external editor plugin is open, instead of exiting normally.
                 onCloseRequest = {
                     if (navigationLock.locked.value) {
                         navigationLock.notifyCloseBlocked()
-                    } else {
+                    } else if (!closing) {
                         // Leave the chapter in progress so its rechunk sticks, and close the workbook so
-                        // a change being saved finishes (a crash or a hung save is settled at the next
-                        // startup instead), then quit.
-                        runBlocking { withTimeoutOrNull(CLOSE_LEAVE_TIMEOUT_MS) { workbookDataStore.close() } }
-                        exitApplication()
+                        // a change being saved finishes (a crash is settled at the next startup
+                        // instead), then quit. The window stays open and responsive meanwhile,
+                        // showing that it is still saving.
+                        closing = true
+                        scope.launch {
+                            workbookDataStore.close()
+                            exitApplication()
+                        }
                     }
                 },
                 title = "Orature",
@@ -153,13 +164,28 @@ fun main() {
             ) {
                 // The splash already ran InitializeApp; the main window starts straight at Home.
                 OratureApp(startWithSplash = false)
+                if (closing) {
+                    LaunchedEffect(slow) {
+                        if (!slow) {
+                            delay(CLOSE_SLOW_AFTER_MS)
+                            slow = true
+                        }
+                    }
+                    OratureTheme {
+                        OratureClosingDialog(
+                            slow = slow,
+                            onKeepWaiting = { slow = false },
+                            onQuitAnyway = ::exitApplication
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-/** How long closing the window waits for the open project to close before quitting anyway. */
-private const val CLOSE_LEAVE_TIMEOUT_MS = 5_000L
+/** How long closing the window waits for the open project to close before offering to quit anyway. */
+private const val CLOSE_SLOW_AFTER_MS = 10_000L
 
 /**
  * Splash window content: runs the backend init (DB migrate + seed) showing progress, then signals

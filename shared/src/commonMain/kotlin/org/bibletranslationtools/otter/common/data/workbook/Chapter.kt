@@ -46,7 +46,7 @@ class Chapter(
     private val addChunk: suspend (List<Content>) -> SaveResult<Unit>,
     private val addDraft: suspend (List<Content>) -> SaveResult<RechunkReceipt>,
     private val activateDraft: suspend (DraftId) -> SaveResult<Unit>,
-    private val deleteInactiveDrafts: suspend () -> SaveResult<Unit>,
+    private val retireInactiveDrafts: suspend () -> SaveResult<Unit>,
     val id: ChapterId
 ) : BookElement, BookElementContainer, Recordable {
 
@@ -117,9 +117,11 @@ class Chapter(
         }
     }
 
-    // The chapter's undo history: every saved change made to it through [execute], from any of its
-    // steps, so a rechunk stays undoable while the user moves between them. Its own lock: a change
-    // saves through the chunks' lock and the workbook's writer, neither of which is reentrant.
+    // The chapter's undo history of rechunks, made and undone from the Chunking step: a rechunk stays
+    // undoable while the user moves between the chapter's steps. Recording steps keep their own
+    // per-chunk histories. Its own lock: a change saves through the chunks' lock and the workbook's
+    // writer, neither of which is reentrant. A change, once started, finishes with its entry even if
+    // the caller is cancelled: a rechunk saved without one could not be undone.
     private val historyLock = Mutex()
     private val history = UndoableChangeHistory()
     private val _canUndo = MutableStateFlow(false)
@@ -129,24 +131,24 @@ class Chapter(
 
     /** Runs [change] and, once it is saved, adds it to the chapter's undo history. */
     suspend fun execute(change: UndoableChange): SaveResult<Unit> =
-        historyLock.withLock { history.execute(change).also { publishHistory() } }
+        historyLock.withLockNonCancellable { history.execute(change).also { publishHistory() } }
 
-    suspend fun undo(): SaveResult<Unit> = historyLock.withLock { history.undo().also { publishHistory() } }
+    suspend fun undo(): SaveResult<Unit> = historyLock.withLockNonCancellable { history.undo().also { publishHistory() } }
 
-    suspend fun redo(): SaveResult<Unit> = historyLock.withLock { history.redo().also { publishHistory() } }
+    suspend fun redo(): SaveResult<Unit> = historyLock.withLockNonCancellable { history.redo().also { publishHistory() } }
 
     /** The change the next [undo] would undo, if any. */
     fun peekUndo(): UndoableChange? = history.peekUndo()
 
     /**
-     * Ends the chapter's undo history and deletes every layout but the active one, with their takes:
-     * what makes a rechunk stick. Called when the user leaves the chapter; startup settles, in the
-     * store, any chapter left unsettled.
+     * Ends the chapter's undo history and marks the takes of every layout but the active one deleted:
+     * what makes a rechunk stick. Nothing is deleted: startup deletes the inactive layouts, with their
+     * rows and files. Called when the user leaves the chapter.
      */
-    suspend fun settle(): SaveResult<Unit> = historyLock.withLock {
+    suspend fun settle(): SaveResult<Unit> = historyLock.withLockNonCancellable {
         history.clear()
         publishHistory()
-        deleteInactiveDrafts()
+        retireInactiveDrafts()
     }
 
     private fun publishHistory() {

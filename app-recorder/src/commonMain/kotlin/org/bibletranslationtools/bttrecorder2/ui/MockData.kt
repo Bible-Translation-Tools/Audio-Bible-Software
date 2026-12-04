@@ -127,7 +127,7 @@ object MockData {
         addChunk = { SaveResult.Saved(Unit) },
         addDraft = { SaveResult.Saved(RechunkReceipt(previous = DraftId(1), next = DraftId(2))) },
         activateDraft = { SaveResult.Saved(Unit) },
-        deleteInactiveDrafts = { SaveResult.Saved(Unit) },
+        retireInactiveDrafts = { SaveResult.Saved(Unit) },
         id = ChapterId(sort)
     )
 
@@ -139,12 +139,13 @@ object MockData {
         override suspend fun loadChunks(chapter: ChapterId) = ChapterLayout(draft = null, chunks = emptyList())
         override suspend fun addTake(owner: ElementId, take: Take): Take = refuse()
         override suspend fun setSelected(owner: ElementId, take: TakeId?) = refuse()
-        override suspend fun markDeleted(take: TakeId, on: LocalDate, clearSelectionOf: ElementId?) = refuse()
-        override suspend fun restore(take: TakeId) = refuse()
-        override suspend fun setChecking(take: TakeId, checking: TakeCheckingState) = refuse()
+        override suspend fun markDeleted(owner: ElementId, take: TakeId, on: LocalDate, clearSelection: Boolean) = refuse()
+        override suspend fun restore(owner: ElementId, take: TakeId) = refuse()
+        override suspend fun setChecking(owner: ElementId, take: TakeId, checking: TakeCheckingState) = refuse()
         override suspend fun addChunks(chapter: ChapterId, rows: List<Content>) = refuse()
         override suspend fun rechunk(chapter: ChapterId, rows: List<Content>): RechunkReceipt = refuse()
         override suspend fun switchDraft(chapter: ChapterId, to: DraftId) = refuse()
+        override suspend fun retireInactiveDrafts(chapter: ChapterId, on: LocalDate) = refuse()
         override suspend fun deleteInactiveDrafts(chapter: ChapterId) = refuse()
         override suspend fun chaptersWithDrafts(): List<ChapterId> = emptyList()
 
