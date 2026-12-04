@@ -262,23 +262,25 @@ class WorkbookRepository(
         ).also { it.text = metaContent.text ?: "" }
     }
 
-    private suspend fun constructChunks(chapterId: ChapterId, writer: WorkbookWriter): List<Chunk> {
-        return store.loadChunks(chapterId).chunks.map { record ->
-            Chunk(
-                sort = record.sort,
-                label = record.label,
-                audio = AssociatedAudio(record.id, record.audio, store, writer),
-                resources = constructResourceGroups(record.id, writer),
-                textItem = record.textItem,
-                start = record.start,
-                end = record.end,
-                contentType = record.contentType,
-                draftNumber = record.draftNumber,
-                bridged = record.bridged,
-                id = record.id
-            )
+    /** Runs on [Dispatchers.IO] as a whole: each chunk's resource lookup is a blocking query. */
+    private suspend fun constructChunks(chapterId: ChapterId, writer: WorkbookWriter): List<Chunk> =
+        withContext(Dispatchers.IO) {
+            store.loadChunks(chapterId).chunks.map { record ->
+                Chunk(
+                    sort = record.sort,
+                    label = record.label,
+                    audio = AssociatedAudio(record.id, record.audio, store, writer),
+                    resources = constructResourceGroups(record.id, writer),
+                    textItem = record.textItem,
+                    start = record.start,
+                    end = record.end,
+                    contentType = record.contentType,
+                    draftNumber = record.draftNumber,
+                    bridged = record.bridged,
+                    id = record.id
+                )
+            }
         }
-    }
 
     private fun textItem(content: Content): TextItem {
         return content.format?.let { format ->
