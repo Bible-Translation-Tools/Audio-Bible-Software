@@ -1,7 +1,7 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
 import io.mockk.coEvery
-import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,6 +18,7 @@ import org.bibletranslationtools.otter.common.domain.collections.EditionChoice
 import org.bibletranslationtools.otter.common.domain.collections.EditionRelation
 import org.bibletranslationtools.otter.common.domain.collections.ProjectUpgradePlan
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeProjectEdition
+import org.bibletranslationtools.orature.services.OratureWorkbookDataStore
 import java.io.File
 import java.time.LocalDate
 import kotlin.test.AfterTest
@@ -50,6 +51,7 @@ class OratureEditionChangeViewModelTest {
     )
     private val plan = ProjectUpgradePlan(v2407, books = emptyList(), unavailable = listOf("exo"))
     private val use = mockk<UpgradeProjectEdition>(relaxed = true)
+    private val workbookDataStore = mockk<OratureWorkbookDataStore>(relaxed = true)
 
     @BeforeTest
     fun setUp() {
@@ -71,7 +73,7 @@ class OratureEditionChangeViewModelTest {
 
     @Test
     fun `the newer edition is preselected`() = runTest(dispatcher) {
-        val vm = OratureEditionChangeViewModel(target, use)
+        val vm = OratureEditionChangeViewModel(target, use, workbookDataStore)
 
         settle({ it is OratureEditionChangeState.Choosing }, vm)
 
@@ -80,7 +82,7 @@ class OratureEditionChangeViewModelTest {
 
     @Test
     fun `every book is planned and then moved`() = runTest(dispatcher) {
-        val vm = OratureEditionChangeViewModel(target, use)
+        val vm = OratureEditionChangeViewModel(target, use, workbookDataStore)
         settle({ it is OratureEditionChangeState.Choosing }, vm)
 
         vm.preview()
@@ -90,12 +92,16 @@ class OratureEditionChangeViewModelTest {
         vm.apply()
         settle({ it is OratureEditionChangeState.Done }, vm)
         assertIs<OratureEditionChangeState.Done>(vm.state.value)
-        coVerify { use.apply(plan, any()) }
+        // Open workbooks of the books are closed before their chapters change underneath them.
+        coVerifyOrder {
+            workbookDataStore.closeProjectBooks(listOf(10, 11))
+            use.apply(plan, any())
+        }
     }
 
     @Test
     fun `back from the preview returns to the choice`() = runTest(dispatcher) {
-        val vm = OratureEditionChangeViewModel(target, use)
+        val vm = OratureEditionChangeViewModel(target, use, workbookDataStore)
         settle({ it is OratureEditionChangeState.Choosing }, vm)
         vm.preview()
         settle({ it is OratureEditionChangeState.Previewing }, vm)
