@@ -21,6 +21,7 @@ package org.bibletranslationtools.otter.common.persistence.repositories
 import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Single
+import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -50,12 +51,16 @@ import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.P
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IContentRepository
+import org.bibletranslationtools.otter.common.api.persistence.repositories.ILanguageRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDatabaseAccessors
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ModelTake
+import org.bibletranslationtools.otter.common.data.primitives.Language
+import org.slf4j.LoggerFactory
+import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 
 private typealias WorkbookTake = org.bibletranslationtools.otter.common.data.workbook.Take
@@ -71,7 +76,8 @@ class WorkbookRepository(
         contentRepository: IContentRepository,
         resourceRepository: IResourceRepository,
         resourceMetadataRepo: IResourceMetadataRepository,
-        takeRepository: ITakeRepository
+        takeRepository: ITakeRepository,
+        languageRepository: ILanguageRepository
     ) : this(
         directoryProvider,
         WorkbookDatabaseAccessor(
@@ -79,9 +85,12 @@ class WorkbookRepository(
             contentRepository,
             resourceRepository,
             resourceMetadataRepo,
-            takeRepository
+            takeRepository,
+            languageRepository
         )
     )
+
+    private val logger = LoggerFactory.getLogger(javaClass)
 
     /** The open workbooks, by source and target book collection ids: one live copy per project. */
     private val open = ConcurrentHashMap<Pair<Int, Int>, Workbook>()
@@ -92,6 +101,7 @@ class WorkbookRepository(
                 ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
             val targetResourceMetadata = target.resourceContainer
                 ?: throw IllegalStateException("Book collection with id=${source.id} has null resource container")
+            ensureTranslation(sourceResourceMetadata.language, targetResourceMetadata.language)
             val sourceBook = book(source)
             val targetBook = book(target)
             Workbook(
@@ -120,6 +130,23 @@ class WorkbookRepository(
                 }
             )
         }
+    }
+
+    /**
+     * Creates the source-to-target translation row if it is missing, in the background, as main's
+     * workbook did on open. Startup and project creation normally make it; this repairs a project
+     * opened without one.
+     */
+    private fun ensureTranslation(source: Language, target: Language) {
+        db.getTranslation(source, target)
+            .map { it.id }
+            .onErrorResumeNext {
+                db.insertTranslation(Translation(source = source, target = target, modifiedTs = LocalDateTime.now()))
+            }
+            .subscribeOn(Schedulers.io())
+            .subscribe({}, { e ->
+                logger.error("Error ensuring the translation, source: $source, target: $target", e)
+            })
     }
 
     override fun closeWorkbook(workbook: Workbook) {
