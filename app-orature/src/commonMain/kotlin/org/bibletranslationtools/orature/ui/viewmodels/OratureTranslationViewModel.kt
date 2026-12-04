@@ -341,8 +341,10 @@ class OratureTranslationViewModel(
 
     // The active Chunking VM registers an awaited save here so leaving the step persists its chunks
     // (and they're committed + readable) BEFORE the next step loads — matching Orature's undock save.
-    private var chunkSaveHandler: (suspend () -> Unit)? = null
-    fun setChunkSaveHandler(handler: suspend () -> Unit) { chunkSaveHandler = handler }
+    // It returns whether the chunks were saved (or there was nothing to save); the step changes only
+    // when they were.
+    private var chunkSaveHandler: (suspend () -> Boolean)? = null
+    fun setChunkSaveHandler(handler: suspend () -> Boolean) { chunkSaveHandler = handler }
     fun clearChunkSaveHandler() { chunkSaveHandler = null }
 
     /** Reload after an import (source audio may now exist → recompute noSourceAudio). */
@@ -399,7 +401,14 @@ class OratureTranslationViewModel(
             // Persist and WAIT before switching, so the next step reads committed chunk content
             // (JVM saves synchronously in undock before navigating).
             launchLogged {
-                runCatching { chunkSaveHandler?.invoke() }
+                val saved = runCatching { chunkSaveHandler?.invoke() ?: true }
+                    .onFailure { logFailure("saving chunks before leaving the step", it) }
+                    .getOrDefault(false)
+                if (!saved) {
+                    // Save-first: stay on Chunking with the edits; the failure has been shown.
+                    _uiState.value = _uiState.value.copy(pendingChunkNavStep = null)
+                    return@launchLogged
+                }
                 _uiState.value = _uiState.value.copy(
                     selectedStep = step,
                     activeChunkSort = null,

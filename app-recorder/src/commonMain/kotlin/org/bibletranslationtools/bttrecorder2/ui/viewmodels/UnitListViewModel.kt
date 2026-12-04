@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import org.bibletranslationtools.shared.preferences.IAppPreferences
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
+import org.bibletranslationtools.shared.ui.failureMessage
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
@@ -22,6 +23,7 @@ import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
 import org.bibletranslationtools.otter.common.device.IAudioPlayer
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -60,6 +62,8 @@ data class UnitListUiState(
     val chapter: Chapter? = null,
     val workbook: Workbook? = null,
     val error: String? = null,
+    /** A change the user made that was not saved; shown once, then cleared with [UnitListViewModel.dismissSaveError]. */
+    val saveError: String? = null,
     val isPlaying: Boolean = false,
     val playbackProgress: Float = 0f,
     val currentPlayingTake: Take? = null,
@@ -294,6 +298,14 @@ class UnitListViewModel(
             }
         }
 
+    fun dismissSaveError() {
+        _uiState.update { it.copy(saveError = null) }
+    }
+
+    private suspend fun showIfFailed(result: SaveResult<*>) {
+        result.failureMessage()?.let { message -> _uiState.update { it.copy(saveError = message) } }
+    }
+
     override fun onCleared() {
         super.onCleared()
         audioPlayer?.release()
@@ -383,7 +395,7 @@ class UnitListViewModel(
         val take = getCurrentViewedTake(unit) ?: return
         launchLogged {
             // Persist the selection...
-            unit.audio.selectTake(take)
+            showIfFailed(unit.audio.selectTake(take))
             // ...then publish it, so the card's checkmark actually reflects the new selection. Without
             // this the state never changes and Compose has no reason to recompose, which is why clicking
             // the checkmark looked like it did nothing.
@@ -412,7 +424,7 @@ class UnitListViewModel(
         }
 
         launchLogged {
-            unit.audio.deleteTake(take)
+            showIfFailed(unit.audio.deleteTake(take))
             val remaining = unit.audio.getAllTakes()
                 .filter { !it.isDeleted() }
                 .sortedBy { it.number }

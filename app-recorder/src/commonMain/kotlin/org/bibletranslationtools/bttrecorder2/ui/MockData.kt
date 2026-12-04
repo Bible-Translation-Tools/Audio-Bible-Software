@@ -17,6 +17,7 @@ import org.bibletranslationtools.otter.common.data.workbook.ChapterLayout
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.ChunkId
 import org.bibletranslationtools.otter.common.data.workbook.ElementId
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.data.workbook.TakeId
@@ -121,8 +122,8 @@ object MockData {
                 )
             }
         },
-        addChunk = { },
-        reset = { }
+        addChunk = { SaveResult.Saved(Unit) },
+        reset = { SaveResult.Saved(Unit) }
     )
 
     private val previewWriter = WorkbookWriter()

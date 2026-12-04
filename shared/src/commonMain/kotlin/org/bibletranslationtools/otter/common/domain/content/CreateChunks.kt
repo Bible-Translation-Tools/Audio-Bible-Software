@@ -21,6 +21,7 @@ package org.bibletranslationtools.otter.common.domain.content
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import java.io.File
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioCue
@@ -70,7 +71,7 @@ class CreateChunks(
         workbook: Workbook,
         chapter: Chapter,
         chunks: List<AudioCue>
-    ): Unit = withContext(Dispatchers.IO) {
+    ): SaveResult<Unit> = withContext(Dispatchers.IO) {
         val projectSlug = workbook.target.slug
         val chapterNumber = chapter.sort
 
@@ -91,7 +92,7 @@ class CreateChunks(
         workbook: Workbook,
         chapter: Chapter,
         draftNumber: Int
-    ): Unit = withContext(Dispatchers.IO) {
+    ): SaveResult<Unit> = withContext(Dispatchers.IO) {
         try {
             val chapterNumber = chapter.sort
             val projectSlug = workbook.target.slug
@@ -104,7 +105,7 @@ class CreateChunks(
                 }
             // No versification: nothing is added, as main's empty Maybe completed without chunks.
             val versification = versificationRepository.getVersificationSuspend(vrsSlug)
-                ?: return@withContext
+                ?: return@withContext SaveResult.Saved(Unit)
 
             val allocatedVerses = preallocateVerses(versification, workbook.target, chapterNumber, draftNumber)
             val versesFromText = getVersesFromText(workbook, projectSlug, chapterNumber, draftNumber)

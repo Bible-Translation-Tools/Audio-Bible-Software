@@ -1,26 +1,41 @@
 package org.bibletranslationtools.otter.common.data.workbook
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
+import org.slf4j.LoggerFactory
 
 /**
  * The one writer of a workbook: every node of one workbook saves through the same instance.
  *
  * [save] runs a change while holding the workbook's lock, so changes run one at a time in the order
- * they were called: the store call and the in-memory update after it, together. A failure is thrown
- * to the caller; memory is updated only after the store call returns.
+ * they were called: the store call and the in-memory update after it, together. A failure becomes a
+ * [SaveResult.Failed] instead of an exception; cancellation still propagates.
  *
  * The lock is not reentrant: a change must not call another node's change from inside [save]. Rules
  * that span nodes are one store call.
  */
 class WorkbookWriter {
 
+    private val logger = LoggerFactory.getLogger(WorkbookWriter::class.java)
     private val lock = Mutex()
 
     /**
-     * Runs [block] under the workbook's lock and returns its value; its exceptions propagate. Once
-     * [block] starts it finishes even if the caller is cancelled, so a save and the in-memory update
-     * after it never part; waiting for the lock can still be cancelled.
+     * Runs [block] under the workbook's lock. [gate] runs inside the lock first; a reason it returns
+     * refuses the change without running [block]. Once the gate passes, [block] finishes even if the
+     * caller is cancelled, so a save and the in-memory update after it never part; waiting for the
+     * lock can still be cancelled.
      */
-    suspend fun <T> save(block: suspend () -> T): T = lock.withLockNonCancellable { block() }
+    suspend fun <T> save(gate: () -> RejectReason? = { null }, block: suspend () -> T): SaveResult<T> =
+        lock.withLockNonCancellable {
+            gate()?.let { return@withLockNonCancellable SaveResult.Rejected(it) }
+            try {
+                SaveResult.Saved(block())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("A workbook change was not saved", e)
+                SaveResult.Failed(SaveFailure.of(e), e)
+            }
+        }
 }

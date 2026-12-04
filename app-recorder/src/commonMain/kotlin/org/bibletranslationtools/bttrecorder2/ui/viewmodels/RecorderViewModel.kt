@@ -27,7 +27,9 @@ import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Take
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
+import org.bibletranslationtools.shared.ui.failureMessage
 import org.bibletranslationtools.shared.audio.engine.SourceAudioPlayerController
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
 import org.bibletranslationtools.otter.common.device.AudioRecorderConnection
@@ -550,8 +552,15 @@ class RecorderViewModel(
                 commitStagedTake(stagedTakeFile, takeFile)
 
                 withContext(Dispatchers.Main) {
-                    audio.insertTake(newTake)
-                    _savedTakeEvents.tryEmit(newTake.number)
+                    val result = audio.insertTake(newTake)
+                    if (result is SaveResult.Saved) {
+                        _savedTakeEvents.tryEmit(newTake.number)
+                    } else {
+                        // A take that was not saved has no row, so its file goes rather than
+                        // lingering as a take.
+                        withContext(Dispatchers.IO) { runCatching { takeFile.delete() } }
+                        _audioError.value = result.failureMessage() ?: getString(Res.string.err_save_recording)
+                    }
                     resetSessionForTarget()
                 }
             } catch (e: Exception) {

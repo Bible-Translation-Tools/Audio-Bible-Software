@@ -13,6 +13,7 @@ import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.Book
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeId
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
@@ -21,6 +22,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -46,7 +48,7 @@ class SaveAudioAsNewTakeTest {
 
         audio = mockk(relaxed = true)
         every { audio.getNewTakeNumber() } returns takeNumber
-        coEvery { audio.insertTake(any()) } answers { firstArg<Take>().copy(id = TakeId(1)) }
+        coEvery { audio.insertTake(any()) } answers { SaveResult.Saved(firstArg<Take>().copy(id = TakeId(1))) }
 
         val chapter = mockk<Chapter>(relaxed = true)
         every { chapter.sort } returns 1
@@ -82,13 +84,15 @@ class SaveAudioAsNewTakeTest {
     private fun sourceAudio(bytes: ByteArray = byteArrayOf(1, 2, 3, 4)): File =
         File.createTempFile("edited", ".wav").apply { writeBytes(bytes); deleteOnExit() }
 
+    private fun SaveResult<Take>.saved(): Take = assertIs<SaveResult.Saved<Take>>(this).value
+
     @Test
     fun `creates the take in the chapter audio directory and copies the audio in`() = runTest {
         val (workbook, chapter, _) = fixture()
         val bytes = byteArrayOf(9, 8, 7, 6, 5)
         val edited = sourceAudio(bytes)
 
-        val take = saveAudioAsNewTake.execute(workbook, chapter, null, chapter, edited)
+        val take = saveAudioAsNewTake.execute(workbook, chapter, null, chapter, edited).saved()
 
         assertEquals(
             chapterAudioDir.canonicalFile,
@@ -107,7 +111,7 @@ class SaveAudioAsNewTakeTest {
     fun `uses the next take number the associated audio reports`() = runTest {
         val (workbook, chapter, _) = fixture(takeNumber = 7)
 
-        val take = saveAudioAsNewTake.execute(workbook, chapter, null, chapter, sourceAudio())
+        val take = saveAudioAsNewTake.execute(workbook, chapter, null, chapter, sourceAudio()).saved()
 
         assertEquals(7, take.number)
         assertTrue(
@@ -124,7 +128,7 @@ class SaveAudioAsNewTakeTest {
     fun `inserts the new take`() = runTest {
         val (workbook, chapter, audio) = fixture()
 
-        val take = saveAudioAsNewTake.execute(workbook, chapter, null, chapter, sourceAudio())
+        val take = saveAudioAsNewTake.execute(workbook, chapter, null, chapter, sourceAudio()).saved()
 
         coVerify(exactly = 1) { audio.insertTake(take.copy(id = null)) }
     }
@@ -138,7 +142,7 @@ class SaveAudioAsNewTakeTest {
     fun `does not select the take itself`() = runTest {
         val (workbook, chapter, audio) = fixture()
 
-        saveAudioAsNewTake.execute(workbook, chapter, null, chapter, sourceAudio())
+        saveAudioAsNewTake.execute(workbook, chapter, null, chapter, sourceAudio()).saved()
 
         coVerify(exactly = 0) { audio.selectTake(any<Take>()) }
     }
