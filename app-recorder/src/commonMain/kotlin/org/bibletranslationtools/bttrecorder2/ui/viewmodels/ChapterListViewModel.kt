@@ -209,6 +209,8 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
                             }
                         }
                         launch {
+                            var shownFor: Int? = null
+                            var first = true
                             chapter.audio.selectedFlow.collect { take ->
                                 // Treat a tombstoned take as "no chapter take" for UI purposes.
                                 val hasChapterTake = take != null && !take.isDeleted()
@@ -219,7 +221,14 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
                                         takes = liveTakes(chapter)
                                     )
                                 }
-                                _uiState.update { it.copy(shownTakeNumbers = it.shownTakeNumbers - chapter.sort) }
+                                // The flow also emits when the selected take's checking status changes
+                                // (compiling unchanged audio does that); only a new selection resets
+                                // which take the player shows, as on main.
+                                if (first || take?.id != shownFor) {
+                                    _uiState.update { it.copy(shownTakeNumbers = it.shownTakeNumbers - chapter.sort) }
+                                }
+                                first = false
+                                shownFor = take?.id
                             }
                         }
                         launch {

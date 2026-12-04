@@ -438,6 +438,15 @@ class OratureChapterReviewViewModel(
                 throw e
             } catch (e: Exception) {
                 logFailure("editing the chapter take in a plugin", e)
+                // A failed save leaves no undo entry, so put the take from before the edit back, as
+                // when the plugin is cancelled. Main's edit could not fail part way.
+                try {
+                    chap.audio.selectTake(existingTake)
+                } catch (e2: CancellationException) {
+                    throw e2
+                } catch (e2: Exception) {
+                    logFailure("restoring the chapter take after a failed edit", e2)
+                }
             } finally {
                 _uiState.value = _uiState.value.copy(isPluginOpen = false)
                 translationVm.setPluginOpen(false)
