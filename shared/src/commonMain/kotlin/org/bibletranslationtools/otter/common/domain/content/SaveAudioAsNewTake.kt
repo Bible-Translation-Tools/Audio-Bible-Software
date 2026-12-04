@@ -42,8 +42,8 @@ import java.io.File
  * builds its [Take] directly and stages and validates the WAV before committing.
  *
  * ### Threading
- * The file system work — take number, naming (which reads chapter/chunk counts), take creation
- * and the copy — runs on [Dispatchers.IO]; the save runs in the element's `AssociatedAudio`.
+ * Runs on [Dispatchers.IO] as a whole — take number, naming (which reads chapter/chunk counts),
+ * take creation, the copy and the save — so it is safe to call from any thread.
  */
 class SaveAudioAsNewTake(
     private val takeCreator: TakeCreator
@@ -60,35 +60,32 @@ class SaveAudioAsNewTake(
         chunk: Chunk?,
         recordable: Recordable,
         audioFile: File
-    ): Take {
+    ): Take = withContext(Dispatchers.IO) {
         val audio = recordable.audio
-        val newTake = withContext(Dispatchers.IO) {
-            if (!audioFile.exists()) {
-                throw IllegalStateException("Audio file to save does not exist: ${audioFile.path}")
-            }
-            val takeNumber = audio.getNewTakeNumber()
-            val namer = WorkbookFileNamerBuilder.createFileNamer(
-                workbook = workbook,
-                chapter = chapter,
-                chunk = chunk,
-                recordable = recordable,
-                rcSlug = workbook.sourceMetadataSlug
-            )
-            val newTake = takeCreator.createNewTake(
-                newTakeNumber = takeNumber,
-                filename = namer.generateName(takeNumber, AudioFileFormat.WAV),
-                // Creates the chapter directory if it is missing. Equivalent to resolving
-                // audioDir against the namer's formatted chapter number by hand, which is what
-                // the Orature copy did — formatChapterNumber() reads only the chapter count,
-                // title and sort, so both namers agree on it.
-                audioDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter),
-                createEmpty = false
-            )
-            audioFile.copyTo(newTake.file, overwrite = true)
-            newTake
+        if (!audioFile.exists()) {
+            throw IllegalStateException("Audio file to save does not exist: ${audioFile.path}")
         }
+        val takeNumber = audio.getNewTakeNumber()
+        val namer = WorkbookFileNamerBuilder.createFileNamer(
+            workbook = workbook,
+            chapter = chapter,
+            chunk = chunk,
+            recordable = recordable,
+            rcSlug = workbook.sourceMetadataSlug
+        )
+        val newTake = takeCreator.createNewTake(
+            newTakeNumber = takeNumber,
+            filename = namer.generateName(takeNumber, AudioFileFormat.WAV),
+            // Creates the chapter directory if it is missing. Equivalent to resolving
+            // audioDir against the namer's formatted chapter number by hand, which is what
+            // the Orature copy did — formatChapterNumber() reads only the chapter count,
+            // title and sort, so both namers agree on it.
+            audioDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter),
+            createEmpty = false
+        )
+        audioFile.copyTo(newTake.file, overwrite = true)
 
         // Saved and selected in one step, so nothing can select it before it has an id.
-        return audio.insertTake(newTake)
+        audio.insertTake(newTake)
     }
 }

@@ -42,9 +42,10 @@ class ChapterTranslationBuilder(
      * Compiles all chunks' takes into a single candidate take and compares it with
      * the currently selected take (chapter). If they are matching, the selected take
      * will be returned. Otherwise, the candidate take will be selected and returned.
-     * Throws if the take could not be saved.
+     * Throws if the take could not be saved. Runs on [Dispatchers.IO], so it is safe to call from
+     * any thread.
      */
-    suspend fun getOrCompile(workbook: Workbook, chapter: Chapter): Take {
+    suspend fun getOrCompile(workbook: Workbook, chapter: Chapter): Take = withContext(Dispatchers.IO) {
         try {
             val takes = chapter.chunksSuspend()
                 .filter { it.hasSelectedAudio() }
@@ -53,20 +54,20 @@ class ChapterTranslationBuilder(
 
             val compiled = concatenateAudio.execute(takes, includeMarkers = false).await()
             try {
-                val checksum = withContext(Dispatchers.IO) { computeFileChecksum(compiled) }
+                val checksum = computeFileChecksum(compiled)
                 val result = if (checksum != null && !needNewChapterTake(checksum, chapter)) {
                     // The chapter's take already holds this audio. It is not added again.
                     val existing = chapter.audio.getSelectedTake()!!
-                    val existingChecksum = withContext(Dispatchers.IO) { existing.checksum() }
-                    chapter.audio.setChecking(existing, TakeCheckingState(CheckingStatus.VERSE, existingChecksum))
+                    chapter.audio.setChecking(existing, TakeCheckingState(CheckingStatus.VERSE, existing.checksum()))
                 } else {
                     val newTake = newChapterTake(workbook, chapter, compiled)
                     chapter.audio.insertTake(newTake)
                 }
                 logger.info("Chapter ${chapter.sort} compiled successfully.")
-                return result
+                result
             } finally {
-                withContext(Dispatchers.IO) { compiled.delete() }
+                // Not suspending, so it runs on cancellation too.
+                compiled.delete()
             }
         } catch (e: Exception) {
             if (e !is CancellationException) logger.error("Error compiling chapter ${chapter.sort}", e)
@@ -80,25 +81,23 @@ class ChapterTranslationBuilder(
         file: File
     ): Take {
         val namer = getFileNamer(workbook, chapter)
-        return withContext(Dispatchers.IO) {
-            val chapterNumber = namer.formatChapterNumber()
-            val chapterAudioDir = workbook.projectFilesAccessor.audioDir
-                .resolve(chapterNumber)
-                .apply { mkdirs() }
+        val chapterNumber = namer.formatChapterNumber()
+        val chapterAudioDir = workbook.projectFilesAccessor.audioDir
+            .resolve(chapterNumber)
+            .apply { mkdirs() }
 
-            val takeNumber = chapter.audio.getNewTakeNumber()
-            takeCreator.createNewTake(
-                takeNumber,
-                namer.generateName(takeNumber, AudioFileFormat.WAV),
-                chapterAudioDir,
-                createEmpty = false
-            ).also {
-                file.copyTo(it.file, overwrite = true)
-            }.let { it.copy(checkingState = TakeCheckingState(CheckingStatus.VERSE, computeFileChecksum(it.file))) }
-        }
+        val takeNumber = chapter.audio.getNewTakeNumber()
+        return takeCreator.createNewTake(
+            takeNumber,
+            namer.generateName(takeNumber, AudioFileFormat.WAV),
+            chapterAudioDir,
+            createEmpty = false
+        ).also {
+            file.copyTo(it.file, overwrite = true)
+        }.let { it.copy(checkingState = TakeCheckingState(CheckingStatus.VERSE, computeFileChecksum(it.file))) }
     }
 
-    private fun getFileNamer(
+    private suspend fun getFileNamer(
         workbook: Workbook,
         chapter: Chapter,
     ): FileNamer {

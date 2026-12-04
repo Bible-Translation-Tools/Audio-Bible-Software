@@ -601,27 +601,24 @@ class Narration(
      * Bounces the narrated chapter into a new take and saves it, selected. The take is returned once
      * its audio is in place and it is saved.
      */
-    suspend fun createChapterTakeWithAudio(): Take {
-        val newTake = withContext(Dispatchers.IO) {
-            val takeNumber = chapter.audio.getNewTakeNumber()
-            val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
-            val takeName = namer.generateName(takeNumber, AudioFileFormat.WAV)
+    suspend fun createChapterTakeWithAudio(): Take = withContext(Dispatchers.IO) {
+        val takeNumber = chapter.audio.getNewTakeNumber()
+        val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
+        val takeName = namer.generateName(takeNumber, AudioFileFormat.WAV)
 
-            val parentDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
-            val takeFile = File(parentDir, takeName)
-            Take(takeFile.name, takeFile, takeNumber, MimeType.WAV, LocalDate.now())
-        }
+        val parentDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
+        val takeFile = File(parentDir, takeName)
+        val newTake = Take(takeFile.name, takeFile, takeNumber, MimeType.WAV, LocalDate.now())
+
         val take = chapter.audio.insertTake(newTake)
         takeToModify = take
 
-        withContext(Dispatchers.IO) {
-            // bounce to a temp file to avoid Windows file-locking issue when editing with external app
-            val tempFile = directoryProvider.createTempFile("bounced-${take.name}", ".wav")
-            audioBouncer.bounceAudio(tempFile, chapterRepresentation.getAudioFileReader(), activeVerses)
-            tempFile.copyTo(take.file, overwrite = true)
-            tempFile.deleteOnExit()
-        }
-        return take
+        // bounce to a temp file to avoid Windows file-locking issue when editing with external app
+        val tempFile = directoryProvider.createTempFile("bounced-${take.name}", ".wav")
+        audioBouncer.bounceAudio(tempFile, chapterRepresentation.getAudioFileReader(), activeVerses)
+        tempFile.copyTo(take.file, overwrite = true)
+        tempFile.deleteOnExit()
+        take
     }
 
     /**

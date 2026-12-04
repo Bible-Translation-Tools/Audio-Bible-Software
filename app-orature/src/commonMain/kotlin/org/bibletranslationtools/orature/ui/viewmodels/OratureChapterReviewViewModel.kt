@@ -196,13 +196,11 @@ class OratureChapterReviewViewModel(
     private fun loadChapterTake(chap: Chapter) {
         launchLogged {
             try {
-                val prepared = withContext(Dispatchers.IO) {
-                    val wb = workbookDataStore.activeWorkbook.value ?: error("No active workbook")
-                    workbook = wb
-                    // Compile (or reuse) the chapter take from the chunk takes (JVM: getOrCompile).
-                    val take = chapterTranslationBuilder.getOrCompile(wb, chap)
-                    prepareFromTake(wb, chap, take)
-                }
+                val wb = workbookDataStore.activeWorkbook.value ?: error("No active workbook")
+                workbook = wb
+                // Compile (or reuse) the chapter take from the chunk takes (JVM: getOrCompile).
+                val take = chapterTranslationBuilder.getOrCompile(wb, chap)
+                val prepared = withContext(Dispatchers.IO) { prepareFromTake(wb, chap, take) }
                 applyPrepared(prepared, chap)
             } catch (e: CancellationException) {
                 throw e

@@ -322,9 +322,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         _uiState.update { it.copy(compilingChapterSort = chapter.sort, error = null) }
         launchLogged {
             try {
-                withContext(Dispatchers.IO) {
-                    chapterTranslationBuilder.getOrCompile(workbook, chapter)
-                }
+                chapterTranslationBuilder.getOrCompile(workbook, chapter)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
