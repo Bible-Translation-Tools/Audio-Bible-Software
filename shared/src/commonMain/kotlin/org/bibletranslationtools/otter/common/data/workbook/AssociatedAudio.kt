@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,9 +26,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.data.primitives.Content
+import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
 import java.time.LocalDate
 
 /**
@@ -55,13 +53,6 @@ class AssociatedAudio(
     /** Serializes the changes: a save and the state update after it run together. */
     private val lock = Mutex()
 
-    /**
-     * Runs one change under [lock]. Waiting for the lock can be cancelled; the save and the update
-     * cannot, as a cancel between them would leave the rows saved and the state not updated.
-     */
-    private suspend fun <T> change(block: suspend () -> T): T =
-        lock.withLock { withContext(NonCancellable) { block() } }
-
     /** The takes, deleted ones included, and the selection. */
     val state: StateFlow<AudioState> = _state.asStateFlow()
 
@@ -79,21 +70,21 @@ class AssociatedAudio(
     fun getNewTakeNumber(): Int = (_state.value.takes.maxOfOrNull { it.number } ?: 0) + 1
 
     /** Saves [take] and selects it. Returns the saved take, which has its id. */
-    suspend fun insertTake(take: Take): Take = change {
+    suspend fun insertTake(take: Take): Take = lock.withLockNonCancellable {
         val saved = store.insertTake(owner, take)
         _state.update { s -> s.copy(takes = s.takes + saved, selected = saved.id) }
         saved
     }
 
     /** Selects [take]; null clears the selection. */
-    suspend fun selectTake(take: Take?): Unit = change {
+    suspend fun selectTake(take: Take?): Unit = lock.withLockNonCancellable {
         requireSaved(take)
         store.selectTake(owner, take)
         _state.update { it.copy(selected = take?.id) }
     }
 
     /** Marks [take] deleted. If it was selected, the selection is cleared in the same step. */
-    suspend fun deleteTake(take: Take): Unit = change {
+    suspend fun deleteTake(take: Take): Unit = lock.withLockNonCancellable {
         requireSaved(take)
         val deleted = current(take).copy(deletedTimestamp = LocalDate.now())
         val wasSelected = _state.value.selected == take.id
@@ -107,7 +98,7 @@ class AssociatedAudio(
     }
 
     /** Undoes [deleteTake]. Does not select the take again; call [selectTake] for that. */
-    suspend fun restoreTake(take: Take): Unit = change {
+    suspend fun restoreTake(take: Take): Unit = lock.withLockNonCancellable {
         requireSaved(take)
         val restored = current(take).copy(deletedTimestamp = null)
         store.updateTake(owner, restored)
@@ -118,7 +109,7 @@ class AssociatedAudio(
      * Sets [take]'s checking status. Returns the updated take: the one this element holds, so a
      * caller's older copy (from before a delete, say) does not bring back stale fields.
      */
-    suspend fun setChecking(take: Take, checking: TakeCheckingState): Take = change {
+    suspend fun setChecking(take: Take, checking: TakeCheckingState): Take = lock.withLockNonCancellable {
         requireSaved(take)
         val updated = current(take).copy(checkingState = checking)
         store.updateTake(owner, updated)

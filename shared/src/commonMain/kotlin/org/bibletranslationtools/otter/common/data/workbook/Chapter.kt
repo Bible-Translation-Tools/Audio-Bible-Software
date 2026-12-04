@@ -18,20 +18,19 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.util.*
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.content.Recordable
+import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
 
 class Chapter(
     override val sort: Int,
@@ -78,23 +77,16 @@ class Chapter(
 
     var text: String = ""
 
-    // The save and the update after it cannot be cancelled, so the saved rows and the chunks in
-    // memory never part.
-
-    suspend fun addChunkSuspend(chunks: List<Content>) = lock.withLock {
-        withContext(NonCancellable) {
-            addChunk(chunks)
-            loadedChunks.value = loadChunks()
-            loaded = true
-        }
+    suspend fun addChunkSuspend(chunks: List<Content>) = lock.withLockNonCancellable {
+        addChunk(chunks)
+        loadedChunks.value = loadChunks()
+        loaded = true
     }
 
-    suspend fun resetSuspend() = lock.withLock {
-        withContext(NonCancellable) {
-            reset()
-            loadedChunks.value = emptyList()
-            loaded = true
-        }
+    suspend fun resetSuspend() = lock.withLockNonCancellable {
+        reset()
+        loadedChunks.value = emptyList()
+        loaded = true
     }
 
     override val textItem
