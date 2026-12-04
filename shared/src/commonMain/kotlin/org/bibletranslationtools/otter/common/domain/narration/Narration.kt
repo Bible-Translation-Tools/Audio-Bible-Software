@@ -32,6 +32,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFile
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
@@ -91,17 +93,23 @@ class Narration(
      * a time, in the order the actions ran. Not cancelled by [close], so a reset that was just made is
      * still saved; a failure is logged.
      */
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val saveScope = CoroutineScope(Dispatchers.Default.limitedParallelism(1) + SupervisorJob())
+    private val saveScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    // Held for a whole save, across its suspensions (a single-threaded dispatcher is not: another save
+    // runs while one waits). The lock serves waiters first come, first served, and each save starts
+    // undispatched, so it queues in the order [saveInOrder] was called.
+    private val saveLock = Mutex()
 
     private fun saveInOrder(change: suspend () -> Unit) {
         saveScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-            try {
-                change()
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logger.error("Failed to save a chapter take change", e)
+            saveLock.withLock {
+                try {
+                    change()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.error("Failed to save a chapter take change", e)
+                }
             }
         }
     }
