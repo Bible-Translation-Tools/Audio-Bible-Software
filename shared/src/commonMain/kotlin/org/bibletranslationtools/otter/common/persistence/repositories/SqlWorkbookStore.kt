@@ -159,6 +159,15 @@ class SqlWorkbookStore(
         contentDao.setActiveDraft(chapter.raw, to.raw)
     }
 
+    override suspend fun retireInactiveDrafts(chapter: ChapterId, on: LocalDate) = writer.write {
+        val active = contentDao.activeDraft(chapter.raw) ?: return@write
+        val text = database.contentTypeDao.fetchId(ContentType.TEXT)
+        contentDao.fetchAllDraftsByCollectionId(chapter.raw)
+            .filter { it.type_fk == text && it.draftNumber != active }
+            .flatMap { takeDao.fetchByContentId(it.id) }
+            .forEach { takeDao.updateDeleted(it.id, on.toString()) }
+    }
+
     override suspend fun deleteInactiveDrafts(chapter: ChapterId) {
         val files = writer.write {
             val active = contentDao.activeDraft(chapter.raw) ?: return@write emptyList()

@@ -68,6 +68,7 @@ import org.bibletranslationtools.otter.common.api.persistence.repositories.IWork
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ModelTake
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.slf4j.LoggerFactory
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
@@ -281,7 +282,7 @@ class WorkbookRepository(
             addDraft = { rows -> writer.save { store.rechunk(chapterId, rows).also { activeDraft.set(it.next) } } },
             activateDraft = { to -> writer.save { store.switchDraft(chapterId, to); activeDraft.set(to) } },
             // Leaves activeDraft as it is, so chunks of the deleted layouts stay retired.
-            deleteInactiveDrafts = { writer.save { store.deleteInactiveDrafts(chapterId) } },
+            retireInactiveDrafts = { writer.save { store.retireInactiveDrafts(chapterId, LocalDate.now()) } },
             id = chapterId
         ).also { it.text = metaContent.text ?: "" }
     }

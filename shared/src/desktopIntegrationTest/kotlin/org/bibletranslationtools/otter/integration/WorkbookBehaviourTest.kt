@@ -231,7 +231,7 @@ class WorkbookBehaviourTest {
     }
 
     @Test
-    fun `settling a rechunk deletes the old layout's take rows and files`() = runBlocking<Unit> {
+    fun `settling a rechunk retires the old layout's takes and startup deletes them`() = runBlocking<Unit> {
         val oldTake = env.addTake(project, 1, 1)
         val oldFile = env.takeFile(oldTake)
         val workbook = env.workbook(project)
@@ -245,9 +245,19 @@ class WorkbookBehaviourTest {
 
         chapter.settle().saved()
 
-        assertNull(env.takeOrNull(oldTake), "the old layout's take row is still there")
-        assertFalse(oldFile.exists(), "the old layout's take audio is still on disk")
-        assertTrue(env.allDraftTextRows(project, 1).none { it.labelKey == "verse" }, "the old layout's rows are still there")
+        // Nothing is deleted while the app runs: the old layout's takes are marked deleted, so they
+        // leave backups, and the rechunk can no longer be undone.
+        assertNotNull(env.take(oldTake).deletedTs, "the old layout's take was not retired")
+        assertTrue(oldFile.exists(), "the old layout's take audio went before the next startup")
+        assertFalse(chapter.canUndo.value, "the rechunk could still be undone after it stuck")
+        assertNull(env.take(env.db.takeDao.fetchAll().single { it.filename == kept.name }.id).deletedTs, "the active layout's take was retired")
+
+        env.closeWorkbook(workbook)
+        env.initializeTakesAsStartupDoes()
+
+        assertNull(env.takeOrNull(oldTake), "the old layout's take row outlived the next startup")
+        assertFalse(oldFile.exists(), "the old layout's take audio outlived the next startup")
+        assertTrue(env.allDraftTextRows(project, 1).none { it.labelKey == "verse" }, "the old layout's rows outlived the next startup")
         assertTrue(env.db.takeDao.fetchAll().any { it.filename == kept.name }, "the active layout's take was deleted")
         assertTrue(kept.file.exists())
     }

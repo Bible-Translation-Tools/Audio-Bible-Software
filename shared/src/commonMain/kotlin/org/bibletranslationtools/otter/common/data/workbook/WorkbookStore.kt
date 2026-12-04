@@ -57,8 +57,17 @@ interface WorkbookStore {
     suspend fun switchDraft(chapter: ChapterId, to: DraftId)
 
     /**
+     * Marks the takes of every chunk layout of [chapter] but the active one deleted [on] that date,
+     * in one transaction, deleting nothing: what makes a rechunk stick while the app runs. The takes
+     * then leave backups like any deleted take, and [deleteInactiveDrafts] removes the layouts, rows
+     * and files at the next startup.
+     */
+    suspend fun retireInactiveDrafts(chapter: ChapterId, on: LocalDate)
+
+    /**
      * Deletes every chunk layout of [chapter] except the active one: their rows and their takes' rows
-     * in one transaction, then the takes' audio files. The chapter then has one layout again.
+     * in one transaction, then the takes' audio files. The chapter then has one layout again. Run at
+     * startup, when no workbook is open.
      */
     suspend fun deleteInactiveDrafts(chapter: ChapterId)
 

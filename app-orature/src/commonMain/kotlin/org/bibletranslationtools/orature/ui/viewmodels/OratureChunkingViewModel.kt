@@ -84,7 +84,11 @@ class OratureChunkingViewModel(
     private val directoryProvider: ITempFileProvider by inject()
     private val createChunks: CreateChunks by inject()
     private val saveMessages: OratureSaveMessages by inject()
-    private val rechunkChapter by lazy { RechunkChapter(createChunks, directoryProvider) }
+    // A rebuild of the chunk file or the source audio's chunk markers that fails after the layout
+    // saved (here or on a later undo or redo) is shown like a failed save.
+    private val rechunkChapter by lazy {
+        RechunkChapter(createChunks, directoryProvider) { e -> saveMessages.report(SaveResult.Failed(SaveFailure.of(e), e)) }
+    }
 
     private val _uiState = MutableStateFlow(OratureChunkingUiState())
     val uiState: StateFlow<OratureChunkingUiState> = _uiState.asStateFlow()
