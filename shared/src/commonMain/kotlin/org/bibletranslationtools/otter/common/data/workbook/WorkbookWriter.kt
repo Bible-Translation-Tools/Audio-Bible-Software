@@ -20,7 +20,11 @@ class WorkbookWriter {
 
     private val logger = LoggerFactory.getLogger(WorkbookWriter::class.java)
     private val lock = Mutex()
+    @Volatile
     private var closed = false
+
+    /** Whether [close] has finished: the workbook refuses every change. */
+    val isClosed: Boolean get() = closed
 
     /**
      * Runs [block] under the workbook's lock. [gate] runs inside the lock first; a reason it returns

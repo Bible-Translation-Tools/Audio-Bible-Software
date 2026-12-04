@@ -13,6 +13,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -185,5 +187,25 @@ class WorkbookBehaviourTest {
         assertEquals(SaveResult.Rejected(RejectReason.CLOSED), result)
         assertNull(chunk.audio.getSelectedTake(), "a refused change still showed in memory")
         assertEquals(null, env.selectedTakeOn(project, 1, 1), "a change to a closed workbook was saved")
+    }
+
+    @Test
+    fun `a closed workbook is never opened again`() = runBlocking<Unit> {
+        val workbook = env.workbook(project)
+
+        env.closeWorkbook(workbook)
+        val reopened = env.workbook(project)
+
+        assertNotSame(workbook, reopened, "the closed copy was handed out again")
+        assertFalse(reopened.isClosed)
+    }
+
+    @Test
+    fun `closing a project book closes its open workbook`() = runBlocking<Unit> {
+        val workbook = env.workbook(project)
+
+        env.closeOpenWorkbook(project.id)
+
+        assertTrue(workbook.isClosed)
     }
 }

@@ -347,6 +347,13 @@ class OratureTranslationViewModel(
     fun setChunkSaveHandler(handler: suspend () -> Boolean) { chunkSaveHandler = handler }
     fun clearChunkSaveHandler() { chunkSaveHandler = null }
 
+    /**
+     * Whether the open project was closed underneath this screen: an import of this same book's
+     * project file closes it, and a closed workbook refuses every change. The user then opens the
+     * project again from the project list.
+     */
+    fun projectClosed(): Boolean = workbookDataStore.activeWorkbook.value?.isClosed == true
+
     /** Reload after an import (source audio may now exist → recompute noSourceAudio). */
     fun refresh() {
         // Re-fetch the workbook so the source-audio accessor rescans (its cache is per-instance).
