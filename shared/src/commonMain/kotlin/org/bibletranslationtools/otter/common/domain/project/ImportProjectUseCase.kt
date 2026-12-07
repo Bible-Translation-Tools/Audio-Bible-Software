@@ -20,6 +20,8 @@ package org.bibletranslationtools.otter.common.domain.project
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.InstalledSourceEditions
 import org.bibletranslationtools.otter.common.domain.project.importer.EditionFingerprinter
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
@@ -113,6 +115,15 @@ class ImportProjectUseCase(
 
     fun import(file: File): Single<ImportResult> {
         return import(file, null, null)
+    }
+
+    /** Suspending [import]. It runs the Rx one until the importers are ported. */
+    suspend fun importSuspend(
+        file: File,
+        callback: ProjectImporterCallback?,
+        options: ImportOptions? = null
+    ): ImportResult = withContext(Dispatchers.IO) {
+        import(file, callback, options).await()
     }
 
     fun sideloadSource(language: Language): Completable {
