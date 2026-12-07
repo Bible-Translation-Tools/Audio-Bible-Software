@@ -491,7 +491,7 @@ class UnitListViewModelTest : KoinTest {
             viewModel.loadUnits()
             advanceUntilIdle()
 
-            coEvery { store.markDeleted(any(), any(), any()) } throws IllegalStateException("simulated save failure")
+            coEvery { store.markDeleted(any(), any(), any(), any()) } throws IllegalStateException("simulated save failure")
             viewModel.deleteTake(unit, first)
             advanceUntilIdle()
 

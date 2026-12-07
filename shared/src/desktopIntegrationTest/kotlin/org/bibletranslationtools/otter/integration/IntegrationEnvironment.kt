@@ -564,11 +564,8 @@ class IntegrationEnvironment private constructor(
      * The whole startup take clean-up, `InitializeTakeRepository`: chapters left with unsettled chunk
      * layouts are settled, then missing and soft-deleted takes are removed.
      */
-    fun initializeTakesAsStartupDoes() {
-        Observable.create<ProgressStatus> { emitter ->
-            koin.get<InitializeTakeRepository>().exec(emitter).blockingAwait()
-            emitter.onComplete()
-        }.blockingSubscribe()
+    fun initializeTakesAsStartupDoes() = runBlocking {
+        koin.get<InitializeTakeRepository>().exec {}
     }
 
     fun content(contentId: Int) = db.contentDao.fetchById(contentId)
