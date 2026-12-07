@@ -18,10 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.initialization
 
-import io.reactivex.Completable
-import io.reactivex.ObservableEmitter
-import io.reactivex.schedulers.Schedulers
-import kotlinx.coroutines.rx2.rxCompletable
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
 import org.bibletranslationtools.otter.common.api.persistence.config.Initializable
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository
@@ -35,19 +31,17 @@ class InitializeTakeRepository(
 
     private val log = LoggerFactory.getLogger(InitializeTakeRepository::class.java)
 
-    override fun exec(progressEmitter: ObservableEmitter<ProgressStatus>): Completable {
+    override suspend fun exec(onProgress: (ProgressStatus) -> Unit) {
         log.info("Initializing take repository...")
-        // A rechunk that was never settled (the app closed or was killed while the user was still in
-        // the chapter) sticks now: undo history does not survive a restart.
-        return rxCompletable { workbookStore.chaptersWithDrafts().forEach { workbookStore.deleteInactiveDrafts(it) } }
-            .andThen(takeRepository.removeNonExistentTakes())
-            .andThen(takeRepository.deleteExpiredTakes())
-            .doOnError { e ->
-                log.error("Error initializing take repository", e)
-            }
-            .doOnComplete {
-                log.info("Take repository initialized!")
-            }
-            .subscribeOn(Schedulers.io())
+        runCatching {
+            // A rechunk that was never settled (the app closed or was killed while the user was still
+            // in the chapter) sticks now: undo history does not survive a restart.
+            workbookStore.chaptersWithDrafts().forEach { workbookStore.deleteInactiveDrafts(it) }
+            takeRepository.removeNonExistentTakesSuspend()
+            takeRepository.deleteExpiredTakesSuspend()
+        }
+            .onFailure { log.error("Error initializing take repository", it) }
+            .getOrThrow()
+        log.info("Take repository initialized!")
     }
 }
