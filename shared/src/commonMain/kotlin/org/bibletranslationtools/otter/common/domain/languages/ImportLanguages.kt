@@ -20,6 +20,9 @@ package org.bibletranslationtools.otter.common.domain.languages
 
 import io.reactivex.Completable
 import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.ILanguageDataSource
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Language
@@ -47,6 +50,16 @@ class ImportLanguages(
                 logger.error("Error in ImportLanguages", e)
             }
             .subscribeOn(Schedulers.io())
+    }
+
+    /** Suspending [import]. It runs the Rx one until the language repository is ported. */
+    suspend fun importSuspend(inputStream: InputStream) {
+        withContext(Dispatchers.IO) { import(inputStream).await() }
+    }
+
+    /** Suspending [updateRegions]. It runs the Rx one until the language repository is ported. */
+    suspend fun updateRegionsSuspend(inputStream: InputStream) {
+        withContext(Dispatchers.IO) { updateRegions(inputStream).await() }
     }
 
     fun update(url: String): Completable {
