@@ -18,8 +18,10 @@
  */
 package org.bibletranslationtools.otter.common.domain.content
 
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
@@ -40,80 +42,62 @@ class ChapterTranslationBuilder(
      * Compiles all chunks' takes into a single candidate take and compares it with
      * the currently selected take (chapter). If they are matching, the selected take
      * will be returned. Otherwise, the candidate take will be selected and returned.
+     * Throws if the take could not be saved. Runs on [Dispatchers.IO], so it is safe to call from
+     * any thread.
      */
-    fun getOrCompile(workbook: Workbook, chapter: Chapter) : Single<Take> {
-        var compiled: File? = null
-        val takesToCompile: Single<List<File>> = chapter.chunks
-            .map { chunks ->
-                chunks
-                    .filter {
-                        it.hasSelectedAudio()
-                    }
-                    .mapNotNull {
-                        it.audio.getSelectedTake()?.file
-                    }
-            }
+    suspend fun getOrCompile(workbook: Workbook, chapter: Chapter): Take = withContext(Dispatchers.IO) {
+        try {
+            val takes = chapter.chunksSuspend()
+                .filter { it.hasSelectedAudio() }
+                .mapNotNull { it.audio.getSelectedTake()?.file }
+            check(takes.isNotEmpty()) { "No takes to compile." }
 
-        return takesToCompile
-            .flatMap {
-                if (it.isEmpty()) {
-                    throw IllegalStateException("No takes to compile.")
-                }
-                concatenateAudio.execute(it, includeMarkers = false)
-            }
-            .flatMap { file ->
-                compiled = file
-
-                val checksum = computeFileChecksum(file)
-                if (checksum != null && !needNewChapterTake(checksum, chapter)) {
-                    Single.just(
-                        chapter.audio.getSelectedTake()!!
-                    )
+            val compiled = concatenateAudio.execute(takes, includeMarkers = false).await()
+            try {
+                val checksum = computeFileChecksum(compiled)
+                val result = if (checksum != null && !needNewChapterTake(checksum, chapter)) {
+                    // The chapter's take already holds this audio. It is not added again.
+                    val existing = chapter.audio.getSelectedTake()!!
+                    chapter.audio.setChecking(existing, TakeCheckingState(CheckingStatus.VERSE, existing.checksum()))
                 } else {
-                    newChapterTake(workbook, chapter, file)
+                    val newTake = newChapterTake(workbook, chapter, compiled)
+                    chapter.audio.insertTake(newTake)
                 }
-            }
-            .doOnSuccess { take ->
                 logger.info("Chapter ${chapter.sort} compiled successfully.")
-                take.checkingState.accept(
-                    TakeCheckingState(CheckingStatus.VERSE, take.checksum())
-                )
-                chapter.audio.insertTake(take)
+                result
+            } finally {
+                // Not suspending, so it runs on cancellation too.
+                compiled.delete()
             }
-            .subscribeOn(Schedulers.io())
-            .doOnError { e ->
-                logger.error("Error compiling chapter ${chapter.sort}", e)
-            }
-            .doFinally {
-                compiled?.delete()
-            }
+        } catch (e: Exception) {
+            if (e !is CancellationException) logger.error("Error compiling chapter ${chapter.sort}", e)
+            throw e
+        }
     }
 
-    private fun newChapterTake(
+    private suspend fun newChapterTake(
         workbook: Workbook,
         chapter: Chapter,
         file: File
-    ): Single<Take> {
+    ): Take {
         val namer = getFileNamer(workbook, chapter)
         val chapterNumber = namer.formatChapterNumber()
         val chapterAudioDir = workbook.projectFilesAccessor.audioDir
             .resolve(chapterNumber)
             .apply { mkdirs() }
 
-        return chapter.audio.getNewTakeNumber()
-            .map { takeNumber ->
-                takeCreator.createNewTake(
-                    takeNumber,
-                    namer.generateName(takeNumber, AudioFileFormat.WAV),
-                    chapterAudioDir,
-                    createEmpty = false
-                ).also {
-                    file.copyTo(it.file, overwrite = true)
-                }
-            }
+        val takeNumber = chapter.audio.getNewTakeNumber()
+        return takeCreator.createNewTake(
+            takeNumber,
+            namer.generateName(takeNumber, AudioFileFormat.WAV),
+            chapterAudioDir,
+            createEmpty = false
+        ).also {
+            file.copyTo(it.file, overwrite = true)
+        }.let { it.copy(checkingState = TakeCheckingState(CheckingStatus.VERSE, computeFileChecksum(it.file))) }
     }
 
-    private fun getFileNamer(
+    private suspend fun getFileNamer(
         workbook: Workbook,
         chapter: Chapter,
     ): FileNamer {
@@ -134,7 +118,7 @@ class ChapterTranslationBuilder(
      * @param chapter chapter to be compared with
      */
     private fun needNewChapterTake(checksum: String, chapter: Chapter): Boolean {
-        return chapter.audio.getSelectedTake()?.checkingState?.value?.let {
+        return chapter.audio.getSelectedTake()?.checkingState?.let {
             checksum != it.checksum && it.status != CheckingStatus.VERSE
         } ?: true
     }

@@ -11,8 +11,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.rx2.asFlow
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.errOpenProject
@@ -274,7 +272,7 @@ class OratureTranslationViewModel(
         launchLogged {
             val reachable = withContext(Dispatchers.IO) {
                 val chunkList = runCatching {
-                    chapter.chunks.blockingGet().filter { it.contentType == ContentType.TEXT }
+                    chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT }
                 }.getOrDefault(emptyList())
                 computeReachableStep(chunkList)
             }
@@ -437,7 +435,7 @@ class OratureTranslationViewModel(
         val chapterSort = _uiState.value.activeChapterSort ?: return 0
         val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return 0
         return withContext(Dispatchers.IO) {
-            runCatching { chapter.chunkCount.blockingGet() }.getOrDefault(0)
+            runCatching { chapter.chunkCount() }.getOrDefault(0)
         }
     }
 
@@ -452,7 +450,7 @@ class OratureTranslationViewModel(
         val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return
         chunkJob?.cancel()
         chunkJob = launchLogged {
-            chapter.observableChunks.asFlow()
+            chapter.observableFlowChunks
                 .map { list -> list.filter { it.contentType == ContentType.TEXT } }
                 .collect { chunkList -> applyChunkState(chunkList) }
         }
@@ -460,7 +458,7 @@ class OratureTranslationViewModel(
 
     /**
      * A take was recorded / selected / deleted on a chunk step (JVM: refreshChunkList). Take
-     * selection doesn't change content rows, so [observableChunks] won't re-emit — re-read the
+     * selection doesn't change content rows, so [observableFlowChunks] won't re-emit — re-read the
      * current chunk state so the drawer completion + reachable step update.
      */
     fun onChunkTakesChanged() {
@@ -468,7 +466,7 @@ class OratureTranslationViewModel(
         val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return
         launchLogged {
             val chunkList = withContext(Dispatchers.IO) {
-                runCatching { chapter.chunks.blockingGet().filter { it.contentType == ContentType.TEXT } }
+                runCatching { chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT } }
                     .getOrDefault(emptyList())
             }
             applyChunkState(chunkList)
@@ -477,7 +475,7 @@ class OratureTranslationViewModel(
 
     /** Publish the drawer chunk list (step-aware completion), keep a chunk active, and recompute the
      *  reachable step from the chunks' audio/checking status (JVM: loadChunks + updateStep). */
-    private fun applyChunkState(chunkList: List<Chunk>) {
+    private suspend fun applyChunkState(chunkList: List<Chunk>) {
         val activeSort = _uiState.value.activeChunkSort
         val active = chunkList.firstOrNull { it.sort == activeSort }
             ?: chunkList.firstOrNull { !it.hasSelectedAudio() }
@@ -496,7 +494,7 @@ class OratureTranslationViewModel(
     }
 
     /** Whether a chunk counts as "done" for the drawer checkmark at [step] (JVM: loadChunks.completed). */
-    private fun stepCompleted(chunk: Chunk, step: ChunkingStep): Boolean = when (step) {
+    private suspend fun stepCompleted(chunk: Chunk, step: ChunkingStep): Boolean = when (step) {
         ChunkingStep.BLIND_DRAFT -> chunk.hasSelectedAudio()
         ChunkingStep.PEER_EDIT -> chunk.checkingStatus().ordinal >= CheckingStatus.PEER_EDIT.ordinal
         ChunkingStep.KEYWORD_CHECK -> chunk.checkingStatus().ordinal >= CheckingStatus.KEYWORD.ordinal
@@ -516,7 +514,7 @@ class OratureTranslationViewModel(
         val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return
         reachableJob?.cancel()
         reachableJob = launchLogged {
-            chapter.observableChunks.asFlow()
+            chapter.observableFlowChunks
                 .map { list -> list.filter { it.contentType == ContentType.TEXT } }
                 .collect { chunkList ->
                     _uiState.value = _uiState.value.copy(reachableStep = computeReachableStep(chunkList))
@@ -525,7 +523,7 @@ class OratureTranslationViewModel(
     }
 
     /** The furthest reachable step given the chunks' progress (JVM: updateStep). */
-    private fun computeReachableStep(chunkList: List<Chunk>): ChunkingStep = when {
+    private suspend fun computeReachableStep(chunkList: List<Chunk>): ChunkingStep = when {
         chunkList.isEmpty() -> ChunkingStep.CHUNKING
         chunkList.all { it.checkingStatus() == CheckingStatus.VERSE } -> ChunkingStep.FINAL_REVIEW
         chunkList.all { it.checkingStatus().ordinal >= CheckingStatus.KEYWORD.ordinal } -> ChunkingStep.VERSE_CHECK
@@ -541,7 +539,7 @@ class OratureTranslationViewModel(
         val chapter = chapters.firstOrNull { it.sort == chapterSort } ?: return
         launchLogged {
             val chunk = withContext(Dispatchers.IO) {
-                runCatching { chapter.chunks.blockingGet().firstOrNull { it.sort == sort } }.getOrNull()
+                runCatching { chapter.chunksSuspend().firstOrNull { it.sort == sort } }.getOrNull()
             } ?: return@launchLogged
             workbookDataStore.setActiveChunk(chunk)
             _uiState.value = _uiState.value.copy(

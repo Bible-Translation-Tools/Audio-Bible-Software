@@ -45,16 +45,12 @@ class ProjectCompletionStatus() {
         return maxOf(fileProgress, chapterRepresentation.getCompletionProgressFromTake(takeFile))
     }
 
-    fun getChapterTranslationProgress(chapter: Chapter): Double {
-        val chunkCount = chapter.chunkCount.blockingGet()
+    suspend fun getChapterTranslationProgress(chapter: Chapter): Double {
+        val chunkCount = chapter.chunkCount()
 
         if (chunkCount == 0) return 0.0
 
-        val chunkWithAudio = chapter.chunks
-            .map {
-                it.count { it.hasSelectedAudio() }
-            }
-            .blockingGet()
+        val chunkWithAudio = chapter.chunksSuspend().count { it.hasSelectedAudio() }
 
         return chunkWithAudio.toDouble() / chunkCount
     }

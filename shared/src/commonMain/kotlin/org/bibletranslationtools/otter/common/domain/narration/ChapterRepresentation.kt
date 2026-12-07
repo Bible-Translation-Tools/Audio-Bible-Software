@@ -20,6 +20,7 @@ package org.bibletranslationtools.otter.common.domain.narration
 
 import io.reactivex.rxkotlin.toObservable
 import io.reactivex.subjects.PublishSubject
+import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.device.AudioFileReader
 import org.bibletranslationtools.otter.common.data.audio.AudioMarker
@@ -106,10 +107,7 @@ internal class ChapterRepresentation(
     }
 
     private fun initializeActiveVerses(): MutableList<VerseNode> {
-        return chapter
-            .observableChunks
-            .filter { it.isNotEmpty() }
-            .blockingFirst()
+        return runBlocking { chapter.chunksSuspend() }
             .map { chunk ->
                 val marker = when (chunk.sort) {
                     BOOK_TITLE_SORT -> BookMarker(workbook.source.slug, 0)

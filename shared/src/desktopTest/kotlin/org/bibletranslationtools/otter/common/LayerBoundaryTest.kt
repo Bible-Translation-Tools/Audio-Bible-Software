@@ -9,8 +9,8 @@ import kotlin.test.fail
  * Guards the dependency direction of the inner layers, as a ratchet rather than a pass/fail line.
  *
  * `data/` holds the entities — the innermost layer, the one nothing should be able to constrain.
- * It is not clean: entities expose RxRelay in their public API, take `java.io.File`, and reach out
- * into `domain/` for filesystem accessors. Fixing that is a real piece of work (it means changing
+ * It is not clean: entities take `java.io.File` and reach out into `domain/` for filesystem
+ * accessors. Fixing that is a real piece of work (it means changing
  * how takes are persisted), so these tests do not demand it. They pin the exact current set of
  * violations instead.
  *
@@ -88,9 +88,9 @@ class LayerBoundaryTest {
      *
      * Three are the [org.bibletranslationtools.otter.common.domain.content.Recordable] interfaces,
      * which are arguably domain types an entity may implement. `Workbook` is the real problem: it
-     * takes an `IDirectoryProvider` and constructs `SourceAudioAccessor`, `ArtworkAccessor` and
-     * `ProjectFilesAccessor`, so the innermost object in the codebase is a factory for filesystem
-     * access and every consumer that wants a file takes a whole `Workbook` to get one.
+     * hands out `SourceAudioAccessor`, `ArtworkAccessor` and `ProjectFilesAccessor`, so the
+     * innermost object in the codebase is a source of filesystem access and every consumer that
+     * wants a file takes a whole `Workbook` to get one.
      */
     @Test
     fun `data does not depend on domain`() {
@@ -113,10 +113,8 @@ class LayerBoundaryTest {
     }
 
     /**
-     * The entity layer's public API is a mutable reactive graph: `AssociatedAudio.takes` is a
-     * `ReplayRelay<Take>` and its own KDoc says "the persistence layer should respond by storing
-     * them". Pushing onto a relay in a ViewModel is a database write, which is why `:shared` cannot
-     * demote rxkotlin/rxrelay from `api` — see the note on those lines in shared/build.gradle.kts.
+     * The workbook's nodes hold their state in `StateFlow`s and save through the injected
+     * `WorkbookStore`, so no entity exposes a relay any more. What is left is outside the node tree.
      */
     @Test
     fun `data does not depend on RxJava`() {
@@ -127,17 +125,9 @@ class LayerBoundaryTest {
         assertRatchet(
             rule = "data/ must not import RxJava or RxRelay — entities should not name an async library.",
             why = "While they do, both apps see RxJava through :shared's public API whether they " +
-                "want it or not, and a relay push is an invisible database write.",
+                "want it or not.",
             expected = setOf(
-                "workbook/AssociatedAudio.kt",
-                "workbook/AssociatedTranslation.kt",
-                "workbook/Book.kt",
-                "workbook/BookElementContainer.kt",
-                "workbook/Chapter.kt",
-                "workbook/Chunk.kt",
-                "workbook/ResourceGroup.kt",
-                "workbook/Take.kt",
-                "workbook/WorkbookDescriptor.kt"
+                "workbook/WorkbookDescriptor.kt"   // progress: Single<Double>, outside the node tree
             ),
             actual = violations
         )

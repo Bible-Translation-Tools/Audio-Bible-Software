@@ -18,51 +18,126 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
-import com.jakewharton.rxrelay2.BehaviorRelay
-import com.jakewharton.rxrelay2.ReplayRelay
-import io.reactivex.Single
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.rx2.asFlow
-import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import org.bibletranslationtools.otter.common.data.primitives.Content
+import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
+import java.time.LocalDate
 
+/**
+ * The takes of one element (a chapter, a chunk, a resource's title or body) and which one is
+ * selected. The takes belong to the element's content row, [owner].
+ *
+ * Its state is one [AudioState] value, so the takes and the selection always change together: no
+ * reader ever sees a take deleted but still selected.
+ *
+ * Every change saves itself: the method saves through the [WorkbookStore] first, and only when that
+ * succeeds does it change the state. A change that fails to save throws, and memory is untouched.
+ * Changes run one at a time, each save together with the state update after it. Once a change
+ * starts saving it finishes, even if its caller is cancelled, so the saved rows and the state
+ * never part.
+ */
 class AssociatedAudio(
-    /**
-     *  This will cache and emit all Takes. As takes are created, this will emit more items.
-     *  The UX may push new items here for propagation, and the persistence layer should respond by storing them.
-     */
-    val takes: ReplayRelay<Take>,
-
-    /**
-     *  This will cache and emit the latest value.
-     *  The UX may push updates here for propagation, and the persistence layer should respond by storing them.
-     */
-    val selected: BehaviorRelay<TakeHolder> = BehaviorRelay.createDefault(TakeHolder.empty)
+    private val owner: Content,
+    initial: AudioState,
+    private val store: WorkbookStore
 ) {
-    val takesFlow: Flow<Take> get() = takes.asFlow()
-    val selectedFlow: Flow<TakeHolder> get() = selected.asFlow()
+    private val _state = MutableStateFlow(initial)
 
-    fun insertTake(take: Take) = takes.accept(take)
+    /** Serializes the changes: a save and the state update after it run together. */
+    private val lock = Mutex()
 
-    fun selectTake(take: Take?) = selected.accept(TakeHolder(take))
+    /** The takes, deleted ones included, and the selection. */
+    val state: StateFlow<AudioState> = _state.asStateFlow()
 
-    fun getAllTakes(): Array<Take> = takes.getValues(emptyArray())
+    /** The takes, deleted ones included. */
+    val takesFlow: Flow<List<Take>> get() = state.map { it.takes }.distinctUntilChanged()
 
-    fun getNewTakeNumber(): Single<Int> =
-        Single.just(
-            getAllTakes()
-                .maxByOrNull { it.number }
-                ?.number
-                ?.plus(1)
-                ?: 1
-        )
+    /** The selected take, or null. */
+    val selectedFlow: Flow<Take?> get() = state.map { it.selectedTake }.distinctUntilChanged()
 
-    suspend fun getNewTakeNumberSuspend(): Int = getNewTakeNumber().await()
+    fun getAllTakes(): List<Take> = _state.value.takes
 
-    fun getSelectedTake() = selected.value?.value
+    fun getSelectedTake(): Take? = _state.value.selectedTake
+
+    /** The next take number: one past the highest, deleted takes included. */
+    fun getNewTakeNumber(): Int = (_state.value.takes.maxOfOrNull { it.number } ?: 0) + 1
+
+    /** Saves [take] and selects it. Returns the saved take, which has its id. */
+    suspend fun insertTake(take: Take): Take = lock.withLockNonCancellable {
+        val saved = store.insertTake(owner, take)
+        _state.update { s -> s.copy(takes = s.takes + saved, selected = saved.id) }
+        saved
+    }
+
+    /** Selects [take]; null clears the selection. */
+    suspend fun selectTake(take: Take?): Unit = lock.withLockNonCancellable {
+        requireSaved(take)
+        store.selectTake(owner, take)
+        _state.update { it.copy(selected = take?.id) }
+    }
+
+    /** Marks [take] deleted. If it was selected, the selection is cleared in the same step. */
+    suspend fun deleteTake(take: Take): Unit = lock.withLockNonCancellable {
+        requireSaved(take)
+        val deleted = current(take).copy(deletedTimestamp = LocalDate.now())
+        val wasSelected = _state.value.selected == take.id
+        store.updateTake(owner, deleted, deselect = wasSelected)
+        _state.update { s ->
+            s.copy(
+                takes = s.takes.map { if (it.id == take.id) deleted else it },
+                selected = s.selected.takeUnless { it == take.id }
+            )
+        }
+    }
+
+    /** Undoes [deleteTake]. Does not select the take again; call [selectTake] for that. */
+    suspend fun restoreTake(take: Take): Unit = lock.withLockNonCancellable {
+        requireSaved(take)
+        val restored = current(take).copy(deletedTimestamp = null)
+        store.updateTake(owner, restored)
+        _state.update { s -> s.copy(takes = s.takes.map { if (it.id == take.id) restored else it }) }
+    }
+
+    /**
+     * Sets [take]'s checking status. Returns the updated take: the one this element holds, so a
+     * caller's older copy (from before a delete, say) does not bring back stale fields.
+     */
+    suspend fun setChecking(take: Take, checking: TakeCheckingState): Take = lock.withLockNonCancellable {
+        requireSaved(take)
+        val updated = current(take).copy(checkingState = checking)
+        store.updateTake(owner, updated)
+        _state.update { s -> s.copy(takes = s.takes.map { if (it.id == take.id) updated else it }) }
+        updated
+    }
+
+    /** The take with [id] as this element holds it now, or null. */
+    fun take(id: Int?): Take? = id?.let { _state.value.takes.firstOrNull { take -> take.id == it } }
+
+    /** [take] as this element holds it now, so a change is saved over its current fields. */
+    private fun current(take: Take): Take = take(take.id) ?: take
+
+    /** Refuses a take that was never saved: it has no id to change. */
+    private fun requireSaved(take: Take?) {
+        require(take == null || take.id != null) { "The take has not been saved, so it has no id to change" }
+    }
 }
 
-data class TakeHolder(val value: Take?) {
+/** An element's takes and its selection, as one value: the two must always agree. */
+data class AudioState(
+    val takes: List<Take> = emptyList(),
+    val selected: Int? = null
+) {
+    /** The selected take, if it is in [takes]. */
+    val selectedTake: Take? get() = selected?.let { id -> takes.firstOrNull { it.id == id } }
+
     companion object {
-        val empty = TakeHolder(null)
+        val EMPTY = AudioState()
     }
 }

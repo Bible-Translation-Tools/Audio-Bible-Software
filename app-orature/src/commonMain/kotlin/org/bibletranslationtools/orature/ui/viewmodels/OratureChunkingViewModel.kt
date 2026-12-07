@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.orature.services.OratureWorkbookDataStore
 import org.bibletranslationtools.shared.audio.engine.AudioTimeline
@@ -146,8 +145,7 @@ class OratureChunkingViewModel(
         withContext(Dispatchers.IO) {
             runCatching {
                 resetChunks.resetChapter(accessor, chap)
-                    .andThen(createChunks.createUserDefinedChunks(wb, chap, cues))
-                    .await()
+                createChunks.createUserDefinedChunks(wb, chap, cues)
                 ChunkAudioUseCase(directoryProvider, accessor).createChunkedSourceAudio(src, cues)
                 dirty = false
             }.onFailure { logFailure("saving chunks", it) }
@@ -160,7 +158,7 @@ class OratureChunkingViewModel(
             try {
                 val prepared = withContext(Dispatchers.IO) {
                     val wb = workbookDataStore.activeWorkbook.value ?: error("No active workbook")
-                    val chap = wb.target.chapters.toList().blockingGet().firstOrNull { it.sort == chapterSort }
+                    val chap = wb.target.chapters().firstOrNull { it.sort == chapterSort }
                         ?: error("No chapter $chapterSort")
                     // Source audio must live in the project so it can be re-chunked (JVM: dock()).
                     // The project RC (manifest.yaml) is scaffolded on open (OratureWorkbookDataStore).
@@ -372,8 +370,7 @@ class OratureChunkingViewModel(
         saveScope.launch {
             runCatching {
                 resetChunks.resetChapter(accessor, chap)
-                    .andThen(createChunks.createUserDefinedChunks(wb, chap, cues))
-                    .await()
+                createChunks.createUserDefinedChunks(wb, chap, cues)
                 ChunkAudioUseCase(directoryProvider, accessor).createChunkedSourceAudio(src, cues)
             }.onFailure { logFailure("saving chunks on the backstop path", it) }
         }

@@ -2,9 +2,14 @@ package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.bibletranslationtools.shared.preferences.IAppPreferences
@@ -14,7 +19,6 @@ import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
-import kotlinx.coroutines.flow.firstOrNull
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
 import org.bibletranslationtools.otter.common.device.IAudioPlayer
@@ -23,7 +27,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
-import org.bibletranslationtools.otter.common.data.workbook.DateHolder
 import org.bibletranslationtools.otter.common.device.AudioPlayerEvent
 import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
 import org.koin.core.component.KoinComponent
@@ -45,7 +48,7 @@ data class UnitUiModel(
     val takes: Int = 0,
     /**
      * The unit's currently selected take. Kept in UI state (rather than read straight off
-     * `unit.audio.getSelectedTake()` while composing) because that relay value is invisible to
+     * `unit.audio.getSelectedTake()` while composing) because that value is invisible to
      * Compose — the checkmark never repainted after selecting a take.
      */
     val selectedTake: Take? = null
@@ -202,7 +205,7 @@ class UnitListViewModel(
                 }
 
                 val workbook = workbookRepository.get(sourceC, targetC)
-                val chapter = workbook.target.chaptersFlow.firstOrNull { it.sort == nav.chapterSort }
+                val chapter = workbook.target.chapters().firstOrNull { it.sort == nav.chapterSort }
 
                 if (chapter == null) {
                     _uiState.update { it.copy(isLoading = false, error = getString(Res.string.err_chapter_not_found), workbook = workbook) }
@@ -211,7 +214,7 @@ class UnitListViewModel(
 
                 _uiState.update { it.copy(workbook = workbook, chapter = chapter) }
 
-                chapter.observableFlowChunks.collect { allChunks ->
+                observedChunks(chapter).collect { allChunks ->
                     // Drop the chapter-meta chunk so the unit list only shows individual
                     // verses. The chapter's compiled take lives on `chapter.audio` (see
                     // ChapterTranslationBuilder) and the chapter list owns its UI; this
@@ -279,6 +282,17 @@ class UnitListViewModel(
             }
         }
     }
+
+    /** [chapter]'s chunks in its active layout, emitted again when the layout or any chunk's takes change. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observedChunks(chapter: Chapter): Flow<List<Chunk>> =
+        chapter.observableFlowChunks.flatMapLatest { chunks ->
+            if (chunks.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                combine(chunks.map { it.audio.state }) { chunks }
+            }
+        }
 
     override fun onCleared() {
         super.onCleared()
@@ -367,22 +381,24 @@ class UnitListViewModel(
     // Explicitly marks the currently browsed take as the selected take.
     fun selectCurrentTake(unit: Chunk) {
         val take = getCurrentViewedTake(unit) ?: return
-        // Persist the selection (the workbook repo's selectedTake relay writes it to the DB)...
-        unit.audio.selectTake(take)
-        // ...then publish it, so the card's checkmark actually reflects the new selection. Without
-        // this the state never changes and Compose has no reason to recompose, which is why clicking
-        // the checkmark looked like it did nothing.
-        _uiState.update { state ->
-            state.copy(
-                units = state.units.map { uiModel ->
-                    if (uiModel.unit.sort == unit.sort) {
-                        uiModel.copy(
-                            selectedTake = unit.audio.getSelectedTake(),
-                            hasContent = unit.hasSelectedAudio()
-                        )
-                    } else uiModel
-                }
-            )
+        launchLogged {
+            // Persist the selection...
+            unit.audio.selectTake(take)
+            // ...then publish it, so the card's checkmark actually reflects the new selection. Without
+            // this the state never changes and Compose has no reason to recompose, which is why clicking
+            // the checkmark looked like it did nothing.
+            _uiState.update { state ->
+                state.copy(
+                    units = state.units.map { uiModel ->
+                        if (uiModel.unit.sort == unit.sort) {
+                            uiModel.copy(
+                                selectedTake = unit.audio.getSelectedTake(),
+                                hasContent = unit.hasSelectedAudio()
+                            )
+                        } else uiModel
+                    }
+                )
+            }
         }
     }
 
@@ -395,35 +411,36 @@ class UnitListViewModel(
             stopProgressTicker()
         }
 
-        take.deletedTimestamp.accept(DateHolder.now())
-        val remaining = unit.audio.getAllTakes()
-            .filter { !it.isDeleted() }
-            .sortedBy { it.number }
-        val clamped = (_uiState.value.currentTakeIndices[unit.sort] ?: 0)
-            .coerceIn(0, (remaining.size - 1).coerceAtLeast(0))
-        // Updating `units` guarantees the state object always changes (different takes count),
-        // so StateFlow emits and recomposition fires even when the clamped index is unchanged.
-        val updatedUnits = _uiState.value.units.map { uiModel ->
-            if (uiModel.unit.sort == unit.sort) {
-                // Deleting the selected take deselects it (WorkbookRepository.deselectUponDelete),
-                // so re-read the selection here too.
-                uiModel.copy(
-                    hasContent = unit.hasSelectedAudio(),
-                    takes = remaining.size,
-                    selectedTake = unit.audio.getSelectedTake()
+        launchLogged {
+            unit.audio.deleteTake(take)
+            val remaining = unit.audio.getAllTakes()
+                .filter { !it.isDeleted() }
+                .sortedBy { it.number }
+            val clamped = (_uiState.value.currentTakeIndices[unit.sort] ?: 0)
+                .coerceIn(0, (remaining.size - 1).coerceAtLeast(0))
+            // Updating `units` guarantees the state object always changes (different takes count),
+            // so StateFlow emits and recomposition fires even when the clamped index is unchanged.
+            val updatedUnits = _uiState.value.units.map { uiModel ->
+                if (uiModel.unit.sort == unit.sort) {
+                    // Deleting the selected take deselects it, so re-read the selection here too.
+                    uiModel.copy(
+                        hasContent = unit.hasSelectedAudio(),
+                        takes = remaining.size,
+                        selectedTake = unit.audio.getSelectedTake()
+                    )
+                } else uiModel
+            }
+            _uiState.update { state ->
+                state.copy(
+                    units = updatedUnits,
+                    currentTakeIndices = state.currentTakeIndices + (unit.sort to clamped),
+                    isPlaying = if (playingSame) false else state.isPlaying,
+                    currentPlayingTake = if (playingSame) null else state.currentPlayingTake,
+                    playbackProgress = if (playingSame) 0f else state.playbackProgress,
+                    elapsedText = if (playingSame) "00:00:00" else state.elapsedText,
+                    durationText = if (playingSame) "00:00:00" else state.durationText
                 )
-            } else uiModel
-        }
-        _uiState.update { state ->
-            state.copy(
-                units = updatedUnits,
-                currentTakeIndices = state.currentTakeIndices + (unit.sort to clamped),
-                isPlaying = if (playingSame) false else state.isPlaying,
-                currentPlayingTake = if (playingSame) null else state.currentPlayingTake,
-                playbackProgress = if (playingSame) 0f else state.playbackProgress,
-                elapsedText = if (playingSame) "00:00:00" else state.elapsedText,
-                durationText = if (playingSame) "00:00:00" else state.durationText
-            )
+            }
         }
     }
 }

@@ -141,7 +141,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
                     return@launchLogged
                 }
 
-                val chapters = workbook.target.chapters.toList().blockingGet()
+                val chapters = workbook.target.chapters()
                 val chapterDescriptors = chapters.map { chapter ->
                     val progress = when {
                         chapter.hasSelectedAudio() -> 1.0
@@ -243,9 +243,15 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
         estimateJob?.cancel()
         val workbook = optionsWorkbook ?: return
         estimateJob = launchLogged(Dispatchers.IO) {
-            val size = runCatching {
+            val size = try {
                 exporterFor(ready.type).estimateExportSize(workbook, ready.selectedChapterSorts.toList())
-            }.onFailure { logFailure("estimating the export size", it) }.getOrNull() ?: return@launchLogged
+            } catch (e: CancellationException) {
+                // A newer selection replaced this estimate.
+                throw e
+            } catch (e: Exception) {
+                logFailure("estimating the export size", e)
+                return@launchLogged
+            }
             // Only if the selection hasn't changed since.
             _options.update { current ->
                 if (current is ExportOptionsState.Ready &&
@@ -391,20 +397,19 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
         }.getOrDefault(-1)
 
         // Count selected takes across chapters + chunks.
+        // The probes below suspend, so a cancel is rethrown rather than read as a failed probe.
         val selectedTakeCount = runCatching {
             var count = 0
-            val chapters = workbook.target.chapters.toList().blockingGet()
-            chapters.forEach { chapter ->
+            workbook.target.chapters().forEach { chapter ->
                 if (chapter.audio.getSelectedTake() != null) count++
-                val chunks = runCatching {
-                    chapter.observableChunks.filter { it.isNotEmpty() }.blockingFirst(emptyList())
-                }.getOrDefault(emptyList())
+                val chunks = runCatching { chapter.chunksSuspend() }
+                    .getOrElse { if (it is CancellationException) throw it else emptyList() }
                 chunks.forEach { chunk ->
                     if (chunk.audio.getSelectedTake() != null) count++
                 }
             }
             count
-        }.getOrDefault(-1)
+        }.getOrElse { if (it is CancellationException) throw it else -1 }
 
         return when {
             audioFileCount == 0 ->

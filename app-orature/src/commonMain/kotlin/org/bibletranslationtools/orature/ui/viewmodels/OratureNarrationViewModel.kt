@@ -764,16 +764,20 @@ class OratureNarrationViewModel(
         if (ctx == NarrationStateType.RECORDING || ctx == NarrationStateType.RECORDING_AGAIN) return
 
         val allRecorded = n.activeVerses.isNotEmpty() && n.activeVerses.size == n.totalVerses.size
-        val existing = chapterTake
+        val existing = chapterTake?.let { kept ->
+            workbookDataStore.activeChapter.value?.audio?.take(kept.id) ?: kept
+        }
         if (allRecorded && (existing == null || existing.isDeleted())) {
             launchLogged(ioDispatcher) {
-                runCatching { n.createChapterTake().await() }
+                runCatching { n.createChapterTake() }
                     .onSuccess { chapterTake = it }
                     .onFailure { logFailure("creating the chapter take", it) }
             }
         } else if (existing != null && !allRecorded) {
-            n.deleteChapterTake()
-            chapterTake = null
+            launchLogged {
+                n.deleteChapterTake()
+                chapterTake = null
+            }
         }
     }
 
@@ -1060,7 +1064,7 @@ class OratureNarrationViewModel(
                 // Reuse the compiled chapter take, or compile one from what's recorded (JVM:
                 // chapterTakeProperty ?: createChapterTakeWithAudio) — same as launchChapterPlugin.
                 val take = chapterTake ?: withContext(ioDispatcher) {
-                    runCatching { n.createChapterTakeWithAudio().await() }.getOrNull()
+                    runCatching { n.createChapterTakeWithAudio() }.getOrNull()
                 }
                 if (take == null) return@launchLogged // nothing recorded yet to mark
                 chapterTake = take
@@ -1114,7 +1118,7 @@ class OratureNarrationViewModel(
                 // Reuse the compiled chapter take, or compile one on the fly from what's recorded
                 // (JVM: chapterTakeProperty ?: narration.createChapterTakeWithAudio()).
                 val take = chapterTake ?: withContext(ioDispatcher) {
-                    runCatching { n.createChapterTakeWithAudio().await() }.getOrNull()
+                    runCatching { n.createChapterTakeWithAudio() }.getOrNull()
                 }
                 if (take == null) return@launchLogged // nothing recorded yet to compile
                 chapterTake = take

@@ -1,10 +1,8 @@
 package org.bibletranslationtools.bttrecorder2.ui
 
-import io.reactivex.Completable
 import io.reactivex.Single
-import com.jakewharton.rxrelay2.BehaviorRelay
-import com.jakewharton.rxrelay2.ReplayRelay
 import org.bibletranslationtools.otter.common.data.primitives.ContainerType
+import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
@@ -12,12 +10,13 @@ import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
+import org.bibletranslationtools.otter.common.data.workbook.AudioState
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.data.workbook.TakeHolder
 import org.bibletranslationtools.otter.common.data.workbook.TextItem
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
+import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
 import java.io.File
 import java.time.LocalDate
 
@@ -79,14 +78,16 @@ object MockData {
         file = File("mock/path/$name.wav"),
         number = number,
         format = MimeType.WAV!!,
-        createdTimestamp = LocalDate.now()
+        createdTimestamp = LocalDate.now(),
+        id = number
     )
 
     fun createMockAssociatedAudio(takesList: List<Take> = emptyList()): AssociatedAudio {
-        val replay = ReplayRelay.create<Take>()
-        takesList.forEach { replay.accept(it) }
-        val behavior = BehaviorRelay.createDefault(TakeHolder(takesList.firstOrNull()))
-        return AssociatedAudio(replay, behavior)
+        val owner = Content(
+            sort = 0, labelKey = "", start = 0, end = 0, text = null, format = null,
+            type = ContentType.TEXT, draftNumber = 1
+        )
+        return AssociatedAudio(owner, AudioState(takesList, takesList.firstOrNull()?.id), PreviewStore)
     }
 
     fun createMockChunk(sort: Int, label: String, hasAudio: Boolean = false) = Chunk(
@@ -98,7 +99,8 @@ object MockData {
         start = sort,
         end = sort,
         draftNumber = 1,
-        contentType = ContentType.TEXT
+        contentType = ContentType.TEXT,
+        id = sort
     )
 
     fun createMockChapter(sort: Int, title: String, label: String, chunkCount: Int = 1) = Chapter(
@@ -108,19 +110,26 @@ object MockData {
         audio = createMockAssociatedAudio(),
         resources = emptyList(),
         subtreeResources = emptyList(),
-        lazychunks = lazy {
-            val relay = BehaviorRelay.createDefault((1..chunkCount).map {
+        loadChunks = {
+            (1..chunkCount).map {
                 createMockChunk(
                     it,
                     it.toString()
                 )
-            })
-            relay
+            }
         },
-        chunkCount = Single.just(chunkCount),
-        addChunk = { Completable.complete() },
-        reset = { Completable.complete() }
+        addChunk = { },
+        reset = { }
     )
+
+    /** Previews do not save: every change is refused. */
+    private object PreviewStore : WorkbookStore {
+        override suspend fun insertTake(content: Content, take: Take): Take = refuse()
+        override suspend fun selectTake(content: Content, take: Take?) = refuse()
+        override suspend fun updateTake(content: Content, take: Take, deselect: Boolean) = refuse()
+
+        private fun refuse(): Nothing = throw UnsupportedOperationException("Previews do not save.")
+    }
 
     val mockWorkbooks = listOf(
         createMockWorkbook(1, "gen", "Genesis", englishLanguage),

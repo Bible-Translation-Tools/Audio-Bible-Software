@@ -1,9 +1,8 @@
 package org.bibletranslationtools.otter.common.domain.narration
 
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.reactivex.Observable
-import io.reactivex.Single
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.data.workbook.Book
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
@@ -34,7 +33,7 @@ class LoadChapterSourceTextTest {
     }
 
     private fun workbook(sourceChapters: List<Chapter>): Workbook {
-        val sourceBook: Book = mockk { every { chapters } returns Observable.fromIterable(sourceChapters) }
+        val sourceBook: Book = mockk { coEvery { chapters() } returns sourceChapters }
         return mockk(relaxed = true) { every { source } returns sourceBook }
     }
 

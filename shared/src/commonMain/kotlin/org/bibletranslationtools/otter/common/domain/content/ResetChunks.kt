@@ -18,24 +18,18 @@
  */
 package org.bibletranslationtools.otter.common.domain.content
 
-import io.reactivex.Completable
-import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.data.Chunkification
 import java.io.File
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
-import org.bibletranslationtools.otter.common.data.workbook.DateHolder
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.ProjectFilesAccessor
 import org.bibletranslationtools.otter.common.OTTER_JSON
 import org.bibletranslationtools.otter.common.data.CHUNKIFICATION
 
 class ResetChunks() {
-    fun resetChapter(accessor: ProjectFilesAccessor, chapter: Chapter): Completable {
-        return Completable
-            .fromAction {
-                markTakesForDeletion(chapter)
-            }
-            .andThen(chapter.reset())
-            .subscribeOn(Schedulers.io())
+    suspend fun resetChapter(accessor: ProjectFilesAccessor, chapter: Chapter) = withContext(Dispatchers.IO) {
+        chapter.resetSuspend()
     }
 
     private fun deleteChunkedSourceAudio(accessor: ProjectFilesAccessor, chapter: Chapter) {
@@ -48,17 +42,6 @@ class ResetChunks() {
 
     private fun chapterMatches(file: File, chapter: Int): Boolean {
         return file.name.contains(Regex("_c(0*)$chapter\\."))
-    }
-
-    private fun markTakesForDeletion(chapter: Chapter) {
-        chapter.chunks.blockingGet().forEach { chunk ->
-                chunk.draftNumber = -1
-                chunk.audio.getAllTakes()
-                    .filter { it.deletedTimestamp.value?.value == null }
-                    .forEach { take ->
-                        take.deletedTimestamp.accept(DateHolder.now())
-                    }
-            }
     }
 
     private fun removeChapterFromChunkFile(chunkFile: File, chapterNumber: Int) {

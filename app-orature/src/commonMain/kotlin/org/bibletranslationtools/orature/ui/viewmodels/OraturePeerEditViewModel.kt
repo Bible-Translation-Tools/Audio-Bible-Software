@@ -28,7 +28,7 @@ import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
+import org.bibletranslationtools.otter.common.domain.model.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -38,10 +38,8 @@ import org.bibletranslationtools.otter.common.device.AudioSpec
 import org.bibletranslationtools.otter.common.device.AudioPlayerEvent
 import org.bibletranslationtools.otter.common.device.IAudioPlayer
 import org.bibletranslationtools.shared.audio.engine.PlaybackDisplayPosition
-import org.bibletranslationtools.otter.common.domain.IUndoable
 import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
 import org.bibletranslationtools.otter.common.domain.content.WorkbookFileNamerBuilder
-import org.bibletranslationtools.otter.common.domain.model.UndoableActionHistory
 import org.bibletranslationtools.otter.common.domain.translation.TranslationTakeApproveAction
 import org.bibletranslationtools.otter.common.recorder.ActiveRecordingRenderer
 import org.bibletranslationtools.otter.common.recorder.WavFileWriter
@@ -134,7 +132,7 @@ class OraturePeerEditViewModel(
     private val recordingActiveFlow = MutableStateFlow(false)
     private val emptyWave = FloatArray(RECORD_WIDTH * 2)
 
-    private val actionHistory = UndoableActionHistory<IUndoable>()
+    private val actionHistory = UndoableChangeHistory()
 
     // Waveform providers read by the screen each display frame.
     fun currentTimeline(): AudioTimeline? = timeline
@@ -338,15 +336,16 @@ class OraturePeerEditViewModel(
     fun confirmChunk() {
         val chunk = activeChunk ?: return
         val take = chunk.audio.getSelectedTake() ?: return
-        val current = take.checkingState.value ?: TakeCheckingState(CheckingStatus.UNCHECKED, null)
-        val op = TranslationTakeApproveAction(take, checkingStatusForStep(), current).apply {
+        val op = TranslationTakeApproveAction(chunk.audio, take, checkingStatusForStep(), take.checkingState).apply {
             setUndoCallback { _uiState.value = _uiState.value.copy(confirmed = false) }
             setRedoCallback { _uiState.value = _uiState.value.copy(confirmed = true) }
         }
-        actionHistory.execute(op)
-        _uiState.value = _uiState.value.copy(confirmed = true)
-        onUndoableAction()
-        translationVm.onChunkTakesChanged()
+        launchLogged {
+            actionHistory.execute(op)
+            _uiState.value = _uiState.value.copy(confirmed = true)
+            onUndoableAction()
+            translationVm.onChunkTakesChanged()
+        }
     }
 
     /** Start a re-recording (JVM: onRecordNew) — same pipeline as Blind Draft. */
@@ -356,7 +355,7 @@ class OraturePeerEditViewModel(
     private suspend fun newTake(chunk: Chunk): Take {
         val wb = workbookDataStore.activeWorkbook.value ?: error("No active workbook")
         val chapter = workbookDataStore.activeChapter.value ?: error("No active chapter")
-        val takeNumber = chunk.audio.getNewTakeNumberSuspend()
+        val takeNumber = chunk.audio.getNewTakeNumber()
         val namer = WorkbookFileNamerBuilder.createFileNamer(wb, chapter, chunk, chunk, wb.sourceMetadataSlug)
         val dir = wb.projectFilesAccessor.audioDir.resolve(namer.formatChapterNumber()).apply { mkdirs() }
         val name = namer.generateName(takeNumber, AudioFileFormat.WAV)
@@ -379,7 +378,17 @@ class OraturePeerEditViewModel(
             org.bibletranslationtools.orature.plugins.launchPlugin(recorder, take.file, pluginParams(chunk))
             endPluginOpen()
             val hasAudio = runCatching { OratureAudioFile(take.file).totalFrames > 0 }.getOrDefault(false)
-            if (hasAudio) chunk.audio.insertTake(take) else runCatching { take.file.delete() }
+            if (hasAudio) {
+                try {
+                    chunk.audio.insertTake(take)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logFailure("saving the re-recorded take", e)
+                }
+            } else {
+                runCatching { take.file.delete() }
+            }
             onChunk(chunk)
             translationVm.onChunkTakesChanged()
         }
@@ -496,7 +505,13 @@ class OraturePeerEditViewModel(
             stopRecordingPipeline()
             val hasAudio = runCatching { OratureAudioFile(take.file).totalFrames > 0 }.getOrDefault(false)
             if (hasAudio) {
-                chunk.audio.insertTake(take)
+                try {
+                    chunk.audio.insertTake(take)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logFailure("saving the re-recorded take", e)
+                }
             } else {
                 runCatching { take.file.delete() }
             }
@@ -524,16 +539,20 @@ class OraturePeerEditViewModel(
 
     fun undo() {
         if (!actionHistory.canUndo()) return
-        actionHistory.undo()
-        translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
-        translationVm.onChunkTakesChanged()
+        launchLogged {
+            actionHistory.undo()
+            translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
+            translationVm.onChunkTakesChanged()
+        }
     }
 
     fun redo() {
         if (!actionHistory.canRedo()) return
-        actionHistory.redo()
-        translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
-        translationVm.onChunkTakesChanged()
+        launchLogged {
+            actionHistory.redo()
+            translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
+            translationVm.onChunkTakesChanged()
+        }
     }
 
     private fun onUndoableAction() {

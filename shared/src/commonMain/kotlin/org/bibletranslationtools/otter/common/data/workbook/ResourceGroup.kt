@@ -18,14 +18,20 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
-import io.reactivex.Observable
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.rx2.asFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 
-data class ResourceGroup(
+/** The resources (such as notes or questions) of one resource container for an element. */
+class ResourceGroup(
     val metadata: ResourceMetadata,
-    val resources: Observable<Resource>
+    private val load: suspend () -> List<Resource>
 ) {
-    val resourcesFlow: Flow<Resource> get() = resources.asFlow()
+    private val loading = Mutex()
+    @Volatile
+    private var loaded: List<Resource>? = null
+
+    /** The resources, read from storage the first time and kept. */
+    suspend fun resources(): List<Resource> =
+        loaded ?: loading.withLock { loaded ?: load().also { loaded = it } }
 }

@@ -1,12 +1,11 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
-import com.jakewharton.rxrelay2.ReplayRelay
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -16,15 +15,17 @@ import kotlinx.coroutines.test.setMain
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.data.primitives.Collection
+import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
+import org.bibletranslationtools.otter.common.data.workbook.AudioState
 import org.bibletranslationtools.otter.common.data.workbook.Book
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
-import org.bibletranslationtools.otter.common.data.workbook.DateHolder
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
+import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
 import org.bibletranslationtools.shared.preferences.ActiveNavState
 import org.bibletranslationtools.shared.preferences.IAppPreferences
@@ -59,9 +60,10 @@ import kotlin.test.assertTrue
  * target now comes from [IAppPreferences.navState] and the repository call is suspending. The two
  * scenarios they named (populate on success, error when the project is missing) are kept below.
  *
- * `AssociatedAudio` and `Take` are real rather than mocked. Every assertion about take counts,
- * selection and browse indices is a statement about relay behaviour, and stubbing
- * `getAllTakes()`/`getSelectedTake()` would assert only that the stubs were returned.
+ * `AssociatedAudio` and `Take` are real rather than mocked; the audio saves to a mocked
+ * [WorkbookStore]. Every assertion about take counts, selection and browse indices is a statement
+ * about the audio's behaviour, and stubbing `getAllTakes()`/`getSelectedTake()` would assert only
+ * that the stubs were returned.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 /**
@@ -79,6 +81,10 @@ class UnitListViewModelTest : KoinTest {
     private val collectionRepository: ICollectionRepository = mockk()
     private val appPreferences: IAppPreferences = mockk()
     private val audioPlayerConnectionFactory: AudioPlayerConnectionFactory = mockk(relaxed = true)
+
+    /** Where the chunks' audio saves. Relaxed: a save succeeds unless a test says otherwise. */
+    private val store: WorkbookStore = mockk(relaxed = true)
+    private var nextId = 1
 
     private val testDispatcher = StandardTestDispatcher()
 
@@ -115,13 +121,20 @@ class UnitListViewModelTest : KoinTest {
         file = File("take$number.wav"),
         number = number,
         format = MimeType.WAV,
-        createdTimestamp = LocalDate.of(2026, 1, number.coerceIn(1, 28))
-    ).also { if (deleted) it.deletedTimestamp.accept(DateHolder.now()) }
+        createdTimestamp = LocalDate.of(2026, 1, number.coerceIn(1, 28)),
+        deletedTimestamp = if (deleted) LocalDate.now() else null,
+        id = nextId++
+    )
 
-    /** A real [AssociatedAudio] holding [takes], with [selected] pushed onto the selection relay. */
+    /** A real [AssociatedAudio] holding [takes], [selected] selected, saving to [store]. */
     private fun audio(takes: List<Take> = emptyList(), selected: Take? = null) =
-        AssociatedAudio(ReplayRelay.create<Take>().also { relay -> takes.forEach(relay::accept) })
-            .also { if (selected != null) it.selectTake(selected) }
+        AssociatedAudio(row(), AudioState(takes, selected?.id), store)
+
+    /** A chunk's content row, which owns the audio's takes. */
+    private fun row() = Content(
+        sort = 1, labelKey = "verse", start = 1, end = 1, text = null, format = null,
+        type = ContentType.TEXT, draftNumber = 1, id = nextId++
+    )
 
     private fun chunk(
         sort: Int,
@@ -134,15 +147,19 @@ class UnitListViewModelTest : KoinTest {
         every { hasSelectedAudio() } returns (audio.getSelectedTake() != null)
     }
 
-    private fun chapter(sort: Int, chunks: kotlinx.coroutines.flow.Flow<List<Chunk>>): Chapter =
+    private fun chapter(sort: Int, layout: MutableStateFlow<List<Chunk>>): Chapter =
         mockk {
             every { this@mockk.sort } returns sort
-            every { observableFlowChunks } returns chunks
+            every { observableFlowChunks } returns layout
         }
+
+    /** A chapter's active layout holding [chunks]; setting its value changes it, as a rechunk would. */
+    private fun layoutOf(chunks: List<Chunk>) =
+        MutableStateFlow(chunks)
 
     /**
      * Wires navState → collections → workbook → target book chapters, the chain loadUnits walks.
-     * [chapters] are what the target book emits; [nav] defaults to a fully-populated position.
+     * [chapters] are what the target book returns; [nav] defaults to a fully-populated position.
      */
     private fun stubNavigation(
         chapters: List<Chapter>,
@@ -154,7 +171,7 @@ class UnitListViewModelTest : KoinTest {
         coEvery { collectionRepository.getProjectSuspend(sourceId) } returns sourceCollection
         coEvery { collectionRepository.getProjectSuspend(targetId) } returns targetCollection
 
-        val targetBook: Book = mockk { every { chaptersFlow } returns chapters.asFlowOfEach() }
+        val targetBook: Book = mockk { coEvery { chapters() } returns chapters }
         val workbook: Workbook = mockk(relaxed = true) {
             every { target } returns targetBook
         }
@@ -164,15 +181,12 @@ class UnitListViewModelTest : KoinTest {
         return workbook
     }
 
-    private fun List<Chapter>.asFlowOfEach(): kotlinx.coroutines.flow.Flow<Chapter> =
-        kotlinx.coroutines.flow.flow { forEach { emit(it) } }
-
     // ── loadUnits: success ───────────────────────────────────────────────────────────────
 
     @Test
     fun `loadUnits populates units from the active chapter`() = runTest(testDispatcher) {
         val chunks = listOf(chunk(sort = 1), chunk(sort = 2))
-        val workbook = stubNavigation(listOf(chapter(chapterSort, flowOf(chunks))))
+        val workbook = stubNavigation(listOf(chapter(chapterSort, layoutOf(chunks))))
         val viewModel = UnitListViewModel(testDispatcher)
 
         viewModel.loadUnits()
@@ -196,7 +210,7 @@ class UnitListViewModelTest : KoinTest {
             chunk(sort = 1, contentType = ContentType.META),
             chunk(sort = 2, contentType = ContentType.TEXT)
         )
-        stubNavigation(listOf(chapter(chapterSort, flowOf(chunks))))
+        stubNavigation(listOf(chapter(chapterSort, layoutOf(chunks))))
         val viewModel = UnitListViewModel(testDispatcher)
 
         viewModel.loadUnits()
@@ -215,7 +229,7 @@ class UnitListViewModelTest : KoinTest {
         val chunks = listOf(
             chunk(sort = 1, audio = audio(takes = listOf(live, take(2, deleted = true))))
         )
-        stubNavigation(listOf(chapter(chapterSort, flowOf(chunks))))
+        stubNavigation(listOf(chapter(chapterSort, layoutOf(chunks))))
         val viewModel = UnitListViewModel(testDispatcher)
 
         viewModel.loadUnits()
@@ -230,7 +244,7 @@ class UnitListViewModelTest : KoinTest {
         val chunks = listOf(
             chunk(sort = 1, audio = audio(takes = listOf(take(1), selected), selected = selected))
         )
-        stubNavigation(listOf(chapter(chapterSort, flowOf(chunks))))
+        stubNavigation(listOf(chapter(chapterSort, layoutOf(chunks))))
         val viewModel = UnitListViewModel(testDispatcher)
 
         viewModel.loadUnits()
@@ -254,7 +268,7 @@ class UnitListViewModelTest : KoinTest {
                 audio = audio(takes = listOf(take(1), take(2), selected), selected = selected)
             )
         )
-        stubNavigation(listOf(chapter(chapterSort, flowOf(chunks))))
+        stubNavigation(listOf(chapter(chapterSort, layoutOf(chunks))))
         val viewModel = UnitListViewModel(testDispatcher)
 
         viewModel.loadUnits()
@@ -273,15 +287,15 @@ class UnitListViewModelTest : KoinTest {
      */
     @Test
     fun `loadUnits is a no-op while a load is already in flight`() = runTest(testDispatcher) {
-        val chunkFlow = MutableSharedFlow<List<Chunk>>()
-        stubNavigation(listOf(chapter(chapterSort, chunkFlow)))
+        val layout = layoutOf(emptyList())
+        stubNavigation(listOf(chapter(chapterSort, layout)))
         val viewModel = UnitListViewModel(testDispatcher)
 
         viewModel.loadUnits()
         advanceUntilIdle()
         viewModel.loadUnits()
         advanceUntilIdle()
-        chunkFlow.emit(listOf(chunk(sort = 1)))
+        layout.value = listOf(chunk(sort = 1))
         advanceUntilIdle()
 
         assertEquals(1, viewModel.uiState.value.units.size)
@@ -332,7 +346,7 @@ class UnitListViewModelTest : KoinTest {
     @Test
     fun `loadUnits keeps the workbook when the chapter sort matches nothing`() =
         runTest(testDispatcher) {
-            val workbook = stubNavigation(listOf(chapter(sort = 99, flowOf(emptyList()))))
+            val workbook = stubNavigation(listOf(chapter(sort = 99, layoutOf(emptyList()))))
             val viewModel = UnitListViewModel(testDispatcher)
 
             viewModel.loadUnits()
@@ -351,7 +365,7 @@ class UnitListViewModelTest : KoinTest {
     fun `cycleTake wraps around in both directions`() = runTest(testDispatcher) {
         val chunkAudio = audio(takes = listOf(take(1), take(2)))
         val unit = chunk(sort = 5, audio = chunkAudio)
-        stubNavigation(listOf(chapter(chapterSort, flowOf(listOf(unit)))))
+        stubNavigation(listOf(chapter(chapterSort, layoutOf(listOf(unit)))))
         val viewModel = UnitListViewModel(testDispatcher)
         viewModel.loadUnits()
         advanceUntilIdle()
@@ -369,7 +383,7 @@ class UnitListViewModelTest : KoinTest {
     @Test
     fun `cycleTake does nothing when the unit has no takes`() = runTest(testDispatcher) {
         val unit = chunk(sort = 5)
-        stubNavigation(listOf(chapter(chapterSort, flowOf(listOf(unit)))))
+        stubNavigation(listOf(chapter(chapterSort, layoutOf(listOf(unit)))))
         val viewModel = UnitListViewModel(testDispatcher)
         viewModel.loadUnits()
         advanceUntilIdle()
@@ -380,9 +394,9 @@ class UnitListViewModelTest : KoinTest {
     }
 
     /**
-     * Selecting publishes the new selection into ui state as well as onto the relay — without the
-     * republish nothing in the state object changes, so Compose never recomposes and the checkmark
-     * appears not to move.
+     * Selecting saves the new selection and publishes it into ui state — without the republish
+     * nothing in the state object changes, so Compose never recomposes and the checkmark appears
+     * not to move.
      */
     @Test
     fun `selectCurrentTake publishes the browsed take as selected`() = runTest(testDispatcher) {
@@ -390,15 +404,16 @@ class UnitListViewModelTest : KoinTest {
         val chunkAudio = audio(takes = listOf(take(1), second))
         val unit = chunk(sort = 5, audio = chunkAudio)
         every { unit.hasSelectedAudio() } answers { chunkAudio.getSelectedTake() != null }
-        stubNavigation(listOf(chapter(chapterSort, flowOf(listOf(unit)))))
+        stubNavigation(listOf(chapter(chapterSort, layoutOf(listOf(unit)))))
         val viewModel = UnitListViewModel(testDispatcher)
         viewModel.loadUnits()
         advanceUntilIdle()
 
         viewModel.cycleTake(unit, direction = 1)
         viewModel.selectCurrentTake(unit)
+        advanceUntilIdle()
 
-        assertSame(second, chunkAudio.getSelectedTake(), "persisted onto the relay")
+        assertSame(second, chunkAudio.getSelectedTake(), "saved")
         val model = viewModel.uiState.value.units.single()
         assertSame(second, model.selectedTake, "and republished into ui state")
         assertTrue(model.hasContent)
@@ -412,15 +427,16 @@ class UnitListViewModelTest : KoinTest {
             val chunkAudio = audio(takes = listOf(take(1), second))
             val unit = chunk(sort = 5, audio = chunkAudio)
             every { unit.hasSelectedAudio() } answers { chunkAudio.getSelectedTake() != null }
-            stubNavigation(listOf(chapter(chapterSort, flowOf(listOf(unit)))))
+            stubNavigation(listOf(chapter(chapterSort, layoutOf(listOf(unit)))))
             val viewModel = UnitListViewModel(testDispatcher)
             viewModel.loadUnits()
             advanceUntilIdle()
             viewModel.cycleTake(unit, direction = 1)
 
             viewModel.deleteTake(unit, second)
+            advanceUntilIdle()
 
-            assertTrue(second.isDeleted())
+            assertTrue(chunkAudio.take(second.id)!!.isDeleted())
             assertEquals(0, viewModel.uiState.value.currentTakeIndices[5], "clamped to the last live take")
             assertEquals(1, viewModel.uiState.value.units.single().takes)
         }

@@ -18,40 +18,34 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
-import com.jakewharton.rxrelay2.BehaviorRelay
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.utils.computeFileChecksum
 import java.io.File
 import java.time.LocalDate
 
-class Take(
+/**
+ * A take: an immutable value. [id] is null until the take is saved ([AssociatedAudio.insertTake]
+ * returns the saved copy, with its id). A change to a saved take (deleting, restoring, checking) is
+ * made through the [AssociatedAudio] that owns it, which saves the change and then replaces this
+ * value in its state; a take with no id is refused.
+ *
+ * Equality is by value, all fields: an updated copy is a different value, so the state flows that hold
+ * takes see the change. To ask whether two values are the same take, compare their [id]s.
+ */
+data class Take(
     val name: String,
     val file: File,
     val number: Int,
     val format: MimeType,
     val createdTimestamp: LocalDate,
-    val deletedTimestamp: BehaviorRelay<DateHolder> = BehaviorRelay.createDefault(DateHolder.empty),
-    val checkingState: BehaviorRelay<TakeCheckingState> = BehaviorRelay.createDefault(TakeCheckingState(CheckingStatus.UNCHECKED, null))
+    val deletedTimestamp: LocalDate? = null,
+    val checkingState: TakeCheckingState = TakeCheckingState(CheckingStatus.UNCHECKED, null),
+    val id: Int? = null
 ) {
+    fun isDeleted() = deletedTimestamp != null
+
     fun checksum() = computeFileChecksum(file)
 
-    fun getSavedChecksum() = checkingState.value?.checksum
-
-    override fun equals(other: Any?): Boolean {
-        return (other as? Take)?.let {
-            it.file == this.file
-        } ?: false
-    }
-
-    override fun hashCode() = file.hashCode()
-
-    fun isDeleted() = deletedTimestamp.value?.value != null
-}
-
-data class DateHolder(val value: LocalDate?) {
-    companion object {
-        val empty = DateHolder(null)
-        fun now() = DateHolder(LocalDate.now())
-    }
+    fun getSavedChecksum() = checkingState.checksum
 }

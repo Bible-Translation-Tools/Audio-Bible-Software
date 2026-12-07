@@ -5,8 +5,6 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import io.reactivex.Observable
-import io.reactivex.Single
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.audio.wav.IWaveFileCreator
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
@@ -46,13 +44,14 @@ class SaveAudioAsNewTakeTest {
         }
 
         audio = mockk(relaxed = true)
-        coEvery { audio.getNewTakeNumberSuspend() } returns takeNumber
+        every { audio.getNewTakeNumber() } returns takeNumber
+        coEvery { audio.insertTake(any()) } answers { firstArg<Take>().copy(id = 1) }
 
         val chapter = mockk<Chapter>(relaxed = true)
         every { chapter.sort } returns 1
         every { chapter.title } returns "1"
         every { chapter.label } returns "chapter"
-        every { chapter.chunkCount } returns Single.just(0)
+        coEvery { chapter.chunkCount() } returns 0
         every { chapter.contentType } returns ContentType.META
         every { chapter.audio } returns audio
 
@@ -65,7 +64,7 @@ class SaveAudioAsNewTakeTest {
         every { book.slug } returns "gen"
         every { book.language } returns language
         every { book.resourceMetadata } returns metadata
-        every { book.chapters } returns Observable.just(chapter)
+        coEvery { book.chapters() } returns listOf(chapter)
 
         val accessor = mockk<ProjectFilesAccessor>(relaxed = true)
         every { accessor.getChapterAudioDir(any(), any()) } returns chapterAudioDir
@@ -126,19 +125,13 @@ class SaveAudioAsNewTakeTest {
 
         val take = saveAudioAsNewTake.execute(workbook, chapter, null, chapter, sourceAudio())
 
-        verify(exactly = 1) { audio.insertTake(take) }
+        coVerify(exactly = 1) { audio.insertTake(take.copy(id = null)) }
     }
 
     /**
-     * Selecting from here is a foreign-key violation, and this test is the guard against it coming
-     * back. `WorkbookRepository` inserts on `Schedulers.io` and only assigns the take's id in that
-     * subscribe; selecting synchronously on this thread beforehand read the take back out of
-     * `takeMap` while its id was still 0 and wrote `selected_take_fk = 0`, which failed the insert
-     * and broke saving a recording outright.
-     *
-     * The take still ends up selected: the repository selects every take it inserts, after the id
-     * lands. The JavaFX app relied on exactly that — ChapterReviewViewModel, PeerEditViewModel and
-     * NarrationHistory all insert and never select — and so does the recorder's commitStagedTake.
+     * The take still ends up selected: `insertTake` selects every take it inserts. The JavaFX app
+     * relied on exactly that — ChapterReviewViewModel, PeerEditViewModel and NarrationHistory all
+     * insert and never select — and so does the recorder's commitStagedTake.
      */
     @Test
     fun `does not select the take itself`() = runTest {
@@ -146,14 +139,14 @@ class SaveAudioAsNewTakeTest {
 
         saveAudioAsNewTake.execute(workbook, chapter, null, chapter, sourceAudio())
 
-        verify(exactly = 0) { audio.selectTake(any<Take>()) }
+        coVerify(exactly = 0) { audio.selectTake(any<Take>()) }
     }
 
     /**
      * A missing input file must fail loudly and leave nothing half-registered. The recorder wraps
      * this call in `runCatching` and surfaces the message, so throwing is the contract.
      *
-     * The `getNewTakeNumberSuspend` assertion is the part worth having: `copyTo` would throw on a
+     * The `getNewTakeNumber` assertion is the part worth having: `copyTo` would throw on a
      * missing file regardless, so without it this test passes whether or not the explicit guard
      * exists. What the guard actually buys is rejecting the input *before* allocating a take
      * number and building a Take for audio that was never going to arrive.
@@ -173,8 +166,8 @@ class SaveAudioAsNewTakeTest {
             missing.path in (error.message ?: ""),
             "the message should name the offending file, was: ${error.message}"
         )
-        coVerify(exactly = 0) { audio.getNewTakeNumberSuspend() }
-        verify(exactly = 0) { audio.insertTake(any()) }
-        verify(exactly = 0) { audio.selectTake(any<Take>()) }
+        verify(exactly = 0) { audio.getNewTakeNumber() }
+        coVerify(exactly = 0) { audio.insertTake(any()) }
+        coVerify(exactly = 0) { audio.selectTake(any<Take>()) }
     }
 }

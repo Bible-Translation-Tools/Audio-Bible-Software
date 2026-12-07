@@ -18,22 +18,19 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
-import com.jakewharton.rxrelay2.BehaviorRelay
-import io.reactivex.Completable
-import io.reactivex.Observable
-import io.reactivex.Single
-import io.reactivex.rxkotlin.cast
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.rx2.asFlow
-import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.*
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
-import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.domain.content.Recordable
+import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
 
 class Chapter(
     override val sort: Int,
@@ -42,38 +39,62 @@ class Chapter(
     override val audio: AssociatedAudio,
     override val resources: List<ResourceGroup>,
     override val subtreeResources: List<ResourceMetadata>,
-    private val lazychunks: Lazy<BehaviorRelay<List<Chunk>>>,
-    val chunkCount: Single<Int>,
-    val addChunk: (List<Content>) -> Completable,
-    val reset: () -> Completable
+    private val loadChunks: suspend () -> List<Chunk>,
+    private val addChunk: suspend (List<Content>) -> Unit,
+    private val reset: suspend () -> Unit
 ) : BookElement, BookElementContainer, Recordable {
 
     override val contentType: ContentType = ContentType.META
-    override val children: Observable<BookElement> by lazy { getDraft().cast() }
-    override val childrenFlow: Flow<BookElement> by lazy { getDraft().cast<BookElement>().asFlow() }
 
-    val observableChunks: Observable<List<Chunk>> by lazychunks
-    val observableFlowChunks: Flow<List<Chunk>> by lazy { lazychunks.value.asFlow() }
-    val chunks: Single<List<Chunk>> get() { return lazychunks.value.firstOrError() }
-    val chunksSuspend: suspend () -> List<Chunk> = { chunks.await() }
+    /** The chunks, read the first time they are asked for; [loaded] says whether they have been. */
+    private val loadedChunks = MutableStateFlow<List<Chunk>>(emptyList())
+
+    @Volatile
+    private var loaded = false
+
+    /** Serializes loading and changing the chunks: a save and the update after it run together. */
+    private val lock = Mutex()
+
+    val observableFlowChunks: Flow<List<Chunk>> = flow {
+        chunksSuspend()
+        emitAll(loadedChunks)
+    }
+    val chunksSuspend: suspend () -> List<Chunk> = {
+        if (!loaded) {
+            lock.withLock {
+                if (!loaded) {
+                    loadedChunks.value = loadChunks()
+                    loaded = true
+                }
+            }
+        }
+        loadedChunks.value
+    }
+
+    override val childrenFlow: Flow<BookElement> = flow { chunksSuspend().forEach { emit(it) } }
+
+    suspend fun chunkCount(): Int = chunksSuspend().count { it.contentType == ContentType.TEXT }
 
     var text: String = ""
 
-    suspend fun addChunkSuspend(chunks: List<Content>) = addChunk(chunks).await()
-    suspend fun resetSuspend() = reset().await()
+    suspend fun addChunkSuspend(chunks: List<Content>) = lock.withLockNonCancellable {
+        addChunk(chunks)
+        loadedChunks.value = loadChunks()
+        loaded = true
+    }
+
+    suspend fun resetSuspend() = lock.withLockNonCancellable {
+        reset()
+        loadedChunks.value = emptyList()
+        loaded = true
+    }
 
     override val textItem
         get() = textItem()
 
-    fun hasSelectedAudio() = audio.selected.value?.value != null
+    fun hasSelectedAudio() = audio.getSelectedTake() != null
 
-    fun getSelectedTake() = audio.selected.value?.value
-
-    fun getDraft(): Observable<Chunk> {
-        return chunks
-            .flattenAsObservable { it }
-            .subscribeOn(Schedulers.io())
-    }
+    fun getSelectedTake() = audio.getSelectedTake()
 
     private fun textItem(): TextItem {
         return TextItem(text, MimeType.USFM!!)

@@ -22,6 +22,7 @@ import org.bibletranslationtools.otter.common.audio.DEFAULT_SAMPLE_RATE
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Take
+import org.bibletranslationtools.otter.common.domain.model.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.device.AudioConfig
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -29,10 +30,8 @@ import org.bibletranslationtools.otter.common.device.AudioRecorderConnection
 import org.bibletranslationtools.otter.common.device.AudioRecorderConnectionFactory
 import org.bibletranslationtools.otter.common.device.AudioSpec
 import org.bibletranslationtools.otter.common.device.IAudioPlayer
-import org.bibletranslationtools.otter.common.domain.IUndoable
 import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
 import org.bibletranslationtools.otter.common.domain.content.WorkbookFileNamerBuilder
-import org.bibletranslationtools.otter.common.domain.model.UndoableActionHistory
 import org.bibletranslationtools.otter.common.domain.translation.TranslationTakeDeleteAction
 import org.bibletranslationtools.otter.common.domain.translation.TranslationTakeRecordAction
 import org.bibletranslationtools.otter.common.domain.translation.TranslationTakeSelectAction
@@ -42,6 +41,10 @@ import org.bibletranslationtools.orature.plugins.PluginCapability
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.time.LocalDate
+import org.bibletranslationtools.orature.plugins.OratureExternalPlugin
+import org.bibletranslationtools.orature.plugins.OraturePluginStore
+import org.bibletranslationtools.orature.ui.OratureNavigationLock
+import org.bibletranslationtools.otter.common.domain.plugins.PluginParameters
 
 /** A single take shown in the Blind Draft take list (JVM: `TakeCardModel`/`ChunkTakeCard`). */
 data class OratureTakeCard(
@@ -117,19 +120,19 @@ class OratureBlindDraftViewModel(
 
     // Take select/delete/record are undoable (JVM: BlindDraftViewModel.actionHistory). The page header's
     // undo/redo route here while Blind Draft is active (JVM: writes translationViewModel can-undo/redo).
-    private val actionHistory = UndoableActionHistory<IUndoable>()
+    private val actionHistory = UndoableChangeHistory()
 
     // External-editor plugin support (JVM: edit-take-in-plugin). Desktop-only.
-    private val pluginStore: org.bibletranslationtools.orature.plugins.OraturePluginStore by inject()
-    private val navigationLock: org.bibletranslationtools.orature.ui.OratureNavigationLock by inject()
+    private val pluginStore: OraturePluginStore by inject()
+    private val navigationLock: OratureNavigationLock by inject()
 
     /** The configured default editor plugin, if external editing is available (desktop + one selected). */
-    private fun selectedEditor(): org.bibletranslationtools.orature.plugins.OratureExternalPlugin? =
+    private fun selectedEditor(): OratureExternalPlugin? =
         pluginStore.selected(PluginCapability.EDIT)
 
     /** Open a take in the configured external editor, then reload it (edited in place). Locks
      *  in-app navigation for the duration (JVM: the window-close guard, adapted — see
-     *  [org.bibletranslationtools.orature.ui.OratureNavigationLock]); the SOURCE player is
+     *  [OratureNavigationLock]); the SOURCE player is
      *  deliberately kept alive (only the take player is torn down) so the plugin-opened cover can
      *  still offer source playback while the editor has the take open. */
     fun editTakeExternally(id: Int) {
@@ -164,13 +167,13 @@ class OratureBlindDraftViewModel(
 
     /** Translation context handed to a plugin (JVM: PluginParameters). Populated with what's cheaply
      *  available; the plugin's args template selects which fields it actually receives. */
-    private fun pluginParams(chunk: Chunk): org.bibletranslationtools.otter.common.domain.plugins.PluginParameters {
+    private fun pluginParams(chunk: Chunk): PluginParameters {
         val wb = workbookDataStore.activeWorkbook.value
         val chapter = workbookDataStore.activeChapter.value
         val sourceAudio = wb?.let { w ->
             chapter?.let { runCatching { w.sourceAudioAccessor.getChapter(it.sort, w.target)?.file }.getOrNull() }
         }
-        return org.bibletranslationtools.otter.common.domain.plugins.PluginParameters(
+        return PluginParameters(
             languageName = wb?.target?.language?.name ?: "",
             bookSlug = wb?.target?.slug ?: "",
             bookTitle = wb?.target?.title ?: (wb?.target?.slug ?: ""),
@@ -319,7 +322,7 @@ class OratureBlindDraftViewModel(
 
     private fun takeDurationMs(take: Take): Int {
         val reader = runCatching {
-            org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile(take.file).reader().apply { open() }
+            OratureAudioFile(take.file).reader().apply { open() }
         }.getOrNull() ?: return 0
         return try {
             val sr = reader.spec.sampleRate.takeIf { it > 0 } ?: DEFAULT_SAMPLE_RATE
@@ -341,7 +344,7 @@ class OratureBlindDraftViewModel(
         val sa = runCatching {
             wb.sourceAudioAccessor.getChunk(chapterSort, chunk.sort, chunk.start, wb.target)
         }.getOrNull() ?: return null
-        val reader = org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile(sa.file)
+        val reader = OratureAudioFile(sa.file)
             .reader(sa.start, sa.end).apply { open() }
         val sr = reader.spec.sampleRate.takeIf { it > 0 } ?: DEFAULT_SAMPLE_RATE
         val durationMs = (reader.totalFrames.toLong() * 1000 / sr).toInt()
@@ -412,7 +415,7 @@ class OratureBlindDraftViewModel(
         }
         takePlayer?.pause()
         takePlayer?.release()
-        val reader = org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile(take.file)
+        val reader = OratureAudioFile(take.file)
             .reader().apply { open() }
         val p = AudioPlayerConnection(TAKE_PLAYER_ID, playerFactory, viewModelScope, Dispatchers.Default)
         p.load(reader)
@@ -422,14 +425,14 @@ class OratureBlindDraftViewModel(
     }
 
     /** The configured default recorder plugin, if external recording is available. */
-    private fun selectedRecorder(): org.bibletranslationtools.orature.plugins.OratureExternalPlugin? =
+    private fun selectedRecorder(): OratureExternalPlugin? =
         pluginStore.selected(PluginCapability.RECORD)
 
     /** Build a new, un-persisted take for the active chunk (JVM: recorderViewModel.createTake). */
     private suspend fun newTake(chunk: Chunk): Take {
         val wb = workbookDataStore.activeWorkbook.value ?: error("No active workbook")
         val chapter = workbookDataStore.activeChapter.value ?: error("No active chapter")
-        val takeNumber = chunk.audio.getNewTakeNumberSuspend()
+        val takeNumber = chunk.audio.getNewTakeNumber()
         val namer = WorkbookFileNamerBuilder.createFileNamer(wb, chapter, chunk, chunk, wb.sourceMetadataSlug)
         val dir = wb.projectFilesAccessor.audioDir.resolve(namer.formatChapterNumber()).apply { mkdirs() }
         val name = namer.generateName(takeNumber, AudioFileFormat.WAV)
@@ -491,9 +494,15 @@ class OratureBlindDraftViewModel(
             endPluginOpen()
             val hasAudio = runCatching { OratureAudioFile(take.file).totalFrames > 0 }.getOrDefault(false)
             if (hasAudio) {
-                val op = TranslationTakeRecordAction(chunk, take, chunk.audio.getSelectedTake())
-                actionHistory.execute(op)
-                onUndoableAction()
+                try {
+                    val op = TranslationTakeRecordAction(chunk, take, chunk.audio.getSelectedTake())
+                    actionHistory.execute(op)
+                    onUndoableAction()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logFailure("saving the recorded take", e)
+                }
             } else {
                 runCatching { take.file.delete() }
             }
@@ -528,11 +537,17 @@ class OratureBlindDraftViewModel(
             stopRecordingPipeline()
             val hasAudio = runCatching { OratureAudioFile(take.file).totalFrames > 0 }.getOrDefault(false)
             if (hasAudio) {
-                // Insert as an undoable record action; inserting auto-selects the new take as "best"
-                // (AssociatedAudio's takes relay selects on insert). JVM: TranslationTakeRecordAction.
-                val op = TranslationTakeRecordAction(chunk, take, chunk.audio.getSelectedTake())
-                actionHistory.execute(op)
-                onUndoableAction()
+                // Insert as an undoable record action; the insert selects the new take as "best" in
+                // the same save. JVM: TranslationTakeRecordAction.
+                try {
+                    val op = TranslationTakeRecordAction(chunk, take, chunk.audio.getSelectedTake())
+                    actionHistory.execute(op)
+                    onUndoableAction()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logFailure("saving the recorded take", e)
+                }
             } else {
                 runCatching { take.file.delete() }
             }
@@ -574,52 +589,68 @@ class OratureBlindDraftViewModel(
     fun selectTake(id: Int) {
         val take = takesById[id] ?: return
         val chunk = activeChunk ?: return
-        val op = TranslationTakeSelectAction(chunk, take, chunk.audio.getSelectedTake())
-        actionHistory.execute(op)
-        onUndoableAction()
-        onChunk(chunk) // reload to reflect the new selection
-        translationVm.onChunkTakesChanged()
+        launchLogged {
+            val op = TranslationTakeSelectAction(chunk, take, chunk.audio.getSelectedTake())
+            actionHistory.execute(op)
+            onUndoableAction()
+            onChunk(chunk) // reload to reflect the new selection
+            translationVm.onChunkTakesChanged()
+        }
     }
 
     /** Delete a take (JVM: onDeleteTake) — undoable; reselects another take if the deleted one was best. */
     fun deleteTake(id: Int) {
-        val take = takesById[id] ?: return
         val chunk = activeChunk ?: return
+        val take = takesById[id]?.let { chunk.audio.take(it.id) } ?: return
         runCatching { takePlayer?.pause() }
         val wasSelected = chunk.audio.getSelectedTake() == take
-        val op = TranslationTakeDeleteAction(chunk, take, wasSelected, ::handlePostDeleteTake)
-        actionHistory.execute(op)
-        onUndoableAction()
-        onChunk(chunk)
-        translationVm.onChunkTakesChanged()
+        launchLogged {
+            val op = TranslationTakeDeleteAction(chunk, take, wasSelected, ::handlePostDeleteTake)
+            actionHistory.execute(op)
+            onUndoableAction()
+            onChunk(chunk)
+            translationVm.onChunkTakesChanged()
+        }
     }
 
     /** After a delete: if the removed take was the selected one, promote the newest remaining take. */
-    private fun handlePostDeleteTake(deleted: Take, selectAnother: Boolean) {
+    private suspend fun handlePostDeleteTake(deleted: Take, selectAnother: Boolean) {
         if (!selectAnother) return
         val chunk = activeChunk ?: return
         chunk.audio.getAllTakes()
             .filter { !it.isDeleted() && it != deleted }
             .maxByOrNull { it.file.lastModified() }
-            ?.let { chunk.audio.selectTake(it) }
+            ?.let {
+                try {
+                    chunk.audio.selectTake(it)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logFailure("selecting another take after a delete", e)
+                }
+            }
     }
 
     fun undo() {
         if (!actionHistory.canUndo()) return
         runCatching { takePlayer?.pause() }
-        actionHistory.undo()
-        translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
-        activeChunk?.let { onChunk(it) }
-        translationVm.onChunkTakesChanged()
+        launchLogged {
+            actionHistory.undo()
+            translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
+            activeChunk?.let { onChunk(it) }
+            translationVm.onChunkTakesChanged()
+        }
     }
 
     fun redo() {
         if (!actionHistory.canRedo()) return
         runCatching { takePlayer?.pause() }
-        actionHistory.redo()
-        translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
-        activeChunk?.let { onChunk(it) }
-        translationVm.onChunkTakesChanged()
+        launchLogged {
+            actionHistory.redo()
+            translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
+            activeChunk?.let { onChunk(it) }
+            translationVm.onChunkTakesChanged()
+        }
     }
 
     private fun onUndoableAction() {
