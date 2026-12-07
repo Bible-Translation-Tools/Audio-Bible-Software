@@ -14,6 +14,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * Importing a project that is already on this device: an imported recording comes in as a new take,
@@ -113,5 +114,15 @@ class ImportIntoExistingProjectTest {
         environment.importer.import(backup, callback).blockingGet()
 
         assertEquals(Triple(true, 0, 1), callback.takes)
+    }
+
+    @Test
+    fun `importing into a project closes its open workbook first`() {
+        val (environment, project, backup) = setup()
+        val workbook = environment.workbook(project)
+
+        environment.import(backup)
+
+        assertTrue(workbook.isClosed, "nothing saves into the project while the backup is merged")
     }
 }

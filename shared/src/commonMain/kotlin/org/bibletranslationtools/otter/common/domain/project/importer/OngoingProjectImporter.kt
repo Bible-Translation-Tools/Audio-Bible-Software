@@ -47,7 +47,9 @@ import org.bibletranslationtools.otter.common.domain.collections.UpgradeBookEdit
 import org.bibletranslationtools.otter.common.domain.project.BackupEditionRecord
 import org.bibletranslationtools.otter.common.domain.project.BackupEditions
 import org.bibletranslationtools.otter.common.domain.project.BackupHeldChapter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.rx2.rxSingle
 import org.bibletranslationtools.otter.common.domain.content.ConcatenateAudio
 import org.bibletranslationtools.otter.common.domain.content.FileNamer
 import org.bibletranslationtools.otter.common.domain.content.FileNamer.Companion.takeFilenamePattern
@@ -141,8 +143,10 @@ class OngoingProjectImporter(
         takesPlacedThisImport.clear()
         contentCache.clear()
 
-        return Single
-            .fromCallable { projectExists(file) }
+        // The check runs as a coroutine because it closes the project's open workbook, which
+        // suspends; the import itself goes back to an Rx io thread, as before.
+        return rxSingle(Dispatchers.IO) { projectExists(file) }
+            .observeOn(Schedulers.io())
             .doOnError {
                 logger.error("Error while checking whether project already exists.", it)
             }
@@ -172,9 +176,10 @@ class OngoingProjectImporter(
     /**
      * Whether the project in [file] already exists here: same book and target language, translated
      * from the same source (language and identifier). The source edition may differ, since an
-     * edition change doesn't make it a different project.
+     * edition change doesn't make it a different project. An existing project's open workbook is
+     * closed, so nothing saves into the project while the backup is merged into it.
      */
-    private fun projectExists(file: File): Boolean {
+    private suspend fun projectExists(file: File): Boolean {
         ResourceContainer.load(file).use { rc ->
             rc.manifest.dublinCore.let {
                 val source = it.source.firstOrNull() ?: return false
@@ -193,7 +198,7 @@ class OngoingProjectImporter(
                         languageSlug == existingProject.target.language.slug &&
                         projectSlug == existingProject.target.slug
                 }?.let {
-                    runBlocking { workbookRepository.closeWorkbook(it) }
+                    workbookRepository.closeWorkbook(it)
                     it.projectFilesAccessor.isInitialized().also { initialized ->
                         if (initialized) existingProjectSource = it.source.toCollection()
                     }
