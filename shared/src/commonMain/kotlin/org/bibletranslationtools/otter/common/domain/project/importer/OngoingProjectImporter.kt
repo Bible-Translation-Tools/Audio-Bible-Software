@@ -193,7 +193,7 @@ class OngoingProjectImporter(
                         languageSlug == existingProject.target.language.slug &&
                         projectSlug == existingProject.target.slug
                 }?.let {
-                    workbookRepository.closeWorkbook(it)
+                    runBlocking { workbookRepository.closeWorkbook(it) }
                     it.projectFilesAccessor.isInitialized().also { initialized ->
                         if (initialized) existingProjectSource = it.source.toCollection()
                     }

@@ -1,13 +1,16 @@
 package org.bibletranslationtools.orature.services
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
+import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import org.bibletranslationtools.otter.common.domain.project.InitializeProjectFiles
 
 /**
@@ -73,6 +76,38 @@ class OratureWorkbookDataStore(
         _activeChapter.value = null
         _activeChunk.value = null
         return initializeProjectFiles.execute(workbook, mode)
+    }
+
+    /**
+     * Closes the open project's workbook, which waits for a change being saved and refuses any
+     * after it. For closing the app.
+     */
+    suspend fun close() = withContext(NonCancellable) {
+        _activeWorkbook.value?.let { workbookRepository.closeWorkbook(it) }
+        _activeWorkbook.value = null
+        _activeChapter.value = null
+        _activeChunk.value = null
+    }
+
+    /**
+     * Closes [project]'s workbook, if it is open, before its files are deleted or reset, so nothing
+     * writes to the project while it goes.
+     */
+    suspend fun closeProject(project: WorkbookDescriptor) = closeProjectBooks(listOf(project.targetCollection.id))
+
+    /**
+     * Closes the open workbooks of [projectBookIds] (target collections), so each saves what it has,
+     * writes no more, and is built again from storage when next opened. For changes made underneath
+     * them: deleting, resetting, or moving to another source edition. Builds none, so a project
+     * whose books cannot be built is still handled.
+     */
+    suspend fun closeProjectBooks(projectBookIds: Collection<Int>) = withContext(NonCancellable) {
+        if (_activeWorkbook.value?.target?.collectionId in projectBookIds) {
+            _activeWorkbook.value = null
+            _activeChapter.value = null
+            _activeChunk.value = null
+        }
+        projectBookIds.forEach { workbookRepository.closeOpenWorkbook(it) }
     }
 
     /** Set the active chapter and remember it for [workbookDescriptorId] (JVM: `updateLastSelectedChapter`). */
