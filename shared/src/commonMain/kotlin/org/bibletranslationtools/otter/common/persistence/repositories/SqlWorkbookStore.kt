@@ -92,8 +92,8 @@ class SqlWorkbookStore(
                 createdTs = take.createdTimestamp.toString(),
                 deletedTs = null,
                 played = 0,
-                checkingFk = database.checkingStatusDao.fetchId(take.checkingState.status),
-                checksum = take.checkingState.checksum
+                checkingFk = database.checkingStatusDao.fetchId(take.checking.status),
+                checksum = take.checking.checksum
             )
         )
         contentDao.updateSelectedTake(owner.contentRaw, id)
@@ -174,8 +174,8 @@ class SqlWorkbookStore(
         number = entity.number,
         format = MimeType.WAV,
         createdTimestamp = LocalDate.parse(entity.createdTs),
-        deletedTimestamp = entity.deletedTs?.let(LocalDate::parse),
-        checkingState = TakeCheckingState(
+        deletedOn = entity.deletedTs?.let(LocalDate::parse),
+        checking = TakeCheckingState(
             database.checkingStatusDao.fetchById(entity.checkingFk) ?: CheckingStatus.UNCHECKED,
             entity.checksum
         )

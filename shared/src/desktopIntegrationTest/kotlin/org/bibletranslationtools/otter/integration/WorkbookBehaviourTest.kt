@@ -120,7 +120,7 @@ class WorkbookBehaviourTest {
 
         val approved = chunk.audio.setChecking(take, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum())).saved()
 
-        assertEquals(CheckingStatus.PEER_EDIT, approved.checkingState.status)
+        assertEquals(CheckingStatus.PEER_EDIT, approved.checking.status)
         assertEquals(CheckingStatus.PEER_EDIT, chunk.checkingStatus())
         assertEquals(passed, env.take(takeId).checkingFk, "the checking status was not saved")
         assertEquals(take.checksum(), env.take(takeId).checksum)
@@ -139,7 +139,7 @@ class WorkbookBehaviourTest {
 
         assertNotNull(env.take(takeId).deletedTs, "the delete was not saved")
         assertEquals(peerEdit, env.take(takeId).checkingFk, "the saved checking status changed")
-        assertEquals(CheckingStatus.PEER_EDIT, audio.take(take.id)?.checkingState?.status)
+        assertEquals(CheckingStatus.PEER_EDIT, audio.take(take.id)?.checking?.status)
     }
 
     @Test

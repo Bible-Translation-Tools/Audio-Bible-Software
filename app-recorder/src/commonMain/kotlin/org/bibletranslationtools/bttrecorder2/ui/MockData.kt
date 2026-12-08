@@ -123,7 +123,8 @@ object MockData {
             }
         },
         addChunk = { SaveResult.Saved(Unit) },
-        reset = { SaveResult.Saved(Unit) }
+        reset = { SaveResult.Saved(Unit) },
+        id = ChapterId(sort)
     )
 
     private val previewWriter = WorkbookWriter()

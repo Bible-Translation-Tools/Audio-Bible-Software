@@ -130,12 +130,36 @@ class OratureChunkingViewModel(
     fun currentTotalFrames(): Int = totalFrames
     fun currentMarkers(): List<OratureMarkerInfo> = markerInfos
 
-    init {
-        // The header undo/redo route here while this step is active (JVM: translationViewModel).
-        translationVm.setUndoRedoHandlers(::undo, ::redo)
+    /**
+     * Dock: the step's screen entered composition (the screen calls this from a DisposableEffect,
+     * with [onUndock] on leaving). The step's ViewModel outlives the step, so it takes over the page
+     * header's undo and redo here rather than in init. Its chunk-save handler is registered here too, so leaving the step
+     * forward saves this chapter's markers.
+     */
+    fun onDock() {
+        docked = true
         // The translation VM awaits this before leaving the step, so the chunk DB writes commit
         // (and are readable) BEFORE Blind Draft loads — matching Orature's synchronous undock save.
         translationVm.setChunkSaveHandler(::saveSuspend)
+        // The header undo/redo route here while this step is active (JVM: translationViewModel).
+        translationVm.setUndoRedoHandlers(::undo, ::redo)
+        translationVm.updateChunkUndoRedo(
+            canUndo = markerModel?.canUndo() ?: false,
+            canRedo = markerModel?.canRedo() ?: false
+        )
+    }
+
+    /** Undock: the step's screen left composition, so it no longer drives the page header. */
+    fun onUndock() {
+        docked = false
+        translationVm.clearUndoRedoHandlers()
+        translationVm.clearChunkSaveHandler()
+    }
+
+    /** Whether the step's screen is in composition; only then does it drive the page header. */
+    private var docked = false
+
+    init {
         load()
     }
 
@@ -355,7 +379,7 @@ class OratureChunkingViewModel(
         val canUndo = model?.canUndo() ?: false
         val canRedo = model?.canRedo() ?: false
         _uiState.value = _uiState.value.copy(canUndo = canUndo, canRedo = canRedo, markers = markerInfos)
-        translationVm.updateChunkUndoRedo(canUndo, canRedo)
+        if (docked) translationVm.updateChunkUndoRedo(canUndo, canRedo)
         updateAddDisabled()
     }
 

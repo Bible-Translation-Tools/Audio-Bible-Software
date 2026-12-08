@@ -52,7 +52,7 @@ class PcmTakeTransformer(
                 number = take.number,
                 format = take.format,
                 createdTimestamp = take.createdTimestamp,
-                deletedTimestamp = take.deletedTimestamp
+                deletedOn = take.deletedOn
             )
         }
 
