@@ -46,6 +46,7 @@ import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.shared.ui.failureMessage
+import org.bibletranslationtools.shared.ui.notSavedMessage
 import org.bibletranslationtools.otter.common.device.AudioFileReader
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
@@ -1118,7 +1119,7 @@ class PlaybackViewModel(
                     val requested = requestedTakeNumber?.let { req -> takes.find { it.number == req } }
                     val fallback = requested ?: takes.maxByOrNull { it.number }
                     if (fallback != null) {
-                        audio.selectTake(fallback).failureMessage()?.let { message ->
+                        audio.selectTake(fallback).notSavedMessage()?.let { message ->
                             updateState { it.copy(error = message) }
                         }
                         requestedTakeNumber = null

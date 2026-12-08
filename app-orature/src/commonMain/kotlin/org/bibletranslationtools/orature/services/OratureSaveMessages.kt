@@ -3,12 +3,8 @@ package org.bibletranslationtools.orature.services
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import org.bibletranslationtools.otter.common.data.workbook.RejectReason
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
-import org.bibletranslationtools.shared.resources.Res
-import org.bibletranslationtools.shared.resources.err_save_failed
-import org.bibletranslationtools.shared.ui.failureMessage
-import org.jetbrains.compose.resources.getString
+import org.bibletranslationtools.shared.ui.notSavedMessage
 
 /**
  * Tells the user when a workbook change they made was not saved. The screens' own error states
@@ -32,11 +28,7 @@ class OratureSaveMessages {
      * One refused because its take was never saved shows nothing: there is nothing to act on.
      */
     suspend fun <T> report(result: SaveResult<T>): SaveResult<T> {
-        val message = result.failureMessage() ?: when ((result as? SaveResult.Rejected)?.reason) {
-            RejectReason.CLOSED, RejectReason.RETIRED -> getString(Res.string.err_save_failed)
-            RejectReason.UNSAVED, null -> null
-        }
-        message?.let { _messages.tryEmit(it) }
+        result.notSavedMessage()?.let { _messages.tryEmit(it) }
         return result
     }
 }
