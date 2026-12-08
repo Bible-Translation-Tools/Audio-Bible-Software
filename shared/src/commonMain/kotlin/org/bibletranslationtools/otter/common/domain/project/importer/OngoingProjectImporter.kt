@@ -47,7 +47,11 @@ import org.bibletranslationtools.otter.common.domain.collections.UpgradeBookEdit
 import org.bibletranslationtools.otter.common.domain.project.BackupEditionRecord
 import org.bibletranslationtools.otter.common.domain.project.BackupEditions
 import org.bibletranslationtools.otter.common.domain.project.BackupHeldChapter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.rx2.rxSingle
+import kotlinx.coroutines.rx2.rxCompletable
+import io.reactivex.Completable
 import org.bibletranslationtools.otter.common.domain.content.ConcatenateAudio
 import org.bibletranslationtools.otter.common.domain.content.FileNamer
 import org.bibletranslationtools.otter.common.domain.content.FileNamer.Companion.takeFilenamePattern
@@ -118,6 +122,8 @@ class OngoingProjectImporter(
     private val takesPlacedThisImport = mutableSetOf<Int>()
     /** The source book of the project already here that the backup is merged into, if there is one. */
     private var existingProjectSource: Collection? = null
+    /** The book (target collection) of the project already here, whose workbook the import closes. */
+    private var existingProjectBookId: Int? = null
 
     override fun import(
         file: File,
@@ -136,13 +142,16 @@ class OngoingProjectImporter(
         takesToCompile = mutableMapOf()
         migratedSelectedTakes = listOf()
         existingProjectSource = null
+        existingProjectBookId = null
         takesAdded = 0
         takesFoundAlreadyThere.clear()
         takesPlacedThisImport.clear()
         contentCache.clear()
 
-        return Single
-            .fromCallable { projectExists(file) }
+        // The check runs as a coroutine because it closes the project's open workbook, which
+        // suspends; the import itself goes back to an Rx io thread, as before.
+        return rxSingle(Dispatchers.IO) { projectExists(file) }
+            .observeOn(Schedulers.io())
             .doOnError {
                 logger.error("Error while checking whether project already exists.", it)
             }
@@ -158,7 +167,16 @@ class OngoingProjectImporter(
                     }
                 }
             }
+            // Whether the merge finished or failed, a copy of the project opened while it ran was
+            // built from a half-merged project: close it, so the next open reads what was merged.
+            .flatMap { result -> closeMergedProject().toSingleDefault(result) }
+            .onErrorResumeNext { e: Throwable -> closeMergedProject().andThen(Single.error(e)) }
             .subscribeOn(Schedulers.io())
+    }
+
+    /** Closes the workbook of the project the backup was merged into, if one was opened meanwhile. */
+    private fun closeMergedProject(): Completable = rxCompletable(Dispatchers.IO) {
+        existingProjectBookId?.let { workbookRepository.closeOpenWorkbook(it) }
     }
 
     private fun isResumableProject(rcFile: File): Boolean {
@@ -172,9 +190,10 @@ class OngoingProjectImporter(
     /**
      * Whether the project in [file] already exists here: same book and target language, translated
      * from the same source (language and identifier). The source edition may differ, since an
-     * edition change doesn't make it a different project.
+     * edition change doesn't make it a different project. An existing project's open workbook is
+     * closed, so nothing saves into the project while the backup is merged into it.
      */
-    private fun projectExists(file: File): Boolean {
+    private suspend fun projectExists(file: File): Boolean {
         ResourceContainer.load(file).use { rc ->
             rc.manifest.dublinCore.let {
                 val source = it.source.firstOrNull() ?: return false
@@ -193,7 +212,8 @@ class OngoingProjectImporter(
                         languageSlug == existingProject.target.language.slug &&
                         projectSlug == existingProject.target.slug
                 }?.let {
-                    runBlocking { workbookRepository.closeWorkbook(it) }
+                    existingProjectBookId = it.target.collectionId
+                    workbookRepository.closeWorkbook(it)
                     it.projectFilesAccessor.isInitialized().also { initialized ->
                         if (initialized) existingProjectSource = it.source.toCollection()
                     }
