@@ -162,12 +162,15 @@ class EditionUpgradeRepository(
 
         val oldVerses = rows.filter { it.isVerse() }
         if (oldVerses.isNotEmpty()) {
+            // Under the draft of the verses they replace: the chapter's active layout. Any other
+            // draft would hide them at once, and startup would delete them as an inactive layout.
+            val draft = oldVerses.first().draftNumber
             val newVerseIds = sourceRows.filter { it.isVerse() }.associate { sourceVerse ->
                 val id = contentDao.insert(
                     ContentEntity(
                         id = 0, sort = sourceVerse.sort, labelKey = VERSE_LABEL, start = sourceVerse.start,
                         end = sourceVerse.end, collectionFk = chapterId, selectedTakeFk = null, text = null,
-                        format = null, type_fk = textType, draftNumber = 1, bridged = sourceVerse.bridged
+                        format = null, type_fk = textType, draftNumber = draft, bridged = sourceVerse.bridged
                     )
                 )
                 contentDao.linkDerivative(id, sourceVerse.id)

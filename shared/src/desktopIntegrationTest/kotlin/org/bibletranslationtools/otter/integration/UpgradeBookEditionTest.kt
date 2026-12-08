@@ -2,6 +2,7 @@ package org.bibletranslationtools.otter.integration
 
 import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.otter.common.data.primitives.Collection
+import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.domain.collections.BookUpgradePlan
 import org.bibletranslationtools.otter.common.domain.collections.ChapterOutcome
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.structure.VerseRange
@@ -82,6 +83,24 @@ class UpgradeBookEditionTest {
         val take = setup.environment.take(deletedOn41)
         assertEquals(40, setup.environment.content(take.contentFk).start, "the deleted take followed 41 into 40")
         assertTrue(File(java.net.URI("file:" + take.filepath)).isFile, "its file is untouched")
+    }
+
+    /** Verses active under a draft other than 1, as undoing a chunking of a restored project leaves them. */
+    @Test
+    fun `adopting puts the new verses in the chapter's active layout`() {
+        val setup = setup()
+        val env = setup.environment
+        val chapter = env.projectChapter(setup.project, 19)
+        val textType = env.db.contentTypeDao.fetchId(ContentType.TEXT)
+        env.db.contentDao.fetchByCollectionId(chapter.id).filter { it.type_fk == textType }
+            .forEach { env.db.contentDao.update(it.apply { draftNumber = 2 }) }
+        env.db.contentDao.setActiveDraft(chapter.id, 2)
+
+        setup.upgrade()
+
+        assertEquals((1..40).map { it to it }, env.projectVerses(setup.project, 19), "the new verses are hidden")
+        env.initializeTakesAsStartupDoes()
+        assertEquals((1..40).map { it to it }, env.projectVerses(setup.project, 19), "startup deleted the new verses")
     }
 
     @Test
