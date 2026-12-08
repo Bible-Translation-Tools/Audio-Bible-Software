@@ -6,15 +6,18 @@ import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.RechunkReceipt
 import org.bibletranslationtools.otter.common.data.workbook.RejectReason
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
+import kotlin.test.assertSame
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -319,6 +322,61 @@ class WorkbookBehaviourTest {
 
         assertNotSame(workbook, reopened, "the closed copy was handed out again")
         assertFalse(reopened.isClosed)
+    }
+
+    @Test
+    fun `closing a closed copy again leaves the project's live copy open`() = runBlocking<Unit> {
+        val stale = env.workbook(project)
+        env.closeWorkbook(stale)
+        val live = env.workbook(project)
+
+        // As a screen that still held the old copy does when it opens the new one.
+        env.closeWorkbook(stale)
+
+        assertFalse(live.isClosed, "closing the old copy closed the live one")
+        assertSame(live, env.workbook(project), "closing the old copy dropped the live one, and a second live copy was built")
+    }
+
+    @Test
+    fun `a chunk from before a rechunk stays retired once the rechunk is undone`() = runBlocking<Unit> {
+        val workbook = env.workbook(project)
+        val chapter = env.chapter(workbook, 1)
+        val before = env.verseChunk(workbook, 1, 1)
+
+        val receipt = chapter.rechunk(twoChunks()).saved()
+        chapter.switchDraft(receipt.previous).saved()
+        val after = env.verseChunk(workbook, 1, 1)
+
+        // Its layout is active again, but the chapter has newer objects for it: two live copies of
+        // one chunk would each save beside the other.
+        assertNotSame(before, after)
+        val refused = before.audio.insertTake(env.newTake(project, 1, "stale_v01_t1.wav"))
+        assertEquals(SaveResult.Rejected(RejectReason.RETIRED), refused)
+        after.audio.insertTake(env.newTake(project, 1, "live_v01_t1.wav")).saved()
+    }
+
+    @Test
+    fun `a settle that is not saved leaves the rechunk undoable`() = runBlocking<Unit> {
+        val workbook = env.workbook(project)
+        val chapter = env.chapter(workbook, 1)
+        chapter.execute(RechunkOnce(chapter)).saved()
+        env.closeWorkbook(workbook)
+
+        assertEquals(SaveResult.Rejected(RejectReason.CLOSED), chapter.settle())
+
+        assertTrue(chapter.canUndo.value, "the history ended though the old layout was not retired")
+    }
+
+    /** A rechunk to [twoChunks], as an undoable change, without the files a real one rebuilds. */
+    private inner class RechunkOnce(private val chapter: Chapter) : UndoableChange {
+        private var receipt: RechunkReceipt? = null
+        override suspend fun execute(): SaveResult<Unit> = when (val r = chapter.rechunk(twoChunks())) {
+            is SaveResult.Saved -> { receipt = r.value; SaveResult.Saved(Unit) }
+            is SaveResult.Failed -> r
+            is SaveResult.Rejected -> r
+        }
+        override suspend fun undo() = chapter.switchDraft(receipt!!.previous)
+        override suspend fun redo() = chapter.switchDraft(receipt!!.next)
     }
 
     @Test

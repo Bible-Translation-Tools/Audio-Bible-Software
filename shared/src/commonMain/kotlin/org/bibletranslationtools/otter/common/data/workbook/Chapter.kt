@@ -18,6 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,7 @@ import org.bibletranslationtools.otter.common.domain.content.Recordable
 import org.bibletranslationtools.otter.common.domain.model.UndoableChange
 import org.bibletranslationtools.otter.common.domain.model.UndoableChangeHistory
 import org.bibletranslationtools.otter.common.utils.withLockNonCancellable
+import org.slf4j.LoggerFactory
 
 class Chapter(
     override val sort: Int,
@@ -57,6 +59,8 @@ class Chapter(
 
     @Volatile
     private var loaded = false
+
+    private val logger = LoggerFactory.getLogger(Chapter::class.java)
 
     /** Serializes loading and changing the chunks: a save and the update after it run together. */
     private val lock = Mutex()
@@ -85,12 +89,7 @@ class Chapter(
 
     /** Adds [chunks] as the chapter's chunks; the chunks in memory change only when they were saved. */
     suspend fun addChunkSuspend(chunks: List<Content>): SaveResult<Unit> = lock.withLockNonCancellable {
-        addChunk(chunks).also {
-            if (it is SaveResult.Saved) {
-                loadedChunks.value = loadChunks()
-                loaded = true
-            }
-        }
+        addChunk(chunks).also { reloadIfSaved(it) }
     }
 
     /**
@@ -99,21 +98,29 @@ class Chapter(
      * [settle] runs. Chunks of the previous layout are retired. Memory changes only when it was saved.
      */
     suspend fun rechunk(rows: List<Content>): SaveResult<RechunkReceipt> = lock.withLockNonCancellable {
-        addDraft(rows).also {
-            if (it is SaveResult.Saved) {
-                loadedChunks.value = loadChunks()
-                loaded = true
-            }
-        }
+        addDraft(rows).also { reloadIfSaved(it) }
     }
 
     /** Makes [to] the active layout: undo and redo of a rechunk. The other layout's chunks are retired. */
     suspend fun switchDraft(to: DraftId): SaveResult<Unit> = lock.withLockNonCancellable {
-        activateDraft(to).also {
-            if (it is SaveResult.Saved) {
-                loadedChunks.value = loadChunks()
-                loaded = true
-            }
+        activateDraft(to).also { reloadIfSaved(it) }
+    }
+
+    /**
+     * Shows the chunks [result] saved. The change is saved even if reading them back fails, so it
+     * is still returned as saved, and recorded for undo; the chunks are then read again the next
+     * time they are asked for, instead of the ones in memory, which the change has retired.
+     */
+    private suspend fun reloadIfSaved(result: SaveResult<*>) {
+        if (result !is SaveResult.Saved) return
+        try {
+            loadedChunks.value = loadChunks()
+            loaded = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loaded = false
+            logger.error("Chapter $sort's chunks were saved but could not be read back", e)
         }
     }
 
@@ -140,15 +147,23 @@ class Chapter(
     /** The change the next [undo] would undo, if any. */
     fun peekUndo(): UndoableChange? = history.peekUndo()
 
+    /** The change the next [redo] would redo, if any. */
+    fun peekRedo(): UndoableChange? = history.peekRedo()
+
     /**
      * Ends the chapter's undo history and marks the takes of every layout but the active one deleted:
      * what makes a rechunk stick. Nothing is deleted: startup deletes the inactive layouts, with their
      * rows and files. Called when the user leaves the chapter.
      */
     suspend fun settle(): SaveResult<Unit> = historyLock.withLockNonCancellable {
-        history.clear()
-        publishHistory()
-        retireInactiveDrafts()
+        // The history ends only once the retire is saved: if it was not, the rechunk can still be
+        // undone, and the next settle tries again.
+        retireInactiveDrafts().also {
+            if (it is SaveResult.Saved) {
+                history.clear()
+                publishHistory()
+            }
+        }
     }
 
     private fun publishHistory() {

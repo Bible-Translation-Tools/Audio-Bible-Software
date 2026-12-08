@@ -28,9 +28,6 @@ class RechunkAction(
     var receipt: RechunkReceipt? = null
         private set
 
-    // Whether the new layout is the active one: after execute and redo, not after undo.
-    private var applied = false
-
     // The previous layout's chunk markers, as placed: undo puts them back where the user had them.
     private var previousCues: List<AudioCue>? = null
 
@@ -40,7 +37,6 @@ class RechunkAction(
             is SaveResult.Saved -> {
                 receipt = result.value
                 previousCues = before
-                applied = true
                 SaveResult.Saved(Unit)
             }
             is SaveResult.Failed -> result
@@ -49,23 +45,23 @@ class RechunkAction(
     }
 
     override suspend fun undo(): SaveResult<Unit> =
-        receipt?.let { switchTo(it.previous, previousCues, applied = false) } ?: SaveResult.Saved(Unit)
+        receipt?.let { switchTo(it.previous, previousCues) } ?: SaveResult.Saved(Unit)
 
     // Redo puts back the markers the user placed, not ones rebuilt from verse starts.
     override suspend fun redo(): SaveResult<Unit> =
-        receipt?.let { switchTo(it.next, cues, applied = true) } ?: SaveResult.Saved(Unit)
+        receipt?.let { switchTo(it.next, cues) } ?: SaveResult.Saved(Unit)
 
-    private suspend fun switchTo(draft: DraftId, markers: List<AudioCue>?, applied: Boolean): SaveResult<Unit> =
-        rechunk.switchDraft(workbook, chapter, draft, sourceAudio, markers).also {
-            if (it is SaveResult.Saved) this.applied = applied
-        }
+    private suspend fun switchTo(draft: DraftId, markers: List<AudioCue>?): SaveResult<Unit> =
+        rechunk.switchDraft(workbook, chapter, draft, sourceAudio, markers)
 
     /**
-     * How many recordings were made into the new layout since the rechunk. Undoing moves them into
-     * an inactive layout, and leaving the chapter then deletes them, so the screen should warn first.
+     * How many recordings the active layout has, which this rechunk's next undo or redo makes
+     * inactive: the new layout's, made since the rechunk, before an undo; the previous layout's,
+     * including any made since the undo, before a redo. Leaving the chapter then deletes them, so
+     * the screen should warn first.
      */
     suspend fun recordingsAtRisk(): Int {
-        if (!applied) return 0
+        if (receipt == null) return 0
         return chapter.chunksSuspend()
             .filter { it.contentType == ContentType.TEXT }
             .sumOf { chunk -> chunk.audio.getAllTakes().count { !it.isDeleted() } }

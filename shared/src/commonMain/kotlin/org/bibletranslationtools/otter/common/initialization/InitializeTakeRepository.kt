@@ -18,6 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.initialization
 
+import kotlinx.coroutines.CancellationException
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
 import org.bibletranslationtools.otter.common.api.persistence.config.Initializable
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository
@@ -33,15 +34,27 @@ class InitializeTakeRepository(
 
     override suspend fun exec(onProgress: (ProgressStatus) -> Unit) {
         log.info("Initializing take repository...")
-        runCatching {
+        try {
             // A rechunk that was never settled (the app closed or was killed while the user was still
-            // in the chapter) sticks now: undo history does not survive a restart.
-            workbookStore.chaptersWithDrafts().forEach { workbookStore.deleteInactiveDrafts(it) }
+            // in the chapter) sticks now: undo history does not survive a restart. Each chapter on its
+            // own: one that fails keeps its layouts until the next startup, and the rest go on.
+            workbookStore.chaptersWithDrafts().forEach { chapter ->
+                try {
+                    workbookStore.deleteInactiveDrafts(chapter)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log.error("Error deleting the inactive chunk layouts of chapter $chapter", e)
+                }
+            }
             takeRepository.removeNonExistentTakesSuspend()
             takeRepository.deleteExpiredTakesSuspend()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.error("Error initializing take repository", e)
+            throw e
         }
-            .onFailure { log.error("Error initializing take repository", it) }
-            .getOrThrow()
         log.info("Take repository initialized!")
     }
 }

@@ -40,7 +40,7 @@ val recorderViewModelModule = module {
     factoryOf(::RecorderViewModel)
     factoryOf(::PlaybackViewModel)
     // One per opening of the edition change dialog, for the book it was opened on.
-    factory { (projectBookId: Int) -> EditionChangeViewModel(projectBookId, get(), get(), get(), get()) }
+    factory { (projectBookId: Int) -> EditionChangeViewModel(projectBookId, get(), get(), get()) }
     // Process-lifetime singleton so the ProjectManagement + Recorder routes share the
     // same export state (isCurrentlyExporting gates UI); auto-cleans temp dirs on init.
     single { ExportProjectViewModel() }

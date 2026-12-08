@@ -97,7 +97,9 @@ class Narration(
 
     // Held for a whole save, across its suspensions (a single-threaded dispatcher is not: another save
     // runs while one waits). The lock serves waiters first come, first served, and each save starts
-    // undispatched, so it queues in the order [saveInOrder] was called.
+    // undispatched, so it queues in the order [saveInOrder] was called. The chapter-take saves the
+    // screen makes take it too: a reset queued behind another save reads the selected take when it
+    // runs, and must find the take the screen deletes or creates after it still unchanged.
     private val saveLock = Mutex()
 
     private fun saveInOrder(change: suspend () -> Unit) {
@@ -630,7 +632,7 @@ class Narration(
      * Bounces the narrated chapter into a new take and saves it, selected. The take is returned once
      * its audio is in place and it is saved.
      */
-    suspend fun createChapterTakeWithAudio(): SaveResult<Take> = withContext(Dispatchers.IO) {
+    suspend fun createChapterTakeWithAudio(): SaveResult<Take> = saveLock.withLock { withContext(Dispatchers.IO) {
         val takeNumber = chapter.audio.getNewTakeNumber()
         val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
         val takeName = namer.generateName(takeNumber, AudioFileFormat.WAV)
@@ -653,13 +655,13 @@ class Narration(
             newTake.file.delete()
         }
         result
-    }
+    } }
 
     /**
      * Saves a new, selected chapter take and starts writing the narrated audio into it in the
      * background; the take is returned without waiting for that.
      */
-    suspend fun createChapterTake(): SaveResult<Take> {
+    suspend fun createChapterTake(): SaveResult<Take> = saveLock.withLock {
         val take = withContext(Dispatchers.IO) {
             val takeNumber = chapter.audio.getNewTakeNumber()
             val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
@@ -673,11 +675,11 @@ class Narration(
             takeToModify = result.value
             NarrationTakeModifier.modifyAudioData(result.value, chapterRepresentation.getAudioFileReader(), activeVerses)
         }
-        return result
+        result
     }
 
-    suspend fun deleteChapterTake(deleteAudioFile: Boolean = false): SaveResult<Unit> {
-        val selected = chapter.audio.getSelectedTake() ?: return SaveResult.Saved(Unit)
+    suspend fun deleteChapterTake(deleteAudioFile: Boolean = false): SaveResult<Unit> = saveLock.withLock {
+        val selected = chapter.audio.getSelectedTake() ?: return@withLock SaveResult.Saved(Unit)
 
         if (deleteAudioFile) {
             withContext(Dispatchers.IO) { selected.file.delete() }
@@ -687,7 +689,7 @@ class Narration(
         val result = chapter.audio.deleteTake(selected)
         // Save-first: the take being modified is forgotten only once its own deletion is saved.
         if (result is SaveResult.Saved && takeToModify?.id == selected.id) takeToModify = null
-        return result
+        result
     }
 
     fun scrollAudio(delta: Int) {
