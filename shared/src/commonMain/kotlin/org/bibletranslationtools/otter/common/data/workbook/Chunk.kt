@@ -38,7 +38,7 @@ class Chunk(
 
     override val contentType: ContentType,
 
-    val id: Int
+    val id: ChunkId
 
 ) : BookElement, ResourceRecordable {
     override val title

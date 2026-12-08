@@ -43,7 +43,8 @@ import java.io.File
  *
  * ### Threading
  * Runs on [Dispatchers.IO] as a whole — take number, naming (which reads chapter/chunk counts),
- * take creation, the copy and the save — so it is safe to call from any thread.
+ * take creation, the copy and the save, which runs on the workbook's writer — so it is safe to
+ * call from any thread.
  */
 class SaveAudioAsNewTake(
     private val takeCreator: TakeCreator
@@ -85,7 +86,7 @@ class SaveAudioAsNewTake(
         )
         audioFile.copyTo(newTake.file, overwrite = true)
 
-        // Saved and selected in one step, so nothing can select it before it has an id.
+        // Saved and selected in one transaction, so nothing can select it before it has an id.
         audio.insertTake(newTake)
     }
 }

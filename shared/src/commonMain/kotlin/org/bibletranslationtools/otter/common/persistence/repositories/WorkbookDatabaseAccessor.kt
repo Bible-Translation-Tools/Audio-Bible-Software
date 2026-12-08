@@ -22,9 +22,6 @@ import io.reactivex.Completable
 import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Single
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IContentRepository
@@ -39,7 +36,6 @@ import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
-import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.Translation
 
 class WorkbookDatabaseAccessor(
@@ -139,59 +135,5 @@ class WorkbookDatabaseAccessor(
 
     override fun insertTranslation(translation: Translation): Single<Int> {
         return languageRepo.insertTranslation(translation)
-    }
-
-    // ── WorkbookStore: what the workbook's nodes save through ──────────────────────────────────
-    //
-    // Each call runs on Dispatchers.IO and returns once its writes are done. The repositories have
-    // no shared transaction, so a call that writes several rows writes them one after another.
-
-    override suspend fun insertTake(content: Content, take: Take): Take = withContext(Dispatchers.IO) {
-        val modelTake = modelTake(take)
-        modelTake.id = insertTakeForContent(modelTake, content).await()
-        updateContent(content.copy(selectedTake = modelTake)).await()
-        take.copy(id = modelTake.id)
-    }
-
-    override suspend fun selectTake(content: Content, take: Take?) = withContext(Dispatchers.IO) {
-        val selected = take?.let { storedTake(content, it) }
-        updateContent(content.copy(selectedTake = selected)).await()
-    }
-
-    override suspend fun updateTake(content: Content, take: Take, deselect: Boolean) = withContext(Dispatchers.IO) {
-        // The stored row supplies what the workbook's take does not hold (markers, played); the
-        // fields the workbook changes come from the take as the workbook holds it now.
-        val stored = storedTake(content, take)
-        if (deselect) {
-            updateContent(content.copy(selectedTake = null)).await()
-        }
-        updateTake(
-            stored.copy(
-                deleted = take.deletedTimestamp,
-                checkingStatus = take.checkingState.status,
-                checksum = take.checkingState.checksum
-            )
-        ).await()
-    }
-
-    /** [take]'s row as stored, with its markers. */
-    private suspend fun storedTake(content: Content, take: Take): ModelTake {
-        val id = requireNotNull(take.id) { "The take has not been saved, so it has no row" }
-        return getTakeByContent(content).await().firstOrNull { it.id == id }
-            ?: throw IllegalStateException("Take $id is not stored for content ${content.id}")
-    }
-
-    private fun modelTake(take: Take): ModelTake {
-        return ModelTake(
-            filename = take.file.name,
-            path = take.file,
-            number = take.number,
-            created = take.createdTimestamp,
-            deleted = null,
-            played = false,
-            checkingStatus = take.checkingState.status,
-            checksum = take.getSavedChecksum(),
-            markers = listOf()
-        )
     }
 }

@@ -14,6 +14,7 @@ import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
 import org.bibletranslationtools.otter.common.data.workbook.Book
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Take
+import org.bibletranslationtools.otter.common.data.workbook.TakeId
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.ProjectFilesAccessor
 import java.io.File
@@ -45,7 +46,7 @@ class SaveAudioAsNewTakeTest {
 
         audio = mockk(relaxed = true)
         every { audio.getNewTakeNumber() } returns takeNumber
-        coEvery { audio.insertTake(any()) } answers { firstArg<Take>().copy(id = 1) }
+        coEvery { audio.insertTake(any()) } answers { firstArg<Take>().copy(id = TakeId(1)) }
 
         val chapter = mockk<Chapter>(relaxed = true)
         every { chapter.sort } returns 1
