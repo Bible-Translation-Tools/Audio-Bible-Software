@@ -19,7 +19,6 @@ import org.bibletranslationtools.otter.common.data.workbook.ChunkId
 import org.bibletranslationtools.otter.common.data.workbook.DraftId
 import org.bibletranslationtools.otter.common.data.workbook.ElementId
 import org.bibletranslationtools.otter.common.data.workbook.RechunkReceipt
-import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.data.workbook.TakeId
@@ -124,10 +123,11 @@ object MockData {
                 )
             }
         },
-        addChunk = { SaveResult.Saved(Unit) },
-        addDraft = { SaveResult.Saved(RechunkReceipt(previous = DraftId(1), next = DraftId(2))) },
-        activateDraft = { SaveResult.Saved(Unit) },
-        retireInactiveDrafts = { SaveResult.Saved(Unit) },
+        // Wired like the real chapter, so these are refused like every other preview change.
+        addChunk = { rows -> previewWriter.save { PreviewStore.addChunks(ChapterId(sort), rows) } },
+        addDraft = { rows -> previewWriter.save { PreviewStore.rechunk(ChapterId(sort), rows) } },
+        activateDraft = { to -> previewWriter.save { PreviewStore.switchDraft(ChapterId(sort), to) } },
+        retireInactiveDrafts = { previewWriter.save { PreviewStore.retireInactiveDrafts(ChapterId(sort), LocalDate.now()) } },
         id = ChapterId(sort)
     )
 
