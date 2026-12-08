@@ -162,4 +162,31 @@ class OratureBoundaryTest {
             actual = violations
         )
     }
+
+    /**
+     * Main code reaches RxJava only where :shared still makes it. This checks imports, so a call on
+     * an Rx type that needs no import (a `blockingGet()` on a repository's result) is not caught.
+     */
+    @Test
+    fun `main code does not use RxJava`() {
+        val violations = sources().filter { file ->
+            file.toRelativeString(sourceRoot).substringBefore(File.separatorChar).endsWith("Main") &&
+                importsOf(file).any { name -> RX_PACKAGES.any { name.startsWith(it) } }
+        }.map { it.modulePath() }.toSet()
+
+        assertRatchet(
+            rule = "Main code must not import RxJava, RxRelay or the Rx coroutine bridge.",
+            why = "Call the suspend APIs :shared offers instead. The narration screen moves with the narration " +
+                "engine's API; the Android error handler goes when the dependency does.",
+            expected = setOf(
+                "orature/OratureApplication.kt",
+                "orature/ui/viewmodels/OratureNarrationViewModel.kt"
+            ),
+            actual = violations
+        )
+    }
+
+    private companion object {
+        val RX_PACKAGES = listOf("io.reactivex", "com.jakewharton.rxrelay2", "kotlinx.coroutines.rx2")
+    }
 }
