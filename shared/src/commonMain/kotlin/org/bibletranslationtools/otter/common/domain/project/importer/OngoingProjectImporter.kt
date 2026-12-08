@@ -50,6 +50,8 @@ import org.bibletranslationtools.otter.common.domain.project.BackupHeldChapter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.rx2.rxSingle
+import kotlinx.coroutines.rx2.rxCompletable
+import io.reactivex.Completable
 import org.bibletranslationtools.otter.common.domain.content.ConcatenateAudio
 import org.bibletranslationtools.otter.common.domain.content.FileNamer
 import org.bibletranslationtools.otter.common.domain.content.FileNamer.Companion.takeFilenamePattern
@@ -120,6 +122,8 @@ class OngoingProjectImporter(
     private val takesPlacedThisImport = mutableSetOf<Int>()
     /** The source book of the project already here that the backup is merged into, if there is one. */
     private var existingProjectSource: Collection? = null
+    /** The book (target collection) of the project already here, whose workbook the import closes. */
+    private var existingProjectBookId: Int? = null
 
     override fun import(
         file: File,
@@ -138,6 +142,7 @@ class OngoingProjectImporter(
         takesToCompile = mutableMapOf()
         migratedSelectedTakes = listOf()
         existingProjectSource = null
+        existingProjectBookId = null
         takesAdded = 0
         takesFoundAlreadyThere.clear()
         takesPlacedThisImport.clear()
@@ -162,7 +167,16 @@ class OngoingProjectImporter(
                     }
                 }
             }
+            // Whether the merge finished or failed, a copy of the project opened while it ran was
+            // built from a half-merged project: close it, so the next open reads what was merged.
+            .flatMap { result -> closeMergedProject().toSingleDefault(result) }
+            .onErrorResumeNext { e: Throwable -> closeMergedProject().andThen(Single.error(e)) }
             .subscribeOn(Schedulers.io())
+    }
+
+    /** Closes the workbook of the project the backup was merged into, if one was opened meanwhile. */
+    private fun closeMergedProject(): Completable = rxCompletable(Dispatchers.IO) {
+        existingProjectBookId?.let { workbookRepository.closeOpenWorkbook(it) }
     }
 
     private fun isResumableProject(rcFile: File): Boolean {
@@ -198,6 +212,7 @@ class OngoingProjectImporter(
                         languageSlug == existingProject.target.language.slug &&
                         projectSlug == existingProject.target.slug
                 }?.let {
+                    existingProjectBookId = it.target.collectionId
                     workbookRepository.closeWorkbook(it)
                     it.projectFilesAccessor.isInitialized().also { initialized ->
                         if (initialized) existingProjectSource = it.source.toCollection()

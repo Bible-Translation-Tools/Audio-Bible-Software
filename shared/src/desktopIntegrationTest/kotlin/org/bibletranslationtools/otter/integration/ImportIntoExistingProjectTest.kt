@@ -15,6 +15,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertNotSame
+import kotlin.test.assertNotNull
+import org.bibletranslationtools.otter.common.data.workbook.Workbook
 
 /**
  * Importing a project that is already on this device: an imported recording comes in as a new take,
@@ -124,5 +127,24 @@ class ImportIntoExistingProjectTest {
         environment.import(backup)
 
         assertTrue(workbook.isClosed, "nothing saves into the project while the backup is merged")
+    }
+
+    @Test
+    fun `a copy of the project opened during the import is closed once it is merged`() {
+        val (environment, project, backup) = setup()
+        var openedDuringImport: Workbook? = null
+        // The importer reports the takes once they are merged, before it finishes: as a screen
+        // opening the project then would, open it from there.
+        val callback = object : ProjectImporterCallback by Recording() {
+            override fun onNotifyTakesImported(merged: Boolean, added: Int, alreadyThere: Int) {
+                openedDuringImport = environment.workbook(project)
+            }
+        }
+
+        environment.importer.import(backup, callback).blockingGet()
+
+        val opened = assertNotNull(openedDuringImport, "the importer did not report the takes")
+        assertTrue(opened.isClosed, "a copy built from a half-merged project stayed open")
+        assertNotSame(opened, environment.workbook(project), "the next open reused it")
     }
 }
