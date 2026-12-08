@@ -176,12 +176,9 @@ class OratureBoundaryTest {
 
         assertRatchet(
             rule = "Main code must not import RxJava, RxRelay or the Rx coroutine bridge.",
-            why = "Call the suspend APIs :shared offers instead. The narration screen moves with the narration " +
-                "engine's API; the Android error handler goes when the dependency does.",
-            expected = setOf(
-                "orature/OratureApplication.kt",
-                "orature/ui/viewmodels/OratureNarrationViewModel.kt"
-            ),
+            why = "Call the suspend APIs :shared offers instead. The Android error handler goes when the " +
+                "dependency does.",
+            expected = setOf("orature/OratureApplication.kt"),
             actual = violations
         )
     }
