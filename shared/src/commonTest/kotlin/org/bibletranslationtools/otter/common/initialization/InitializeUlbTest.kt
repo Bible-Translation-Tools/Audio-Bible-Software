@@ -34,7 +34,7 @@ class InitializeUlbTest {
     }
     private val importer = mockk<ImportProjectUseCase> {
         coEvery { isAlreadyImported(any()) } returns false
-        coEvery { importSuspend(any(), any(), any()) } returns ImportResult.SUCCESS
+        coEvery { import(any(), any(), any()) } returns ImportResult.SUCCESS
     }
 
     // Only the suspending read is stubbed, so a blocking read would fail the test.
@@ -51,7 +51,7 @@ class InitializeUlbTest {
 
     @Test
     fun `a fresh install imports the bundled source, records it and forwards progress`() = runTest {
-        coEvery { importer.importSuspend(any(), any(), any()) } coAnswers {
+        coEvery { importer.import(any(), any(), any()) } coAnswers {
             secondArg<ProjectImporterCallback?>()?.onNotifyProgress("importingSource", "en_ulb")
             ImportResult.SUCCESS
         }
@@ -60,7 +60,7 @@ class InitializeUlbTest {
         initializer.exec { progress += it }
 
         assertEquals("bundled", tempFile.readText())
-        coVerify(exactly = 1) { importer.importSuspend(tempFile, any(), any()) }
+        coVerify(exactly = 1) { importer.import(tempFile, any(), any()) }
         verify(exactly = 1) { installed.install(initializer) }
         verify(exactly = 1) { stamps.markImported(EN_ULB_FILENAME) }
         assertEquals(
@@ -83,7 +83,7 @@ class InitializeUlbTest {
         initializer.exec {}
 
         coVerify(exactly = 0) { bundled.read(any()) }
-        coVerify(exactly = 0) { importer.importSuspend(any(), any(), any()) }
+        coVerify(exactly = 0) { importer.import(any(), any(), any()) }
         verify(exactly = 0) { installed.install(any()) }
     }
 
@@ -94,7 +94,7 @@ class InitializeUlbTest {
 
         initializer.exec {}
 
-        coVerify(exactly = 0) { importer.importSuspend(any(), any(), any()) }
+        coVerify(exactly = 0) { importer.import(any(), any(), any()) }
         verify(exactly = 1) { stamps.markImported(EN_ULB_FILENAME) }
         verify(exactly = 0) { installed.install(any()) }
     }
@@ -102,7 +102,7 @@ class InitializeUlbTest {
     /** The Rx version threw this inside blockingSubscribe, where it never reached the caller. */
     @Test
     fun `a failed import fails the step and records nothing`() = runTest {
-        coEvery { importer.importSuspend(any(), any(), any()) } returns ImportResult.IMPORT_ERROR
+        coEvery { importer.import(any(), any(), any()) } returns ImportResult.IMPORT_ERROR
 
         val error = assertFailsWith<ImportException> { initializer.exec {} }
 

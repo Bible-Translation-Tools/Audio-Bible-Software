@@ -1,6 +1,7 @@
 package org.bibletranslationtools.otter.common.domain.project
 
 import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.ImportResult
 import java.io.File
 import java.util.zip.ZipEntry
@@ -43,7 +44,7 @@ class ImportProjectUseCaseTest {
         val file = File.createTempFile("not-a-project", ".txt", tmpDir)
         file.writeText("this is not any supported project format")
 
-        assertEquals(ImportResult.UNSUPPORTED_CONTENT, useCase().import(file).blockingGet())
+        assertEquals(ImportResult.UNSUPPORTED_CONTENT, runBlocking { useCase().import(file) })
     }
 
     @Test
@@ -55,7 +56,7 @@ class ImportProjectUseCaseTest {
             zos.closeEntry()
         }
 
-        assertEquals(ImportResult.UNSUPPORTED_CONTENT, useCase().import(zip).blockingGet())
+        assertEquals(ImportResult.UNSUPPORTED_CONTENT, runBlocking { useCase().import(zip) })
     }
 
     @BeforeTest

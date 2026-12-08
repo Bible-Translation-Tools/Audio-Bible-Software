@@ -26,7 +26,7 @@ import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.rx2.awaitSingleOrNull
-import kotlinx.coroutines.rx2.rxSingle
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
@@ -156,8 +156,8 @@ class WorkbookDescriptorRepository(
         // part callers may defer). Absent → false until resolved via getSourceAudioSuspend.
         val hasSourceAudio = sourceAudioCache["${sourceRc.path}|${sourceCollection.slug}"] ?: false
         val mode = typeCache.getOrPut(entity.typeFk) { workbookTypeDao.fetchById(entity.typeFk)!! }
-        val progress = rxSingle(Dispatchers.IO) {
-            getProgress(sourceCollection, targetCollection, mode)
+        val progress: suspend () -> Double = {
+            withContext(Dispatchers.IO) { getProgress(sourceCollection, targetCollection, mode) }
         }
 
         return WorkbookDescriptor(

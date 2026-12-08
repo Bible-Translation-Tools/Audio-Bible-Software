@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDescriptorRepository
 import org.bibletranslationtools.otter.common.data.primitives.Anthology
@@ -157,7 +156,7 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
     /**
      * Recompute a single book's progress and patch its ring.
      *
-     * The descriptor's `progress` is a cold Single that re-reads on every subscription, so awaiting
+     * The descriptor's `progress` re-reads on every call, so calling
      * the one built by the last load returns current state rather than a memoized value. If the id
      * is not in the current list there is nothing on screen to patch.
      */
@@ -165,7 +164,7 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
         val descriptor = loadedDescriptors.firstOrNull { it.id == workbookDescriptorId } ?: return
         val job = launchLogged {
             val resolved = try {
-                descriptor.progress.await()
+                descriptor.progress()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -277,15 +276,15 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
     }
 
     /**
-     * Compute each descriptor's progress concurrently (each [WorkbookDescriptor.progress] is a
-     * Single that subscribes on the Rx IO pool, so N awaits run in parallel), then patch that book's
+     * Compute each descriptor's progress concurrently (each [WorkbookDescriptor.progress] reads
+     * on the IO dispatcher, so N calls run in parallel), then patch that book's
      * ring into the published state on the main dispatcher (serialized — no race on [allGroups]).
      */
     private fun computeProgressInBackground(descriptors: List<WorkbookDescriptor>) {
         descriptors.forEach { descriptor ->
             val job = launchLogged {
                 val resolved = try {
-                    descriptor.progress.await() // Single subscribes on the Rx IO scheduler
+                    descriptor.progress() // reads on the IO dispatcher
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

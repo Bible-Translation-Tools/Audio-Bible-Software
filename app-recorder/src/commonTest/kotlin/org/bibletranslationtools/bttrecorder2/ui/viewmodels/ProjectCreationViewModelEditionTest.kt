@@ -1,9 +1,7 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
 import io.mockk.coEvery
-import io.mockk.every
 import io.mockk.mockk
-import io.reactivex.Single
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -56,12 +54,11 @@ class ProjectCreationViewModelEditionTest {
 
     private fun startWith(vararg sources: ResourceMetadata) {
         val metadata = mockk<IResourceMetadataRepository> {
-            every { getAllSources() } returns Single.just(sources.toList())
             coEvery { getAllSourcesSuspend() } returns sources.toList()
         }
         val languages = mockk<ILanguageRepository> {
-            every { getAvailableGatewaySources() } returns Single.just(emptyList())
-            every { getAll() } returns Single.just(listOf(english, french))
+            coEvery { getAvailableGatewaySourcesSuspend() } returns emptyList()
+            coEvery { getAllSuspend() } returns listOf(english, french)
         }
         val fingerprints = mockk<IEditionFingerprintRepository>()
         coEvery { fingerprints.get(any()) } returns null

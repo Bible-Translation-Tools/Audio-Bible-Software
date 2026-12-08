@@ -1,6 +1,5 @@
 package org.bibletranslationtools.otter.integration
 
-import io.reactivex.Single
 import io.reactivex.functions.Consumer
 import io.reactivex.plugins.RxJavaPlugins
 import org.bibletranslationtools.otter.common.data.primitives.Collection
@@ -147,8 +146,8 @@ class DuplicateTakeImportTest {
     /** A callback that keeps what the importer reports about takes. */
     private class TakeCounts : ProjectImporterCallback {
         var takes: Triple<Boolean, Int, Int>? = null
-        override fun onRequestUserInput(): Single<ImportOptions> = Single.just(ImportOptions(confirmed = true))
-        override fun onRequestUserInput(parameter: ImportCallbackParameter) = onRequestUserInput()
+        override suspend fun onRequestUserInput(): ImportOptions = ImportOptions(confirmed = true)
+        override suspend fun onRequestUserInput(parameter: ImportCallbackParameter) = onRequestUserInput()
         override fun onNotifyProgress(localizeKey: String?, message: String?, percent: Double?) = Unit
         override fun onNotifySuccess(language: String?, project: String?, workbookDescriptor: WorkbookDescriptor?) = Unit
         override fun onNotifyTakesImported(merged: Boolean, added: Int, alreadyThere: Int) {

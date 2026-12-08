@@ -2,7 +2,6 @@ package org.bibletranslationtools.orature.ui.viewmodels
 
 import io.mockk.coEvery
 import io.mockk.mockk
-import io.reactivex.Single
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -119,7 +118,7 @@ class OratureHomeViewModelTest : KoinTest {
         sourceCollection = fakeCollection(slug, title, sourceLanguage, resourceSlug),
         targetCollection = fakeCollection(slug, title, targetLanguage, resourceSlug, modifiedTs),
         mode = mode,
-        progress = Single.just(progress)
+        progress = { progress }
     )
 
     @Test

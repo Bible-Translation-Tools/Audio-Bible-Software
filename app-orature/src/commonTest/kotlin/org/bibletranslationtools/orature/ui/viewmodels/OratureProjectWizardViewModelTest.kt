@@ -1,15 +1,14 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import io.mockk.Runs
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.just
 import org.bibletranslationtools.otter.common.domain.collections.EditionRelation
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.DescribeSourceEditions
 import org.koin.core.context.loadKoinModules
-import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
-import io.mockk.verify
-import io.reactivex.Completable
-import io.reactivex.Single
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -85,14 +84,14 @@ class OratureProjectWizardViewModelTest : KoinTest {
             )
         }
         // Sensible defaults; individual tests override as needed.
-        every { collectionRepo.getRootSources() } returns Single.just(emptyList())
-        every { languageRepo.getAvailableGatewaySources() } returns Single.just(emptyList())
-        every { languageRepo.getAll() } returns Single.just(emptyList())
-        every { workbookDescriptorRepo.getAll() } returns Single.just(emptyList())
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(emptyList())
-        every { resourceMetadataRepo.exists(any<(ResourceMetadata) -> Boolean>()) } returns Single.just(true)
-        every { importer.sideloadSource(any()) } returns Completable.complete()
-        every { createProject.createAllBooks(any(), any(), any(), any()) } returns Completable.complete()
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns emptyList()
+        coEvery { languageRepo.getAvailableGatewaySourcesSuspend() } returns emptyList()
+        coEvery { languageRepo.getAllSuspend() } returns emptyList()
+        coEvery { workbookDescriptorRepo.getAllSuspend(any()) } returns emptyList()
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns emptyList()
+        coEvery { resourceMetadataRepo.existsSuspend(any<(ResourceMetadata) -> Boolean>()) } returns true
+        coEvery { importer.sideloadSource(any()) } just Runs
+        coEvery { createProject.createAllBooks(any(), any(), any(), any()) } just Runs
     }
 
     @AfterTest
@@ -148,7 +147,7 @@ class OratureProjectWizardViewModelTest : KoinTest {
         sourceCollection = collection(source, resourceSlug),
         targetCollection = collection(target, resourceSlug),
         mode = mode,
-        progress = Single.just(0.0)
+        progress = { 0.0 }
     )
 
     private fun newVm(onComplete: () -> Unit = {}) =
@@ -181,7 +180,7 @@ class OratureProjectWizardViewModelTest : KoinTest {
     @Test
     fun `selecting a type advances to source language step`() = runVmTest {
         val english = lang("eng", "English")
-        every { collectionRepo.getRootSources() } returns Single.just(listOf(collection(english, "ulb")))
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns listOf(collection(english, "ulb"))
 
         val vm = newVm()
         vm.onModeSelected(ProjectMode.TRANSLATION)
@@ -195,11 +194,11 @@ class OratureProjectWizardViewModelTest : KoinTest {
         val english = lang("eng", "English")
         val spanish = lang("spa", "Spanish")
         // Two versions -> forces the multi-step (no quick-create) path.
-        every { collectionRepo.getRootSources() } returns Single.just(listOf(collection(english, "ulb")))
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns listOf(collection(english, "ulb"))
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns 
             listOf(metadata("ulb", "ULB", english), metadata("udb", "UDB", english))
-        )
-        every { languageRepo.getAll() } returns Single.just(listOf(english, spanish))
+        
+        coEvery { languageRepo.getAllSuspend() } returns listOf(english, spanish)
 
         val vm = newVm()
         vm.onModeSelected(ProjectMode.TRANSLATION)
@@ -270,17 +269,17 @@ class OratureProjectWizardViewModelTest : KoinTest {
     @Test
     fun `single version narration quick-creates with source equal target`() = runVmTest {
         val english = lang("eng", "English")
-        every { collectionRepo.getRootSources() } returns Single.just(listOf(collection(english, "ulb")))
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns listOf(collection(english, "ulb"))
         // Exactly one version for the selected language.
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(listOf(metadata("ulb", "ULB", english)))
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns listOf(metadata("ulb", "ULB", english))
 
         val srcSlot = slot<Language>()
         val tgtSlot = slot<Language>()
         val modeSlot = slot<ProjectMode>()
         val versionSlot = slot<String?>()
-        every {
+        coEvery {
             createProject.createAllBooks(capture(srcSlot), capture(tgtSlot), capture(modeSlot), captureNullable(versionSlot))
-        } returns Completable.complete()
+        } just Runs
 
         val done = CompletableDeferred<Unit>()
         val vm = newVm(onComplete = { done.complete(Unit) })
@@ -290,7 +289,7 @@ class OratureProjectWizardViewModelTest : KoinTest {
         vm.onLanguageSelected(english)
         done.await() // create completed -> onComplete invoked
 
-        verify { createProject.createAllBooks(english, english, ProjectMode.NARRATION, null) }
+        coVerify { createProject.createAllBooks(english, english, ProjectMode.NARRATION, null) }
         assertEquals(english, srcSlot.captured)
         assertEquals(english, tgtSlot.captured)
         assertNull(versionSlot.captured)
@@ -300,12 +299,12 @@ class OratureProjectWizardViewModelTest : KoinTest {
     fun `single version with source already chosen quick-creates`() = runVmTest {
         val english = lang("eng", "English")
         val spanish = lang("spa", "Spanish")
-        every { collectionRepo.getRootSources() } returns Single.just(listOf(collection(english, "ulb")))
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns listOf(collection(english, "ulb"))
         // One version -> selecting the source quick-creates immediately (no target step needed
         // in the JVM flow only when source already set). Here we drive TRANSLATION: source pick
         // with a single version sets the source, then the target pick quick-creates.
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(listOf(metadata("ulb", "ULB", english)))
-        every { languageRepo.getAll() } returns Single.just(listOf(english, spanish))
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns listOf(metadata("ulb", "ULB", english))
+        coEvery { languageRepo.getAllSuspend() } returns listOf(english, spanish)
 
         val done = CompletableDeferred<Unit>()
         val vm = newVm(onComplete = { done.complete(Unit) })
@@ -320,18 +319,18 @@ class OratureProjectWizardViewModelTest : KoinTest {
         vm.onLanguageSelected(spanish)
         done.await()
 
-        verify { createProject.createAllBooks(english, spanish, ProjectMode.TRANSLATION, null) }
+        coVerify { createProject.createAllBooks(english, spanish, ProjectMode.TRANSLATION, null) }
     }
 
     @Test
     fun `multiple versions require version selection to create`() = runVmTest {
         val english = lang("eng", "English")
         val spanish = lang("spa", "Spanish")
-        every { collectionRepo.getRootSources() } returns Single.just(listOf(collection(english, "ulb")))
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns listOf(collection(english, "ulb"))
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns 
             listOf(metadata("ulb", "ULB", english), metadata("udb", "UDB", english))
-        )
-        every { languageRepo.getAll() } returns Single.just(listOf(english, spanish))
+        
+        coEvery { languageRepo.getAllSuspend() } returns listOf(english, spanish)
 
         val done = CompletableDeferred<Unit>()
         val vm = newVm(onComplete = { done.complete(Unit) })
@@ -343,13 +342,13 @@ class OratureProjectWizardViewModelTest : KoinTest {
         val versionState = vm.awaitState { it.step == WizardStep.SELECT_VERSION }
 
         // Not created yet.
-        verify(exactly = 0) { createProject.createAllBooks(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { createProject.createAllBooks(any(), any(), any(), any()) }
         assertEquals(2, versionState.resourceVersions.size)
 
         // Selecting a version creates with that version slug.
         vm.onResourceVersionSelected(versionState.resourceVersions.first { it.slug == "udb" })
         done.await()
-        verify { createProject.createAllBooks(english, spanish, ProjectMode.TRANSLATION, "udb") }
+        coVerify { createProject.createAllBooks(english, spanish, ProjectMode.TRANSLATION, "udb") }
     }
 
     // ---- createProject wiring & existing-workbook bookmark ------------------------------
@@ -357,12 +356,12 @@ class OratureProjectWizardViewModelTest : KoinTest {
     @Test
     fun `existing workbook is not recreated but still completes`() = runVmTest {
         val english = lang("eng", "English")
-        every { collectionRepo.getRootSources() } returns Single.just(listOf(collection(english, "ulb")))
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(listOf(metadata("ulb", "ULB", english)))
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns listOf(collection(english, "ulb"))
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns listOf(metadata("ulb", "ULB", english))
         // A workbook for (eng, eng, ulb-derived) already exists -> bookmark path, no createAllBooks.
-        every { workbookDescriptorRepo.getAll() } returns Single.just(
+        coEvery { workbookDescriptorRepo.getAllSuspend(any()) } returns 
             listOf(descriptor(english, english, "ulb", ProjectMode.NARRATION))
-        )
+        
 
         val done = CompletableDeferred<Unit>()
         val vm = newVm(onComplete = { done.complete(Unit) })
@@ -372,7 +371,7 @@ class OratureProjectWizardViewModelTest : KoinTest {
         vm.onLanguageSelected(english)
         done.await()
 
-        verify(exactly = 0) { createProject.createAllBooks(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { createProject.createAllBooks(any(), any(), any(), any()) }
     }
 
     // ---- projectCreated bookmark (home reselects the created/matched group) -------------
@@ -381,11 +380,11 @@ class OratureProjectWizardViewModelTest : KoinTest {
     fun `create emits a bookmark carrying the created group key`() = runVmTest {
         val english = lang("eng", "English")
         val spanish = lang("spa", "Spanish")
-        every { collectionRepo.getRootSources() } returns Single.just(listOf(collection(english, "ulb")))
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns listOf(collection(english, "ulb"))
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns 
             listOf(metadata("ulb", "ULB", english), metadata("udb", "UDB", english))
-        )
-        every { languageRepo.getAll() } returns Single.just(listOf(english, spanish))
+        
+        coEvery { languageRepo.getAllSuspend() } returns listOf(english, spanish)
 
         val vm = newVm()
         coroutineScope {
@@ -412,11 +411,11 @@ class OratureProjectWizardViewModelTest : KoinTest {
     @Test
     fun `existing workbook emits a bookmark for the matched group`() = runVmTest {
         val english = lang("eng", "English")
-        every { collectionRepo.getRootSources() } returns Single.just(listOf(collection(english, "ulb")))
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(listOf(metadata("ulb", "ULB", english)))
-        every { workbookDescriptorRepo.getAll() } returns Single.just(
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns listOf(collection(english, "ulb"))
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns listOf(metadata("ulb", "ULB", english))
+        coEvery { workbookDescriptorRepo.getAllSuspend(any()) } returns 
             listOf(descriptor(english, english, "ulb", ProjectMode.NARRATION))
-        )
+        
 
         val vm = newVm()
         coroutineScope {
@@ -432,7 +431,7 @@ class OratureProjectWizardViewModelTest : KoinTest {
             assertEquals(ProjectMode.NARRATION, created.mode)
             assertEquals("ulb", created.resourceSlug)
         }
-        verify(exactly = 0) { createProject.createAllBooks(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { createProject.createAllBooks(any(), any(), any(), any()) }
     }
 
     @Test
@@ -440,9 +439,9 @@ class OratureProjectWizardViewModelTest : KoinTest {
         val english = lang("eng", "English")
         val spanish = lang("spa", "Spanish")
         // No root sources -> source metadata missing -> sideload before createAllBooks.
-        every { collectionRepo.getRootSources() } returns Single.just(emptyList())
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(listOf(metadata("ulb", "ULB", english)))
-        every { languageRepo.getAll() } returns Single.just(listOf(english, spanish))
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns emptyList()
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns listOf(metadata("ulb", "ULB", english))
+        coEvery { languageRepo.getAllSuspend() } returns listOf(english, spanish)
 
         val done = CompletableDeferred<Unit>()
         val vm = newVm(onComplete = { done.complete(Unit) })
@@ -453,8 +452,8 @@ class OratureProjectWizardViewModelTest : KoinTest {
         vm.onLanguageSelected(spanish)
         done.await()
 
-        verify { importer.sideloadSource(english) }
-        verify { createProject.createAllBooks(english, spanish, ProjectMode.TRANSLATION, null) }
+        coVerify { importer.sideloadSource(english) }
+        coVerify { createProject.createAllBooks(english, spanish, ProjectMode.TRANSLATION, null) }
     }
 
     // ---- edition step (O1) --------------------------------------------------------------
@@ -470,10 +469,10 @@ class OratureProjectWizardViewModelTest : KoinTest {
         val spanish = lang("spa", "Spanish")
         val v12 = edition(1, "12", "2017-11-29", english)
         val v2407 = edition(2, "24-07", "2024-07-12", english)
-        every { collectionRepo.getRootSources() } returns Single.just(listOf(collection(english, "ulb")))
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(listOf(v12, v2407))
-        every { languageRepo.getAll() } returns Single.just(listOf(english, spanish))
-        every { createProject.createAllBooks(any(), any(), any(), any(), any()) } returns Completable.complete()
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns listOf(collection(english, "ulb"))
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns listOf(v12, v2407)
+        coEvery { languageRepo.getAllSuspend() } returns listOf(english, spanish)
+        coEvery { createProject.createAllBooks(any(), any(), any(), any(), any()) } just Runs
         val describe = mockk<DescribeSourceEditions>()
         coEvery { describe.describeAll(any()) } returns emptyMap()
         loadKoinModules(module { single { describe } })
@@ -489,22 +488,22 @@ class OratureProjectWizardViewModelTest : KoinTest {
 
         assertEquals(listOf(2, 1), editionState.editionOptions.map { it.edition.id })
         assertTrue(editionState.editionOptions.first().isNewest)
-        verify(exactly = 0) { createProject.createAllBooks(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { createProject.createAllBooks(any(), any(), any(), any(), any()) }
 
         vm.onEditionSelected(editionState.editionOptions.last())
         done.await()
-        verify { createProject.createAllBooks(english, spanish, ProjectMode.TRANSLATION, null, v12) }
+        coVerify { createProject.createAllBooks(english, spanish, ProjectMode.TRANSLATION, null, v12) }
     }
 
     @Test
     fun `back from the edition step returns to the step it came from`() = runVmTest {
         val english = lang("eng", "English")
         val spanish = lang("spa", "Spanish")
-        every { collectionRepo.getRootSources() } returns Single.just(listOf(collection(english, "ulb")))
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns listOf(collection(english, "ulb"))
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns 
             listOf(edition(1, "12", "2017-11-29", english), edition(2, "24-07", "2024-07-12", english))
-        )
-        every { languageRepo.getAll() } returns Single.just(listOf(english, spanish))
+        
+        coEvery { languageRepo.getAllSuspend() } returns listOf(english, spanish)
         val describe = mockk<DescribeSourceEditions>()
         coEvery { describe.describeAll(any()) } returns emptyMap()
         loadKoinModules(module { single { describe } })
@@ -527,11 +526,11 @@ class OratureProjectWizardViewModelTest : KoinTest {
     fun `two editions with the same dates are both labelled as such, neither as newest`() = runVmTest {
         val english = lang("eng", "English")
         val spanish = lang("spa", "Spanish")
-        every { collectionRepo.getRootSources() } returns Single.just(listOf(collection(english, "ulb")))
-        every { resourceMetadataRepo.getAllSources() } returns Single.just(
+        coEvery { collectionRepo.getRootSourcesSuspend() } returns listOf(collection(english, "ulb"))
+        coEvery { resourceMetadataRepo.getAllSourcesSuspend() } returns 
             listOf(edition(1, "12", "2017-11-29", english), edition(2, "12", "2017-11-29", english))
-        )
-        every { languageRepo.getAll() } returns Single.just(listOf(english, spanish))
+        
+        coEvery { languageRepo.getAllSuspend() } returns listOf(english, spanish)
         val describe = mockk<DescribeSourceEditions>()
         coEvery { describe.describeAll(any()) } returns emptyMap()
         loadKoinModules(module { single { describe } })

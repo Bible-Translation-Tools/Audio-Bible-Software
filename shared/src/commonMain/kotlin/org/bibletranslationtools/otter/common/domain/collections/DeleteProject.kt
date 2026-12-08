@@ -29,7 +29,7 @@ import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDescriptorRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.rx2.await
 
 class DeleteProject(
     private val collectionRepository: ICollectionRepository,
@@ -40,7 +40,7 @@ class DeleteProject(
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    fun delete(workbook: Workbook, deleteFiles: Boolean): Completable {
+    private fun delete(workbook: Workbook, deleteFiles: Boolean): Completable {
         // Order matters here, files won't remove anything from the database
         // delete resources will only remove take entries, but needs derived RCs and links intact
         // delete project may remove derived RCs and links, and thus needs to be last
@@ -54,7 +54,11 @@ class DeleteProject(
      * Delete the project's content (files & data). This resets the project
      * to its initial state by deleting and re-inserting the project to its group.
      */
-    fun delete(workbookDescriptor: WorkbookDescriptor): Completable {
+    suspend fun delete(workbookDescriptor: WorkbookDescriptor) {
+        deleteRx(workbookDescriptor).await()
+    }
+
+    private fun deleteRx(workbookDescriptor: WorkbookDescriptor): Completable {
         return Observable
             .fromCallable {
                 workbookRepository.get(
@@ -78,7 +82,11 @@ class DeleteProject(
      * Deletes all the projects/workbooks including the derived collections & content. The source
      * editions they used stay installed (O1-Q5).
      */
-    fun deleteProjects(list: List<WorkbookDescriptor>): Completable {
+    suspend fun deleteProjects(list: List<WorkbookDescriptor>) {
+        deleteProjectsRx(list).await()
+    }
+
+    private fun deleteProjectsRx(list: List<WorkbookDescriptor>): Completable {
         return Completable
             .fromAction {
                 list.map { workbookRepository.get(it.sourceCollection, it.targetCollection) }
@@ -88,20 +96,6 @@ class DeleteProject(
             }
             .andThen(workbookDescriptorRepo.delete(list))
             .subscribeOn(Schedulers.single()) // sequential execution of delete to avoid db transaction error
-    }
-
-    fun deleteProjectsWithTimer(
-        books: List<WorkbookDescriptor>,
-        timeoutMillis: Int,
-        onBeforeDeleteCallback: () -> Unit = {}
-    ): Completable {
-        return Completable
-            .timer(timeoutMillis.toLong(), TimeUnit.MILLISECONDS)
-            .andThen {
-                onBeforeDeleteCallback()
-                it.onComplete()
-            }
-            .andThen(deleteProjects(books))
     }
 
     private fun recreateWorkbookDescriptor(workbookDescriptor: WorkbookDescriptor): Completable {

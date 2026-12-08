@@ -1,6 +1,5 @@
 package org.bibletranslationtools.bttrecorder2.ui
 
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.primitives.ContainerType
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
@@ -78,7 +77,7 @@ object MockData {
             sourceCollection = createMockCollection(slug, label, language),
             targetCollection = createMockCollection(slug, label, language),
             mode = ProjectMode.TRANSLATION,
-            progress = Single.just(0.5),
+            progress = { 0.5 },
             hasSourceAudio = true
         )
 

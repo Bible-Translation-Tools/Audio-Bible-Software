@@ -78,10 +78,22 @@ class ImportProjectUseCase(
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    fun import(
+    /**
+     * Imports [file] with the importer for its format. Failures come back as an [ImportResult],
+     * never as an exception.
+     */
+    suspend fun import(
+        file: File,
+        callback: ProjectImporterCallback? = null,
+        options: ImportOptions? = null
+    ): ImportResult = withContext(Dispatchers.IO) {
+        importRx(file, callback, options).await()
+    }
+
+    private fun importRx(
         file: File,
         callback: ProjectImporterCallback?,
-        options: ImportOptions? = null
+        options: ImportOptions?
     ): Single<ImportResult> {
         return Single
             .fromCallable {
@@ -113,20 +125,12 @@ class ImportProjectUseCase(
             }
     }
 
-    fun import(file: File): Single<ImportResult> {
-        return import(file, null, null)
+    /** Installs the bundled source for [language]. The import's own result is not checked. */
+    suspend fun sideloadSource(language: Language) {
+        sideloadSourceRx(language).await()
     }
 
-    /** Suspending [import]. It runs the Rx one until the importers are ported. */
-    suspend fun importSuspend(
-        file: File,
-        callback: ProjectImporterCallback?,
-        options: ImportOptions? = null
-    ): ImportResult = withContext(Dispatchers.IO) {
-        import(file, callback, options).await()
-    }
-
-    fun sideloadSource(language: Language): Completable {
+    private fun sideloadSourceRx(language: Language): Completable {
         return Single
             .fromCallable {
                 getEmbeddedSource(language)
@@ -139,7 +143,7 @@ class ImportProjectUseCase(
                 )
             }
             .flatMap { sourceFile ->
-                import(sourceFile, null, null)
+                importRx(sourceFile, null, null)
             }
             .doOnSuccess { result ->
                 // So RefreshBundledSources doesn't import this same zip again at the next launch.

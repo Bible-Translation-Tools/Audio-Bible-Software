@@ -1,6 +1,7 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -8,7 +9,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.rx2.await
 import org.bibletranslationtools.otter.common.device.AudioConfig
 import org.bibletranslationtools.shared.preferences.AppSettings
 import org.bibletranslationtools.shared.preferences.AppSettings.Companion.DEFAULT_LANG_NAMES_URL
@@ -140,7 +140,8 @@ class SettingsViewModel : ViewModel(), KoinComponent {
             withContext(Dispatchers.Main) {
                 _uiState.update { it.copy(langNamesUpdateState = LangNamesUpdateState.InProgress) }
             }
-            val result = runCatching { importLanguages.update(url).await() }
+            val result = runCatching { importLanguages.update(url) }
+                .onFailure { if (it is CancellationException) throw it }
             withContext(Dispatchers.Main) {
                 _uiState.update {
                     it.copy(
