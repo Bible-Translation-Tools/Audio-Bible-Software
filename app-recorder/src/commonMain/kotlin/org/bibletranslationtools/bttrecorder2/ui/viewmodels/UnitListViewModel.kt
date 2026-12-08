@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 import org.bibletranslationtools.shared.preferences.IAppPreferences
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
-import org.bibletranslationtools.shared.ui.failureMessage
+import org.bibletranslationtools.shared.ui.notSavedMessage
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
@@ -307,7 +307,7 @@ class UnitListViewModel(
     }
 
     private suspend fun showIfFailed(result: SaveResult<*>) {
-        result.failureMessage()?.let { message -> _uiState.update { it.copy(saveError = message) } }
+        result.notSavedMessage()?.let { message -> _uiState.update { it.copy(saveError = message) } }
     }
 
     override fun onCleared() {

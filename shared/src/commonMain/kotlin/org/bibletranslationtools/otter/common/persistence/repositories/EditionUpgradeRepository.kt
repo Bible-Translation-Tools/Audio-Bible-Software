@@ -96,7 +96,8 @@ class EditionUpgradeRepository(
         val oldDerived = metadataDao.fetchById(book.dublinCoreFk!!)!!
         val oldSource = metadataDao.fetchById(oldDerived.derivedFromFk!!)!!
         val language = language(oldDerived)
-        val newDerived = collectionRepository.derivedMetadataFor(rebase.toEdition, language)
+        // On the write queue: finding the edition's project container may insert its row.
+        val newDerived = databaseWriter.writeBlocking { collectionRepository.derivedMetadataFor(rebase.toEdition, language) }
         check(newDerived.id == oldDerived.id || collectionDao.fetch(book.slug, newDerived.id) == null) {
             "${book.slug} already has a project in ${language.slug} from that edition"
         }

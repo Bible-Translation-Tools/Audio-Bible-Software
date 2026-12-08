@@ -215,6 +215,8 @@ class OratureTranslationViewModel(
 
     private fun load() {
         launchLogged {
+            // A reload drops a rechunk warning still showing, and the undo or redo waiting on it.
+            if (_uiState.value.undoRechunkRecordings != null) chapterStepInProgress = false
             _uiState.value = OratureTranslationUiState(isLoading = true)
             try {
                 // Descriptor lookup, workbook resolution, chapter ordering and completion come
