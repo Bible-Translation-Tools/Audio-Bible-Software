@@ -71,6 +71,7 @@ import org.slf4j.LoggerFactory
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class WorkbookRepository(
@@ -173,8 +174,9 @@ class WorkbookRepository(
         // Closed before it leaves the cache: until the change being saved has finished, a fresh
         // copy built from storage would miss it. Once closed, get() builds a fresh one anyway.
         workbook.close()
-        open.values.remove(workbook)
-        Unit
+        // By identity: a copy built for the same project after this one closed is equal to it, and
+        // is the live one now. Closing this one again must not drop that copy from the cache.
+        open.keys.forEach { key -> open.computeIfPresent(key) { _, cached -> cached.takeUnless { it === workbook } } }
     }
 
     override suspend fun closeOpenWorkbook(projectBookId: Int) {
@@ -269,6 +271,10 @@ class WorkbookRepository(
         // The chapter's active chunk layout, as last loaded or saved; null while it has only one. It
         // changes inside the writer, so a chunk's change checks its layout against what is saved.
         val activeDraft = AtomicReference<DraftId?>(null)
+        // Counts saved changes to the chapter's chunks, each followed by a reload that builds new
+        // chunk objects. Objects from before the last one are retired even when their layout is
+        // active again (a rechunk undone), so one chunk row never has two live copies.
+        val chunkChanges = AtomicInteger(0)
         return Chapter(
             title = chapterCollection.titleKey,
             label = chapterCollection.labelKey,
@@ -276,11 +282,13 @@ class WorkbookRepository(
             resources = constructResourceGroups(chapterCollection, writer),
             audio = constructAssociatedAudio(ChapterAudioId(metaContent.id), writer),
             subtreeResources = db.getSubtreeResourceMetadata(chapterCollection),
-            loadChunks = { constructChunks(chapterId, activeDraft, writer) },
+            loadChunks = { constructChunks(chapterId, activeDraft, chunkChanges, writer) },
             // Each is one transaction, run on the workbook's writer.
-            addChunk = { writer.save { store.addChunks(chapterId, it) } },
-            addDraft = { rows -> writer.save { store.rechunk(chapterId, rows).also { activeDraft.set(it.next) } } },
-            activateDraft = { to -> writer.save { store.switchDraft(chapterId, to); activeDraft.set(to) } },
+            addChunk = { writer.save { store.addChunks(chapterId, it); chunkChanges.incrementAndGet(); Unit } },
+            addDraft = { rows ->
+                writer.save { store.rechunk(chapterId, rows).also { activeDraft.set(it.next); chunkChanges.incrementAndGet() } }
+            },
+            activateDraft = { to -> writer.save { store.switchDraft(chapterId, to); activeDraft.set(to); chunkChanges.incrementAndGet(); Unit } },
             // Leaves activeDraft as it is, so chunks of the deleted layouts stay retired.
             retireInactiveDrafts = { writer.save { store.retireInactiveDrafts(chapterId, LocalDate.now()) } },
             id = chapterId
@@ -288,21 +296,26 @@ class WorkbookRepository(
     }
 
     /**
-     * [chapterId]'s chunks. A text chunk is retired once [activeDraft] is another layout than its own:
-     * its audio then refuses every change rather than write to a layout nobody sees. Runs on
-     * [Dispatchers.IO] as a whole: each chunk's resource lookup is a blocking query.
+     * [chapterId]'s chunks. A text chunk is retired once [activeDraft] is another layout than its own,
+     * or once [chunkChanges] has counted a change since it was built and the chunks were rebuilt:
+     * its audio then refuses every change rather than write to a layout nobody sees, or beside the
+     * chunk's newer copy. Runs on [Dispatchers.IO] as a whole: each chunk's resource lookup is a
+     * blocking query.
      */
     private suspend fun constructChunks(
         chapterId: ChapterId,
         activeDraft: AtomicReference<DraftId?>,
+        chunkChanges: AtomicInteger,
         writer: WorkbookWriter
     ): List<Chunk> = withContext(Dispatchers.IO) {
+        val built = chunkChanges.get()
         val layout = store.loadChunks(chapterId)
         activeDraft.set(layout.draft)
         layout.chunks.map { record ->
             val retired = {
                 val active = activeDraft.get()
-                active != null && record.contentType == ContentType.TEXT && record.draftNumber != active.raw
+                record.contentType == ContentType.TEXT &&
+                    (chunkChanges.get() != built || (active != null && record.draftNumber != active.raw))
             }
             Chunk(
                 sort = record.sort,

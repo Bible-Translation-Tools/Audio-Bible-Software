@@ -286,7 +286,8 @@ internal class ResetAllAction(
         save {
             chapterAudio.getSelectedTake()?.let { take ->
                 recoverableTake = take
-                chapterAudio.deleteTake(take)
+                val result = chapterAudio.deleteTake(take)
+                if (result !is SaveResult.Saved) logger.error("Could not delete the chapter take on reset: $result")
             }
         }
     }

@@ -6,7 +6,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.domain.collections.BookEditionState
 import org.bibletranslationtools.otter.common.domain.collections.BookUpgradePlan
@@ -29,8 +28,7 @@ class EditionChangeViewModel(
     private val projectBookId: Int,
     private val upgradeBookEdition: UpgradeBookEdition,
     private val appPreferences: IAppPreferences,
-    private val workbookRepository: IWorkbookRepository,
-    private val collectionRepository: ICollectionRepository
+    private val workbookRepository: IWorkbookRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<EditionChangeState>(EditionChangeState.Loading)
@@ -95,9 +93,8 @@ class EditionChangeViewModel(
                 // The open workbook is this book's under its old source, and its chapters are about
                 // to change underneath it: close it first, so it saves what it has and writes no more.
                 // The screen reopens the project when the change is done, or has failed after this.
-                collectionRepository.getProjectSuspend(projectBookId)
-                    ?.let { workbookRepository.getWorkbookSuspend(it) }
-                    ?.let { workbookRepository.closeWorkbook(it) }
+                // Builds none: a book whose workbook is not open, or cannot be built, has none to close.
+                workbookRepository.closeOpenWorkbook(projectBookId)
                 upgradeBookEdition.apply(previewing.plan)
                 followActiveWorkbook(previewing.plan)
                 EditionChangeState.Done(previewing.choice, previewing.plan.heldBack.map { it.sort })

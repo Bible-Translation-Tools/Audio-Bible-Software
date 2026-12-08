@@ -41,6 +41,9 @@ class Workbook(
     /** Whether [close] has finished. */
     val isClosed: Boolean get() = writer.isClosed
 
+    /** Runs [block], file work following a saved change, unless closed; [close] waits for it. */
+    suspend fun runWhileOpen(block: suspend () -> Unit): Boolean = writer.runWhileOpen(block)
+
     val modifiedTs = target.modifiedTs
     val sourceMetadataSlug: String
         get() = source.resourceMetadata.identifier

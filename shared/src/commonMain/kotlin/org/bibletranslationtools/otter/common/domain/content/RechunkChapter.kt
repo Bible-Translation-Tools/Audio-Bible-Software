@@ -10,6 +10,7 @@ import org.bibletranslationtools.otter.common.data.audio.VerseMarker
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.DraftId
 import org.bibletranslationtools.otter.common.data.workbook.RechunkReceipt
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
@@ -68,10 +69,26 @@ class RechunkChapter(
     /**
      * Rewrites the chunk file and the source audio's chunk markers from the active layout. [cues] are
      * the layout's markers; without them, each chunk's marker goes where its first verse starts.
+     * Runs while the workbook is open, so closing it waits for the files; once it is closed, the
+     * project is being reset, deleted or moved, and its files are left alone.
      */
     private suspend fun rebuildDerivedFiles(workbook: Workbook, chapter: Chapter, sourceAudio: File?, cues: List<AudioCue>?) {
+        // Read before the workbook's lock: loading the chunks takes the chapter's lock, which is held
+        // while saving, so it must not be taken under the workbook's.
         val chunks = chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT }
-        val failure = withContext(Dispatchers.IO) {
+        var failure: Throwable? = null
+        workbook.runWhileOpen { failure = rewriteDerivedFiles(workbook, chapter, chunks, sourceAudio, cues) }
+        failure?.let { reportFailure(it) }
+    }
+
+    private suspend fun rewriteDerivedFiles(
+        workbook: Workbook,
+        chapter: Chapter,
+        chunks: List<Chunk>,
+        sourceAudio: File?,
+        cues: List<AudioCue>?
+    ): Throwable? =
+        withContext(Dispatchers.IO) {
             val chunkFile = runCatching {
                 createChunks.writeChunkFile(
                     workbook,
@@ -98,6 +115,4 @@ class RechunkChapter(
             }
             chunkFile.exceptionOrNull() ?: markers.exceptionOrNull()
         }
-        failure?.let { reportFailure(it) }
-    }
 }

@@ -44,50 +44,63 @@ class UndoableChangeHistory {
     private val redoStack: Deque<UndoableChange> = ArrayDeque()
     private val lock = Mutex()
 
+    // Guards the stacks and [generation]: [clear] and the reads below may come from any thread
+    // while a step runs. Held only for the stack operations, never across a step's save.
+    private val stacks = Any()
+
     /** Counts [clear]s, so a step can tell the history was cleared while it ran. */
     private var generation = 0
 
     suspend fun execute(change: UndoableChange): SaveResult<Unit> = lock.withLock {
-        val started = generation
+        val started = synchronized(stacks) { generation }
         val result = change.execute()
-        if (result is SaveResult.Saved && started == generation) {
-            undoStack.push(change)
-            redoStack.clear()
+        if (result is SaveResult.Saved) synchronized(stacks) {
+            if (started == generation) {
+                undoStack.push(change)
+                redoStack.clear()
+            }
         }
         result
     }
 
     suspend fun undo(): SaveResult<Unit> = lock.withLock {
-        val change = undoStack.peek() ?: return@withLock SaveResult.Saved(Unit)
-        val started = generation
+        val (change, started) = synchronized(stacks) { undoStack.peek() to generation }
+        if (change == null) return@withLock SaveResult.Saved(Unit)
         val result = change.undo()
-        if (result is SaveResult.Saved && started == generation) {
-            undoStack.pop()
-            redoStack.push(change)
+        if (result is SaveResult.Saved) synchronized(stacks) {
+            if (started == generation) {
+                undoStack.pop()
+                redoStack.push(change)
+            }
         }
         result
     }
 
     suspend fun redo(): SaveResult<Unit> = lock.withLock {
-        val change = redoStack.peek() ?: return@withLock SaveResult.Saved(Unit)
-        val started = generation
+        val (change, started) = synchronized(stacks) { redoStack.peek() to generation }
+        if (change == null) return@withLock SaveResult.Saved(Unit)
         val result = change.redo()
-        if (result is SaveResult.Saved && started == generation) {
-            redoStack.pop()
-            undoStack.push(change)
+        if (result is SaveResult.Saved) synchronized(stacks) {
+            if (started == generation) {
+                redoStack.pop()
+                undoStack.push(change)
+            }
         }
         result
     }
 
-    fun clear() {
+    fun clear() = synchronized(stacks) {
         generation++
         undoStack.clear()
         redoStack.clear()
     }
 
     /** The change the next [undo] would undo, if any. */
-    fun peekUndo(): UndoableChange? = undoStack.peek()
+    fun peekUndo(): UndoableChange? = synchronized(stacks) { undoStack.peek() }
 
-    fun canUndo() = undoStack.isNotEmpty()
-    fun canRedo() = redoStack.isNotEmpty()
+    /** The change the next [redo] would redo, if any. */
+    fun peekRedo(): UndoableChange? = synchronized(stacks) { redoStack.peek() }
+
+    fun canUndo() = synchronized(stacks) { undoStack.isNotEmpty() }
+    fun canRedo() = synchronized(stacks) { redoStack.isNotEmpty() }
 }
