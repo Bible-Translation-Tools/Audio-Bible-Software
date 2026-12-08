@@ -18,13 +18,15 @@
  */
 package org.bibletranslationtools.otter.common.initialization
 
+import org.bibletranslationtools.otter.common.data.workbook.WorkbookStore
 import org.bibletranslationtools.otter.common.api.persistence.config.Initializable
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.ProgressStatus
 
 class InitializeTakeRepository(
-    private val takeRepository: ITakeRepository
+    private val takeRepository: ITakeRepository,
+    private val workbookStore: WorkbookStore
 ) : Initializable {
 
     private val log = LoggerFactory.getLogger(InitializeTakeRepository::class.java)
@@ -32,6 +34,9 @@ class InitializeTakeRepository(
     override suspend fun exec(onProgress: (ProgressStatus) -> Unit) {
         log.info("Initializing take repository...")
         runCatching {
+            // A rechunk that was never settled (the app closed or was killed while the user was still
+            // in the chapter) sticks now: undo history does not survive a restart.
+            workbookStore.chaptersWithDrafts().forEach { workbookStore.deleteInactiveDrafts(it) }
             takeRepository.removeNonExistentTakesSuspend()
             takeRepository.deleteExpiredTakesSuspend()
         }

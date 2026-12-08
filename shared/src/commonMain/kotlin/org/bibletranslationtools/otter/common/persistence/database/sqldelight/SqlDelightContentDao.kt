@@ -45,6 +45,23 @@ internal class SqlDelightContentDao(
     override fun fetchByCollectionId(collectionId: Int): List<ContentEntity> =
         queries.fetchByCollectionId(collectionId).executeAsList().map { it.toEntity() }
 
+    override fun fetchAllDraftsByCollectionId(collectionId: Int): List<ContentEntity> =
+        queries.fetchAllDraftsByCollectionId(collectionId).executeAsList().map { it.toEntity() }
+
+    override fun activeDraft(chapterId: Int): Int? =
+        db.chapterDraftQueries.activeDraft(chapterId).executeAsOneOrNull()
+
+    override fun setActiveDraft(chapterId: Int, draft: Int) {
+        db.chapterDraftQueries.setActiveDraft(chapterId = chapterId, draft = draft)
+    }
+
+    override fun clearActiveDraft(chapterId: Int) {
+        db.chapterDraftQueries.clearActiveDraft(chapterId)
+    }
+
+    override fun chaptersWithDrafts(): List<Int> =
+        db.chapterDraftQueries.chaptersWithDrafts().executeAsList()
+
     override fun fetchByCollectionIdAndStart(
         collectionId: Int,
         start: Int,
@@ -187,7 +204,13 @@ internal class SqlDelightContentDao(
     }
 
     override fun deleteForCollection(chapterCollection: CollectionEntity, contentTypeId: Int?) {
-        queries.deleteForCollection(chapterCollection.id, contentTypeId ?: 1)
+        val typeId = contentTypeId ?: 1
+        db.transaction {
+            queries.deleteForCollection(chapterCollection.id, typeId)
+            // Every layout's text rows are gone, so the chapter's active-draft record names none of
+            // them: drop it, or the rows inserted next under any other draft number stay hidden.
+            if (typeId == contentTypeDao.fetchId(ContentType.TEXT)) clearActiveDraft(chapterCollection.id)
+        }
     }
 
     override fun linkDerivative(contentId: Int, sourceContentId: Int) {

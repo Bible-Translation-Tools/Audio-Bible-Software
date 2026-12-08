@@ -48,6 +48,7 @@ import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionFi
 import org.bibletranslationtools.otter.common.persistence.entities.EditionFingerprintEntity
 import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.otter.common.initialization.InitializeVersification
+import org.bibletranslationtools.otter.common.initialization.InitializeTakeRepository
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.SourceStructureFindings
 import org.bibletranslationtools.otter.common.persistence.DesktopDirectoryProvider
 import org.bibletranslationtools.otter.common.persistence.database.dao.DaoProvider
@@ -58,7 +59,9 @@ import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
+import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
+import org.bibletranslationtools.otter.common.domain.content.CreateChunks
 import java.time.LocalDate
 import org.bibletranslationtools.shared.di.koin.appDatabaseModule
 import org.bibletranslationtools.shared.di.koin.sharedCommonModules
@@ -497,6 +500,10 @@ class IntegrationEnvironment private constructor(
         )
     }
 
+    /** Writes [rows] as chapter [sort]'s chunks in [workbook]'s project chunk file, as a rechunk does. */
+    fun writeChunkFile(workbook: Workbook, sort: Int, rows: List<Content>) =
+        koin.get<CreateChunks>().writeChunkFile(workbook, sort, rows)
+
     /** How many chunk rows chapter [sort] of [project] has. */
     fun chunkCount(project: Collection, sort: Int): Int =
         db.contentDao.fetchByCollectionId(projectChapter(project, sort).id).count { it.labelKey == "chunk" }
@@ -547,10 +554,24 @@ class IntegrationEnvironment private constructor(
         return Take(name = file.name, file = file, number = number, format = MimeType.WAV, createdTimestamp = LocalDate.now())
     }
 
+    /** Every text row of chapter [sort] of [project], inactive chunk layouts included. */
+    fun allDraftTextRows(project: Collection, sort: Int): List<ContentEntity> {
+        val textType = db.contentTypeDao.fetchId(ContentType.TEXT)
+        return db.contentDao.fetchAllDraftsByCollectionId(projectChapter(project, sort).id).filter { it.type_fk == textType }
+    }
+
     /** The startup purge of soft-deleted takes, as `InitializeTakeRepository` runs it. */
     fun purgeDeletedTakesAsStartupDoes() {
         koin.get<org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository>()
             .deleteExpiredTakes().blockingAwait()
+    }
+
+    /**
+     * The whole startup take clean-up, `InitializeTakeRepository`: chapters left with unsettled chunk
+     * layouts are settled, then missing and soft-deleted takes are removed.
+     */
+    fun initializeTakesAsStartupDoes() = runBlocking {
+        koin.get<InitializeTakeRepository>().exec {}
     }
 
     fun content(contentId: Int) = db.contentDao.fetchById(contentId)

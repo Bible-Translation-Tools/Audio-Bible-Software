@@ -42,7 +42,9 @@ import org.bibletranslationtools.otter.common.data.workbook.ChapterId
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.ChunkId
+import org.bibletranslationtools.otter.common.data.workbook.DraftId
 import org.bibletranslationtools.otter.common.data.workbook.ElementId
+import org.bibletranslationtools.otter.common.data.workbook.RejectReason
 import org.bibletranslationtools.otter.common.data.workbook.Resource
 import org.bibletranslationtools.otter.common.data.workbook.ResourceComponentId
 import org.bibletranslationtools.otter.common.data.workbook.ResourceGroup
@@ -66,8 +68,10 @@ import org.bibletranslationtools.otter.common.api.persistence.repositories.IWork
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ModelTake
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.slf4j.LoggerFactory
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 class WorkbookRepository(
     private val directoryProvider: IDirectoryProvider,
@@ -262,6 +266,9 @@ class WorkbookRepository(
     private suspend fun constructChapter(chapterCollection: Collection, writer: WorkbookWriter): Chapter {
         val metaContent = db.getCollectionMetaContent(chapterCollection).await()
         val chapterId = ChapterId(chapterCollection.id)
+        // The chapter's active chunk layout, as last loaded or saved; null while it has only one. It
+        // changes inside the writer, so a chunk's change checks its layout against what is saved.
+        val activeDraft = AtomicReference<DraftId?>(null)
         return Chapter(
             title = chapterCollection.titleKey,
             label = chapterCollection.labelKey,
@@ -269,33 +276,49 @@ class WorkbookRepository(
             resources = constructResourceGroups(chapterCollection, writer),
             audio = constructAssociatedAudio(ChapterAudioId(metaContent.id), writer),
             subtreeResources = db.getSubtreeResourceMetadata(chapterCollection),
-            loadChunks = { constructChunks(chapterId, writer) },
+            loadChunks = { constructChunks(chapterId, activeDraft, writer) },
             // Each is one transaction, run on the workbook's writer.
             addChunk = { writer.save { store.addChunks(chapterId, it) } },
-            reset = { writer.save { store.clearChunks(chapterId) } },
+            addDraft = { rows -> writer.save { store.rechunk(chapterId, rows).also { activeDraft.set(it.next) } } },
+            activateDraft = { to -> writer.save { store.switchDraft(chapterId, to); activeDraft.set(to) } },
+            // Leaves activeDraft as it is, so chunks of the deleted layouts stay retired.
+            retireInactiveDrafts = { writer.save { store.retireInactiveDrafts(chapterId, LocalDate.now()) } },
             id = chapterId
         ).also { it.text = metaContent.text ?: "" }
     }
 
-    /** Runs on [Dispatchers.IO] as a whole: each chunk's resource lookup is a blocking query. */
-    private suspend fun constructChunks(chapterId: ChapterId, writer: WorkbookWriter): List<Chunk> =
-        withContext(Dispatchers.IO) {
-            store.loadChunks(chapterId).chunks.map { record ->
-                Chunk(
-                    sort = record.sort,
-                    label = record.label,
-                    audio = AssociatedAudio(record.id, record.audio, store, writer),
-                    resources = constructResourceGroups(record.id, writer),
-                    textItem = record.textItem,
-                    start = record.start,
-                    end = record.end,
-                    contentType = record.contentType,
-                    draftNumber = record.draftNumber,
-                    bridged = record.bridged,
-                    id = record.id
-                )
+    /**
+     * [chapterId]'s chunks. A text chunk is retired once [activeDraft] is another layout than its own:
+     * its audio then refuses every change rather than write to a layout nobody sees. Runs on
+     * [Dispatchers.IO] as a whole: each chunk's resource lookup is a blocking query.
+     */
+    private suspend fun constructChunks(
+        chapterId: ChapterId,
+        activeDraft: AtomicReference<DraftId?>,
+        writer: WorkbookWriter
+    ): List<Chunk> = withContext(Dispatchers.IO) {
+        val layout = store.loadChunks(chapterId)
+        activeDraft.set(layout.draft)
+        layout.chunks.map { record ->
+            val retired = {
+                val active = activeDraft.get()
+                active != null && record.contentType == ContentType.TEXT && record.draftNumber != active.raw
             }
+            Chunk(
+                sort = record.sort,
+                label = record.label,
+                audio = AssociatedAudio(record.id, record.audio, store, writer) { if (retired()) RejectReason.RETIRED else null },
+                resources = constructResourceGroups(record.id, writer),
+                textItem = record.textItem,
+                start = record.start,
+                end = record.end,
+                contentType = record.contentType,
+                draftNumber = record.draftNumber,
+                bridged = record.bridged,
+                id = record.id
+            )
         }
+    }
 
     private fun textItem(content: Content): TextItem {
         return content.format?.let { format ->

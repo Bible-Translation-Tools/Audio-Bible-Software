@@ -147,8 +147,10 @@ fun main() {
                     if (navigationLock.locked.value) {
                         navigationLock.notifyCloseBlocked()
                     } else if (!closing) {
-                        // Close the workbook so a change being saved finishes, then quit. The window
-                        // stays open and responsive meanwhile, showing that it is still saving.
+                        // Leave the chapter in progress so its rechunk sticks, and close the workbook so
+                        // a change being saved finishes (a crash is settled at the next startup
+                        // instead), then quit. The window stays open and responsive meanwhile,
+                        // showing that it is still saving.
                         closing = true
                         scope.launch {
                             workbookDataStore.close()
