@@ -204,7 +204,13 @@ internal class SqlDelightContentDao(
     }
 
     override fun deleteForCollection(chapterCollection: CollectionEntity, contentTypeId: Int?) {
-        queries.deleteForCollection(chapterCollection.id, contentTypeId ?: 1)
+        val typeId = contentTypeId ?: 1
+        db.transaction {
+            queries.deleteForCollection(chapterCollection.id, typeId)
+            // Every layout's text rows are gone, so the chapter's active-draft record names none of
+            // them: drop it, or the rows inserted next under any other draft number stay hidden.
+            if (typeId == contentTypeDao.fetchId(ContentType.TEXT)) clearActiveDraft(chapterCollection.id)
+        }
     }
 
     override fun linkDerivative(contentId: Int, sourceContentId: Int) {

@@ -1,5 +1,6 @@
 package org.bibletranslationtools.otter.common.domain.content
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -74,8 +75,17 @@ class RechunkChapter(
      */
     private suspend fun rebuildDerivedFiles(workbook: Workbook, chapter: Chapter, sourceAudio: File?, cues: List<AudioCue>?) {
         // Read before the workbook's lock: loading the chunks takes the chapter's lock, which is held
-        // while saving, so it must not be taken under the workbook's.
-        val chunks = chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT }
+        // while saving, so it must not be taken under the workbook's. The change is saved even if
+        // they can't be read: it must still return as saved, to be recorded for undo.
+        val chunks = try {
+            chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Could not read chapter ${chapter.sort}'s chunks to rewrite its files", e)
+            reportFailure(e)
+            return
+        }
         var failure: Throwable? = null
         workbook.runWhileOpen { failure = rewriteDerivedFiles(workbook, chapter, chunks, sourceAudio, cues) }
         failure?.let { reportFailure(it) }

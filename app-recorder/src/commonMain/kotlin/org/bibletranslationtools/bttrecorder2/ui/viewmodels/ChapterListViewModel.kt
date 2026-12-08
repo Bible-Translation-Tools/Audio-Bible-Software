@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
-import org.bibletranslationtools.shared.ui.failureMessage
+import org.bibletranslationtools.shared.ui.notSavedMessage
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Take
@@ -340,7 +340,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         launchLogged {
             try {
                 val result = chapterTranslationBuilder.getOrCompile(workbook, chapter)
-                result.failureMessage()?.let { message -> _uiState.update { it.copy(saveError = message) } }
+                result.notSavedMessage()?.let { message -> _uiState.update { it.copy(saveError = message) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -436,7 +436,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         // Stop playback if this take is what's currently loaded.
         if (_uiState.value.loadedChapterSort == chapter.sort) unloadChapterTake()
         launchLogged {
-            chapter.audio.deleteTake(take).failureMessage()?.let { message ->
+            chapter.audio.deleteTake(take).notSavedMessage()?.let { message ->
                 _uiState.update { it.copy(saveError = message) }
                 return@launchLogged
             }
@@ -463,7 +463,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
     fun selectShownTake(chapter: Chapter) {
         val take = shownTake(chapter) ?: return
         launchLogged {
-            chapter.audio.selectTake(take).failureMessage()?.let { message ->
+            chapter.audio.selectTake(take).notSavedMessage()?.let { message ->
                 _uiState.update { it.copy(saveError = message) }
             }
         }
