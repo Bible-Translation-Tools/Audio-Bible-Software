@@ -238,10 +238,16 @@ fun OratureTranslationScreen(
             )
         }
         (importState as? OratureImportState.Error)?.let { err ->
+            // A failed import may have closed the open project before it failed: back to the
+            // project list then too, rather than stay on a project that refuses every change.
+            val acknowledgeError = {
+                importVm.acknowledge()
+                if (viewModel.projectClosed()) onBack()
+            }
             AlertDialog(
-                onDismissRequest = importVm::acknowledge,
+                onDismissRequest = acknowledgeError,
                 confirmButton = {
-                    TextButton(onClick = importVm::acknowledge) { Text(stringResource(Res.string.close)) }
+                    TextButton(onClick = acknowledgeError) { Text(stringResource(Res.string.close)) }
                 },
                 title = { Text(stringResource(Res.string.importFailed)) },
                 text = { Text(err.message) }
@@ -268,9 +274,9 @@ fun OratureTranslationScreen(
                 text = { Text(stringResource(Res.string.rechunk_data_loss_warning)) }
             )
         }
-        // Undoing a rechunk that recordings were made into since: the earlier layout becomes active
-        // again, and the recordings stay with the newer one, which is deleted when the user leaves
-        // the chapter unless they redo first. Cancelling keeps the rechunk.
+        // Undoing or redoing a rechunk while the active layout has recordings: the other layout
+        // becomes active, and the recordings stay with this one, which is deleted when the user
+        // leaves the chapter unless they switch back first. Cancelling keeps the layout.
         if (uiState.undoRechunkRecordings != null) {
             AlertDialog(
                 onDismissRequest = viewModel::cancelUndoRechunk,
