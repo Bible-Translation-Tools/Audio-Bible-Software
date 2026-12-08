@@ -299,6 +299,26 @@ class WorkbookBehaviourTest {
     }
 
     @Test
+    fun `importing a backup after a settled rechunk keeps the backup's chunks`() = runBlocking<Unit> {
+        val workbook = env.workbook(project)
+        val chapter = env.chapter(workbook, 1)
+        // Twice, so the active layout is not draft 2, the number a chunk file's rows come in under.
+        chapter.rechunk(twoChunks()).saved()
+        chapter.rechunk(twoChunks()).saved()
+        env.writeChunkFile(workbook, 1, twoChunks().onEach { it.draftNumber = 2 })
+        chapter.settle().saved()
+        env.closeWorkbook(workbook)
+
+        // Still the same session: startup has not cleared the chapter's layouts yet.
+        env.import(env.backup(project))
+
+        assertEquals(2, env.chunkCount(project, 1), "the imported chunks are hidden behind the old active layout")
+        env.initializeTakesAsStartupDoes()
+        assertEquals(2, env.chunkCount(project, 1), "startup deleted the imported chunks")
+        assertEquals(listOf(1 to 10, 11 to 25), textRanges(env.chapter(env.workbook(project), 1)))
+    }
+
+    @Test
     fun `a closed workbook saves nothing`() = runBlocking<Unit> {
         val takeId = env.addTake(project, 1, 1)
         val workbook = env.workbook(project)

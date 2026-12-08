@@ -59,7 +59,9 @@ import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
+import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
+import org.bibletranslationtools.otter.common.domain.content.CreateChunks
 import java.time.LocalDate
 import org.bibletranslationtools.shared.di.koin.appDatabaseModule
 import org.bibletranslationtools.shared.di.koin.sharedCommonModules
@@ -497,6 +499,10 @@ class IntegrationEnvironment private constructor(
             )
         )
     }
+
+    /** Writes [rows] as chapter [sort]'s chunks in [workbook]'s project chunk file, as a rechunk does. */
+    fun writeChunkFile(workbook: Workbook, sort: Int, rows: List<Content>) =
+        koin.get<CreateChunks>().writeChunkFile(workbook, sort, rows)
 
     /** How many chunk rows chapter [sort] of [project] has. */
     fun chunkCount(project: Collection, sort: Int): Int =
