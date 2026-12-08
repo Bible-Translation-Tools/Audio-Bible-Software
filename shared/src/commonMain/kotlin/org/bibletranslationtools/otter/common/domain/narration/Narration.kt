@@ -18,6 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.domain.narration
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import io.reactivex.Completable
@@ -25,13 +26,14 @@ import kotlinx.coroutines.flow.Flow
 import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
-import io.reactivex.subjects.PublishSubject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.rx2.asFlow
+import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import org.slf4j.LoggerFactory
@@ -136,8 +138,12 @@ class Narration(
         return chapterRepresentation.versesWithRecordings()
     }
 
-    val onActiveVersesUpdated: PublishSubject<List<AudioMarker>>
-        get() = chapterRepresentation.onActiveVersesUpdated
+    /**
+     * The active verses, each time they change. A collector hears only the changes made while it
+     * collects.
+     */
+    val onActiveVersesUpdated: Flow<List<AudioMarker>>
+        get() = chapterRepresentation.onActiveVersesUpdated.asFlow()
 
     private val firstVerse: AudioMarker
 
@@ -151,7 +157,12 @@ class Narration(
         firstVerse = getFirstVerseMarker()
     }
 
-    fun initialize(): Completable {
+    /** Loads the chapter: its selected take when narration has no audio yet, then the saved verses. */
+    suspend fun initialize() {
+        initializeRx().await()
+    }
+
+    private fun initializeRx(): Completable {
         return restoreFromExistingChapterAudio()
             .andThen {
                 chapterRepresentation.loadFromSerializedVerses()
@@ -205,7 +216,7 @@ class Narration(
      * Resets the count of recorded frames when the writer pauses and thus the active verse list gets updated
      */
     private fun resetUncommittedFramesOnUpdatedVerses(): Disposable {
-        return onActiveVersesUpdated.subscribe {
+        return chapterRepresentation.onActiveVersesUpdated.subscribe {
             uncommittedRecordedFrames.set(0)
         }
     }
@@ -214,12 +225,22 @@ class Narration(
         return chapterRepresentation.totalVerses.first().marker
     }
 
-    fun loadFromSelectedChapterFile(): Completable {
-        return restoreFromExistingChapterAudio(true)
+    /**
+     * Replaces the verses with those of the chapter's selected take, as an undoable change. Once
+     * started it finishes even if the caller is cancelled: stopping it partway would leave the
+     * verses half replaced.
+     */
+    suspend fun loadFromSelectedChapterFile() {
+        withContext(NonCancellable) { restoreFromExistingChapterAudio(true).await() }
     }
 
 
-    fun importChapterAudioFile(chapterAudioFile: File): Completable {
+    /** Places the verses marked in [chapterAudioFile], as an undoable change. Runs on the calling thread. */
+    suspend fun importChapterAudioFile(chapterAudioFile: File) {
+        importChapterAudioFileRx(chapterAudioFile).await()
+    }
+
+    private fun importChapterAudioFileRx(chapterAudioFile: File): Completable {
 
         return Completable.fromAction {
 
@@ -359,7 +380,12 @@ class Narration(
         NarrationTakeModifier.modifyMetadata(takeToModify, activeVerses)
     }
 
-    fun onEditVerse(verseIndex: Int, editedFile: File): Completable {
+    /** Replaces verse [verseIndex]'s audio with [editedFile], as an undoable change. Runs on the calling thread. */
+    suspend fun onEditVerse(verseIndex: Int, editedFile: File) {
+        onEditVerseRx(verseIndex, editedFile).await()
+    }
+
+    private fun onEditVerseRx(verseIndex: Int, editedFile: File): Completable {
 
         return Completable.fromAction {
             val scratchAudio = chapterRepresentation.scratchAudio

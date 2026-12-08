@@ -18,9 +18,9 @@
  */
 package org.bibletranslationtools.otter.common.domain.narration.teleprompter
 
-import io.reactivex.Observable
-import io.reactivex.ObservableEmitter
-import io.reactivex.observables.ConnectableObservable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.audio.AudioMarker
 
@@ -30,19 +30,13 @@ class TeleprompterStateMachine(
 ) {
     private val logger = LoggerFactory.getLogger(TeleprompterStateMachine::class.java)
 
-    private lateinit var currentStateEmitter: ObservableEmitter<NarrationState>
+    private val _currentState = MutableStateFlow<NarrationState>(NotStartedState)
 
-    val currentState: ConnectableObservable<NarrationState> = Observable.create { emitter ->
-        currentStateEmitter = emitter
-        emitter.onNext(NotStartedState)
-    }.publish()
+    /** The narration's state, updated by every transition. */
+    val currentState: StateFlow<NarrationState> = _currentState.asStateFlow()
 
     private var verseContexts = total.map { TeleprompterStateContext() }.toMutableList()
     private var narrationContext: NarrationState = NotStartedState
-
-    init {
-        currentState.connect()
-    }
 
     fun getNarrationContext(): NarrationStateType {
         return narrationContext.type
@@ -54,7 +48,7 @@ class TeleprompterStateMachine(
 
     private fun updateNarrationContext(newContext: NarrationState) {
         narrationContext = newContext
-        currentStateEmitter.onNext(newContext)
+        _currentState.value = newContext
     }
 
     fun initialize(active: List<Boolean>) {
