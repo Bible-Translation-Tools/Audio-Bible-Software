@@ -2,6 +2,7 @@ package org.bibletranslationtools.orature.ui.viewmodels
 
 import org.bibletranslationtools.orature.resources.errUnknown
 import org.bibletranslationtools.otter.common.domain.content.RechunkAction
+import org.bibletranslationtools.otter.common.domain.model.UndoableChange
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeBookEdition
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CancellationException
@@ -110,9 +111,9 @@ data class OratureTranslationUiState(
      */
     val pendingChunkNavStep: ChunkingStep? = null,
     /**
-     * Set when the header's undo would undo a rechunk that recordings were made into since: how many.
-     * Undoing makes the layout they were recorded in inactive, and it is deleted when the user
-     * leaves the chapter (unless they redo first), so the user confirms
+     * Set when the header's undo or redo would switch away from a chunk layout that has recordings:
+     * how many. The layout becomes inactive, and it is deleted with them when the user leaves the
+     * chapter (unless they switch back first), so the user confirms
      * ([OratureTranslationViewModel.confirmUndoRechunk]) or cancels first.
      */
     val undoRechunkRecordings: Int? = null,
@@ -214,6 +215,8 @@ class OratureTranslationViewModel(
 
     private fun load() {
         launchLogged {
+            // A reload drops a rechunk warning still showing, and the undo or redo waiting on it.
+            if (_uiState.value.undoRechunkRecordings != null) chapterStepInProgress = false
             _uiState.value = OratureTranslationUiState(isLoading = true)
             try {
                 // Descriptor lookup, workbook resolution, chapter ordering and completion come
@@ -374,38 +377,7 @@ class OratureTranslationViewModel(
         if (undo != null && stepCanUndo) { undo(); return }
         val chapter = rechunkHistory() ?: return
         if (!chapter.canUndo.value) return
-        launchLogged {
-            // Undoing a rechunk makes the layout recorded into since inactive, and it is deleted with
-            // those recordings when the user leaves the chapter (unless they redo first): ask first.
-            val atRisk = (chapter.peekUndo() as? RechunkAction)?.recordingsAtRisk() ?: 0
-            if (atRisk > 0) {
-                _uiState.value = _uiState.value.copy(undoRechunkRecordings = atRisk)
-            } else {
-                undoChapter()
-            }
-        }
-    }
-
-    /** The user accepted the rechunk warning: undo it. */
-    fun confirmUndoRechunk() {
-        if (_uiState.value.undoRechunkRecordings == null) return
-        _uiState.value = _uiState.value.copy(undoRechunkRecordings = null)
-        undoChapter()
-    }
-
-    /** The user kept the rechunk: nothing is undone. */
-    fun cancelUndoRechunk() {
-        _uiState.value = _uiState.value.copy(undoRechunkRecordings = null)
-    }
-
-    private fun undoChapter() {
-        val chapter = rechunkHistory() ?: return
-        val after = afterChapterUndoHandler
-        launchLogged {
-            beforeChapterUndoHandler()
-            saveMessages.report(chapter.undo())
-            afterChapterUndoRedo(after)
-        }
+        startChapterStep(redo = false) { chapter.peekUndo() }
     }
 
     fun onRedo() {
@@ -413,11 +385,67 @@ class OratureTranslationViewModel(
         if (redo != null && stepCanRedo) { redo(); return }
         val chapter = rechunkHistory() ?: return
         if (!chapter.canRedo.value) return
+        startChapterStep(redo = true) { chapter.peekRedo() }
+    }
+
+    // A chapter undo or redo in progress, from its click until it is saved or the user cancels its
+    // warning. Clicks meanwhile are ignored: a second click would check the same history entry while
+    // the first one's step is still saving, then undo the entry after it without asking. Main only.
+    private var chapterStepInProgress = false
+
+    // The undo or redo waiting on the rechunk warning, if one is showing.
+    private var warnedChapterStepIsRedo = false
+
+    /**
+     * Undoing or redoing a rechunk makes the active layout inactive, and it is deleted with its
+     * recordings when the user leaves the chapter (unless they switch back first): ask first.
+     */
+    private fun startChapterStep(redo: Boolean, next: () -> UndoableChange?) {
+        if (chapterStepInProgress) return
+        chapterStepInProgress = true
+        launchLogged {
+            var started = false
+            try {
+                val atRisk = (next() as? RechunkAction)?.recordingsAtRisk() ?: 0
+                if (atRisk > 0) {
+                    warnedChapterStepIsRedo = redo
+                    _uiState.value = _uiState.value.copy(undoRechunkRecordings = atRisk)
+                } else {
+                    runChapterStep(redo)
+                }
+                started = true
+            } finally {
+                if (!started) chapterStepInProgress = false
+            }
+        }
+    }
+
+    /** The user accepted the rechunk warning: undo or redo it. */
+    fun confirmUndoRechunk() {
+        if (_uiState.value.undoRechunkRecordings == null) return
+        _uiState.value = _uiState.value.copy(undoRechunkRecordings = null)
+        runChapterStep(warnedChapterStepIsRedo)
+    }
+
+    /** The user kept the layout: nothing is undone or redone. */
+    fun cancelUndoRechunk() {
+        if (_uiState.value.undoRechunkRecordings == null) return
+        _uiState.value = _uiState.value.copy(undoRechunkRecordings = null)
+        chapterStepInProgress = false
+    }
+
+    private fun runChapterStep(redo: Boolean) {
+        val chapter = rechunkHistory()
+        if (chapter == null) { chapterStepInProgress = false; return }
         val after = afterChapterUndoHandler
         launchLogged {
-            beforeChapterUndoHandler()
-            saveMessages.report(chapter.redo())
-            afterChapterUndoRedo(after)
+            try {
+                beforeChapterUndoHandler()
+                saveMessages.report(if (redo) chapter.redo() else chapter.undo())
+                afterChapterUndoRedo(after)
+            } finally {
+                chapterStepInProgress = false
+            }
         }
     }
 

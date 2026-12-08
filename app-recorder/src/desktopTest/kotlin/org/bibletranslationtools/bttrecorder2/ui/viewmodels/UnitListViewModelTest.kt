@@ -391,9 +391,9 @@ class UnitListViewModelTest : KoinTest {
     }
 
     /**
-     * Selecting saves the new selection and publishes it into ui state — without the republish
-     * nothing in the state object changes, so Compose never recomposes and the checkmark appears
-     * not to move.
+     * Selecting saves the new selection, and ui state follows the saved selection — if nothing in
+     * the state object changed, Compose would never recompose and the checkmark would appear not
+     * to move.
      */
     @Test
     fun `selectCurrentTake publishes the browsed take as selected`() = runTest(testDispatcher) {
@@ -412,7 +412,7 @@ class UnitListViewModelTest : KoinTest {
 
         assertSame(second, chunkAudio.getSelectedTake(), "saved")
         val model = viewModel.uiState.value.units.single()
-        assertSame(second, model.selectedTake, "and republished into ui state")
+        assertSame(second, model.selectedTake, "and ui state follows it")
         assertTrue(model.hasContent)
         assertNull(viewModel.uiState.value.saveError)
     }
@@ -457,5 +457,47 @@ class UnitListViewModelTest : KoinTest {
             assertTrue(chunkAudio.take(second.id)!!.isDeleted())
             assertEquals(0, viewModel.uiState.value.currentTakeIndices[5], "clamped to the last live take")
             assertEquals(1, viewModel.uiState.value.units.single().takes)
+        }
+
+    /** Deleting the selected take deselects it; the checkmark follows once that is saved. */
+    @Test
+    fun `deleteTake of the selected take clears the checkmark`() = runTest(testDispatcher) {
+        val first = take(1)
+        val chunkAudio = audio(takes = listOf(first, take(2)), selected = first)
+        val unit = chunk(sort = 5, audio = chunkAudio)
+        every { unit.hasSelectedAudio() } answers { chunkAudio.getSelectedTake() != null }
+        stubNavigation(listOf(chapter(chapterSort, layoutOf(listOf(unit)))))
+        val viewModel = UnitListViewModel(testDispatcher)
+        viewModel.loadUnits()
+        advanceUntilIdle()
+
+        viewModel.deleteTake(unit, first)
+        advanceUntilIdle()
+
+        val model = viewModel.uiState.value.units.single()
+        assertNull(model.selectedTake)
+        assertFalse(model.hasContent)
+        assertEquals(1, model.takes)
+    }
+
+    /** A delete that is not saved changes nothing on screen, and the failure is shown. */
+    @Test
+    fun `deleteTake that fails to save keeps the take and shows the failure`() =
+        runTest(testDispatcher) {
+            val first = take(1)
+            val unit = chunk(sort = 5, audio = audio(takes = listOf(first, take(2)), selected = first))
+            stubNavigation(listOf(chapter(chapterSort, layoutOf(listOf(unit)))))
+            val viewModel = UnitListViewModel(testDispatcher)
+            viewModel.loadUnits()
+            advanceUntilIdle()
+
+            coEvery { store.markDeleted(any(), any(), any(), any()) } throws IllegalStateException("simulated save failure")
+            viewModel.deleteTake(unit, first)
+            advanceUntilIdle()
+
+            val model = viewModel.uiState.value.units.single()
+            assertEquals(2, model.takes)
+            assertSame(first, model.selectedTake)
+            assertTrue(viewModel.uiState.value.saveError != null, "the failure is shown")
         }
 }

@@ -32,6 +32,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFile
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
@@ -85,6 +87,34 @@ class Narration(
 
     private val disposables = CompositeDisposable()
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    /**
+     * Where the chapter-take changes of narration's own (synchronous) undo history are saved: one at
+     * a time, in the order the actions ran. Not cancelled by [close], so a reset that was just made is
+     * still saved; a failure is logged.
+     */
+    private val saveScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    // Held for a whole save, across its suspensions (a single-threaded dispatcher is not: another save
+    // runs while one waits). The lock serves waiters first come, first served, and each save starts
+    // undispatched, so it queues in the order [saveInOrder] was called. The chapter-take saves the
+    // screen makes take it too: a reset queued behind another save reads the selected take when it
+    // runs, and must find the take the screen deletes or creates after it still unchanged.
+    private val saveLock = Mutex()
+
+    private fun saveInOrder(change: suspend () -> Unit) {
+        saveScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            saveLock.withLock {
+                try {
+                    change()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.error("Failed to save a chapter take change", e)
+                }
+            }
+        }
+    }
 
     val audioReader: AudioFileReader
         get() = chapterRepresentation.getAudioFileReader()
@@ -359,7 +389,7 @@ class Narration(
     }
 
     fun onResetAll() {
-        val action = ResetAllAction(chapter.audio)
+        val action = ResetAllAction(chapter.audio, ::saveInOrder)
         execute(action)
     }
 
@@ -602,33 +632,36 @@ class Narration(
      * Bounces the narrated chapter into a new take and saves it, selected. The take is returned once
      * its audio is in place and it is saved.
      */
-    suspend fun createChapterTakeWithAudio(): SaveResult<Take> = withContext(Dispatchers.IO) {
+    suspend fun createChapterTakeWithAudio(): SaveResult<Take> = saveLock.withLock { withContext(Dispatchers.IO) {
         val takeNumber = chapter.audio.getNewTakeNumber()
         val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
         val takeName = namer.generateName(takeNumber, AudioFileFormat.WAV)
 
         val parentDir = workbook.projectFilesAccessor.getChapterAudioDir(workbook, chapter)
         val takeFile = File(parentDir, takeName)
-        val newTake = Take(takeFile.name, takeFile, takeNumber, MimeType.WAV, LocalDate.now())
-
-        val result = chapter.audio.insertTake(newTake)
-        if (result !is SaveResult.Saved) return@withContext result
-        val take = result.value
-        takeToModify = take
 
         // bounce to a temp file to avoid Windows file-locking issue when editing with external app
-        val tempFile = directoryProvider.createTempFile("bounced-${take.name}", ".wav")
+        val tempFile = directoryProvider.createTempFile("bounced-${takeFile.name}", ".wav")
         audioBouncer.bounceAudio(tempFile, chapterRepresentation.getAudioFileReader(), activeVerses)
-        tempFile.copyTo(take.file, overwrite = true)
+        tempFile.copyTo(takeFile, overwrite = true)
         tempFile.deleteOnExit()
+
+        val newTake = Take(takeFile.name, takeFile, takeNumber, MimeType.WAV, LocalDate.now())
+        // The audio is in place before the take is saved; a failed save removes it.
+        val result = chapter.audio.insertTake(newTake)
+        if (result is SaveResult.Saved) {
+            takeToModify = result.value
+        } else {
+            newTake.file.delete()
+        }
         result
-    }
+    } }
 
     /**
      * Saves a new, selected chapter take and starts writing the narrated audio into it in the
      * background; the take is returned without waiting for that.
      */
-    suspend fun createChapterTake(): SaveResult<Take> {
+    suspend fun createChapterTake(): SaveResult<Take> = saveLock.withLock {
         val take = withContext(Dispatchers.IO) {
             val takeNumber = chapter.audio.getNewTakeNumber()
             val namer = WorkbookFileNamerBuilder.createFileNamer(workbook, chapter, null, chapter, workbook.sourceMetadataSlug)
@@ -642,20 +675,21 @@ class Narration(
             takeToModify = result.value
             NarrationTakeModifier.modifyAudioData(result.value, chapterRepresentation.getAudioFileReader(), activeVerses)
         }
-        return result
+        result
     }
 
-    suspend fun deleteChapterTake(deleteAudioFile: Boolean = false): SaveResult<Unit> {
-        val selected = chapter.audio.getSelectedTake()
+    suspend fun deleteChapterTake(deleteAudioFile: Boolean = false): SaveResult<Unit> = saveLock.withLock {
+        val selected = chapter.audio.getSelectedTake() ?: return@withLock SaveResult.Saved(Unit)
 
         if (deleteAudioFile) {
-            withContext(Dispatchers.IO) { selected?.file?.delete() }
+            withContext(Dispatchers.IO) { selected.file.delete() }
         }
 
         logger.info("Deleting chapter take")
-        val result = selected?.let { chapter.audio.deleteTake(it) } ?: SaveResult.Saved(Unit)
-        takeToModify = null
-        return result
+        val result = chapter.audio.deleteTake(selected)
+        // Save-first: the take being modified is forgotten only once its own deletion is saved.
+        if (result is SaveResult.Saved && takeToModify?.id == selected.id) takeToModify = null
+        result
     }
 
     fun scrollAudio(delta: Int) {

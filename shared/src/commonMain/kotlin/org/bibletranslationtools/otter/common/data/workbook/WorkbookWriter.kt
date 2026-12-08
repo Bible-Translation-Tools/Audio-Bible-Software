@@ -46,6 +46,15 @@ class WorkbookWriter {
             }
         }
 
+    /**
+     * Runs [block] under the workbook's lock unless the workbook is closed, and says whether it ran:
+     * for work on the project's files that follows a saved change, which [close] then waits for
+     * like a save. [block] must not take a lock that is held while saving (a chapter's chunks lock).
+     */
+    suspend fun runWhileOpen(block: suspend () -> Unit): Boolean = lock.withLockNonCancellable {
+        if (closed) false else { block(); true }
+    }
+
     /** Refuses later changes and waits for the one in progress to finish. */
     suspend fun close() {
         lock.withLock { closed = true }
