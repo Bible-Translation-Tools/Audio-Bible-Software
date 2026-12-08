@@ -6,12 +6,13 @@ import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -54,7 +55,7 @@ class WorkbookBehaviourTest {
         val workbook = env.workbook(project)
         val chunk = env.verseChunk(workbook, 1, 1)
 
-        val take = chunk.audio.insertTake(env.newTake(project, 1, "new_v01_t1.wav"))
+        val take = chunk.audio.insertTake(env.newTake(project, 1, "new_v01_t1.wav")).saved()
 
         assertTrue(take in chunk.audio.getAllTakes(), "a recorded take is listed once it is saved")
         assertEquals(take, chunk.audio.getSelectedTake())
@@ -69,7 +70,7 @@ class WorkbookBehaviourTest {
         val take = env.workbookTake(workbook, 1, 1, first)
         val chunk = env.verseChunk(workbook, 1, 1)
 
-        chunk.audio.selectTake(take)
+        chunk.audio.selectTake(take).saved()
 
         assertEquals(take, chunk.audio.getSelectedTake(), "read back on the next line")
         assertEquals(first, env.selectedTakeOn(project, 1, 1), "the selection was not saved")
@@ -82,7 +83,9 @@ class WorkbookBehaviourTest {
         val take = env.workbookTake(workbook, 1, 1, verseOne)
         val verseTwo = env.verseChunk(workbook, 1, 2)
 
-        assertFailsWith<IllegalStateException> { verseTwo.audio.selectTake(take) }
+        val result = verseTwo.audio.selectTake(take)
+
+        assertIs<SaveResult.Failed>(result)
 
         assertNull(verseTwo.audio.getSelectedTake(), "a refused change still showed in memory")
         assertNull(env.selectedTakeOn(project, 1, 2), "another row's take was selected")
@@ -96,7 +99,7 @@ class WorkbookBehaviourTest {
         val chunk = env.verseChunk(workbook, 1, 1)
         assertEquals(take, chunk.audio.getSelectedTake(), "the selection loads with the chunk")
 
-        chunk.audio.deleteTake(take)
+        chunk.audio.deleteTake(take).saved()
 
         assertNull(chunk.audio.getSelectedTake(), "read back on the next line")
         assertTrue(chunk.audio.take(take.id)!!.isDeleted())
@@ -112,7 +115,7 @@ class WorkbookBehaviourTest {
         val chunk = env.verseChunk(workbook, 1, 1)
         val passed = env.db.checkingStatusDao.fetchId(CheckingStatus.PEER_EDIT)
 
-        val approved = chunk.audio.setChecking(take, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum()))
+        val approved = chunk.audio.setChecking(take, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum())).saved()
 
         assertEquals(CheckingStatus.PEER_EDIT, approved.checkingState.status)
         assertEquals(CheckingStatus.PEER_EDIT, chunk.checkingStatus())
@@ -128,8 +131,8 @@ class WorkbookBehaviourTest {
         val audio = env.verseChunk(workbook, 1, 1).audio
         val peerEdit = env.db.checkingStatusDao.fetchId(CheckingStatus.PEER_EDIT)
 
-        audio.setChecking(take, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum()))
-        audio.deleteTake(take)
+        audio.setChecking(take, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum())).saved()
+        audio.deleteTake(take).saved()
 
         assertNotNull(env.take(takeId).deletedTs, "the delete was not saved")
         assertEquals(peerEdit, env.take(takeId).checkingFk, "the saved checking status changed")
@@ -144,9 +147,9 @@ class WorkbookBehaviourTest {
         val audio = env.verseChunk(workbook, 1, 1).audio
         val peerEdit = env.db.checkingStatusDao.fetchId(CheckingStatus.PEER_EDIT)
 
-        audio.deleteTake(take)
+        audio.deleteTake(take).saved()
         val deleted = assertNotNull(audio.take(take.id))
-        audio.setChecking(deleted, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum()))
+        audio.setChecking(deleted, TakeCheckingState(CheckingStatus.PEER_EDIT, take.checksum())).saved()
 
         assertEquals(peerEdit, env.take(takeId).checkingFk, "the checking status was not saved")
         assertNotNull(env.take(takeId).deletedTs, "saving the checking status restored the take")
@@ -160,9 +163,9 @@ class WorkbookBehaviourTest {
         val take = env.workbookTake(workbook, 1, 1, takeId)
         val audio = env.verseChunk(workbook, 1, 1).audio
 
-        audio.deleteTake(take)
+        audio.deleteTake(take).saved()
         assertNotNull(env.take(takeId).deletedTs, "the delete was not saved")
-        audio.restoreTake(take)
+        audio.restoreTake(take).saved()
         assertNull(env.take(takeId).deletedTs, "the undo was not saved")
         env.purgeDeletedTakesAsStartupDoes()
 
@@ -177,8 +180,8 @@ class WorkbookBehaviourTest {
         val before = chapter.chunkCount()
         assertTrue(before > 2, "the verse-by-verse project starts with one row per verse")
 
-        chapter.resetSuspend()
-        chapter.addChunkSuspend(twoChunks())
+        chapter.resetSuspend().saved()
+        chapter.addChunkSuspend(twoChunks()).saved()
 
         assertEquals(listOf(1 to 10, 11 to 25), textRanges(chapter))
         assertEquals(2, env.chunkCount(project, 1))

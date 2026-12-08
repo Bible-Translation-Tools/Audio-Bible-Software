@@ -40,8 +40,8 @@ class Chapter(
     override val resources: List<ResourceGroup>,
     override val subtreeResources: List<ResourceMetadata>,
     private val loadChunks: suspend () -> List<Chunk>,
-    private val addChunk: suspend (List<Content>) -> Unit,
-    private val reset: suspend () -> Unit
+    private val addChunk: suspend (List<Content>) -> SaveResult<Unit>,
+    private val reset: suspend () -> SaveResult<Unit>
 ) : BookElement, BookElementContainer, Recordable {
 
     override val contentType: ContentType = ContentType.META
@@ -77,16 +77,24 @@ class Chapter(
 
     var text: String = ""
 
-    suspend fun addChunkSuspend(chunks: List<Content>) = lock.withLockNonCancellable {
-        addChunk(chunks)
-        loadedChunks.value = loadChunks()
-        loaded = true
+    /** Adds [chunks] as the chapter's chunks; the chunks in memory change only when they were saved. */
+    suspend fun addChunkSuspend(chunks: List<Content>): SaveResult<Unit> = lock.withLockNonCancellable {
+        addChunk(chunks).also {
+            if (it is SaveResult.Saved) {
+                loadedChunks.value = loadChunks()
+                loaded = true
+            }
+        }
     }
 
-    suspend fun resetSuspend() = lock.withLockNonCancellable {
-        reset()
-        loadedChunks.value = emptyList()
-        loaded = true
+    /** Deletes the chapter's chunks and their takes; memory changes only when that was saved. */
+    suspend fun resetSuspend(): SaveResult<Unit> = lock.withLockNonCancellable {
+        reset().also {
+            if (it is SaveResult.Saved) {
+                loadedChunks.value = emptyList()
+                loaded = true
+            }
+        }
     }
 
     override val textItem

@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.data.primitives.CheckingStatus
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeCheckingState
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
@@ -42,10 +43,10 @@ class ChapterTranslationBuilder(
      * Compiles all chunks' takes into a single candidate take and compares it with
      * the currently selected take (chapter). If they are matching, the selected take
      * will be returned. Otherwise, the candidate take will be selected and returned.
-     * Throws if the take could not be saved. Runs on [Dispatchers.IO], so it is safe to call from
-     * any thread.
+     * The take comes in the [SaveResult] of saving it. Runs on [Dispatchers.IO], so it is safe to
+     * call from any thread.
      */
-    suspend fun getOrCompile(workbook: Workbook, chapter: Chapter): Take = withContext(Dispatchers.IO) {
+    suspend fun getOrCompile(workbook: Workbook, chapter: Chapter): SaveResult<Take> = withContext(Dispatchers.IO) {
         try {
             val takes = chapter.chunksSuspend()
                 .filter { it.hasSelectedAudio() }
@@ -62,8 +63,9 @@ class ChapterTranslationBuilder(
                 } else {
                     val newTake = newChapterTake(workbook, chapter, compiled)
                     chapter.audio.insertTake(newTake)
+                        .also { if (it !is SaveResult.Saved) newTake.file.delete() }
                 }
-                logger.info("Chapter ${chapter.sort} compiled successfully.")
+                if (result is SaveResult.Saved) logger.info("Chapter ${chapter.sort} compiled successfully.")
                 result
             } finally {
                 // Not suspending, so it runs on cancellation too.

@@ -23,14 +23,14 @@ import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.data.Chunkification
 import java.io.File
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.ProjectFilesAccessor
 import org.bibletranslationtools.otter.common.OTTER_JSON
 import org.bibletranslationtools.otter.common.data.CHUNKIFICATION
 
 class ResetChunks() {
-    suspend fun resetChapter(accessor: ProjectFilesAccessor, chapter: Chapter) = withContext(Dispatchers.IO) {
-        chapter.resetSuspend()
-    }
+    suspend fun resetChapter(accessor: ProjectFilesAccessor, chapter: Chapter): SaveResult<Unit> =
+        withContext(Dispatchers.IO) { chapter.resetSuspend() }
 
     private fun deleteChunkedSourceAudio(accessor: ProjectFilesAccessor, chapter: Chapter) {
         accessor.sourceAudioDir.listFiles()?.forEach {  file ->

@@ -55,6 +55,7 @@ import org.bibletranslationtools.otter.common.persistence.entities.ContentEntity
 import org.bibletranslationtools.otter.common.persistence.entities.CollectionEntity
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
@@ -852,3 +853,9 @@ data class ChapterVerse(val chapter: String, val verses: Int)
 
 /** Verse rows in a chapter: how many exist, and how many the source text filled in. */
 data class VerseCounts(val total: Int, val withText: Int)
+
+/** The value a workbook change saved, failing the test when it was not saved. */
+fun <T> SaveResult<T>.saved(): T = when (this) {
+    is SaveResult.Saved -> value
+    else -> throw AssertionError("the change was not saved: $this")
+}

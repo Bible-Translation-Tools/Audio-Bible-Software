@@ -32,6 +32,8 @@ import org.bibletranslationtools.shared.audio.engine.buildPeakCache
 import kotlin.math.max
 import org.bibletranslationtools.orature.ui.narration.OratureNarrationFactory
 import org.bibletranslationtools.orature.services.OratureProjectEvents
+import org.bibletranslationtools.orature.services.OratureSaveMessages
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.orature.services.OratureWorkbookDataStore
 import org.bibletranslationtools.otter.common.domain.narration.LoadChapterSourceText
 import org.bibletranslationtools.otter.common.domain.project.InitializeProjectFiles
@@ -227,6 +229,7 @@ class OratureNarrationViewModel(
     private val pluginStore: org.bibletranslationtools.orature.plugins.OraturePluginStore by inject()
     private val verseMarkerEditor: OratureVerseMarkerEditor by inject()
     private val navigationLock: org.bibletranslationtools.orature.ui.OratureNavigationLock by inject()
+    private val saveMessages: OratureSaveMessages by inject()
 
     private val _uiState = MutableStateFlow(OratureNarrationUiState())
     val uiState: StateFlow<OratureNarrationUiState> = _uiState.asStateFlow()
@@ -769,14 +772,15 @@ class OratureNarrationViewModel(
         }
         if (allRecorded && (existing == null || existing.isDeleted())) {
             launchLogged(ioDispatcher) {
-                runCatching { n.createChapterTake() }
-                    .onSuccess { chapterTake = it }
+                runCatching { saveMessages.report(n.createChapterTake()) }
+                    .onSuccess { result -> if (result is SaveResult.Saved) chapterTake = result.value }
                     .onFailure { logFailure("creating the chapter take", it) }
             }
         } else if (existing != null && !allRecorded) {
+            // Save-first: the take is forgotten only once its deletion is saved.
             launchLogged {
-                n.deleteChapterTake()
-                chapterTake = null
+                val result = saveMessages.report(n.deleteChapterTake())
+                if (result is SaveResult.Saved && chapterTake == existing) chapterTake = null
             }
         }
     }
@@ -1065,7 +1069,7 @@ class OratureNarrationViewModel(
                 // chapterTakeProperty ?: createChapterTakeWithAudio) — same as launchChapterPlugin.
                 val take = chapterTake ?: withContext(ioDispatcher) {
                     runCatching { n.createChapterTakeWithAudio() }.getOrNull()
-                }
+                }?.let { (saveMessages.report(it) as? SaveResult.Saved)?.value }
                 if (take == null) return@launchLogged // nothing recorded yet to mark
                 chapterTake = take
 
@@ -1119,7 +1123,7 @@ class OratureNarrationViewModel(
                 // (JVM: chapterTakeProperty ?: narration.createChapterTakeWithAudio()).
                 val take = chapterTake ?: withContext(ioDispatcher) {
                     runCatching { n.createChapterTakeWithAudio() }.getOrNull()
-                }
+                }?.let { (saveMessages.report(it) as? SaveResult.Saved)?.value }
                 if (take == null) return@launchLogged // nothing recorded yet to compile
                 chapterTake = take
                 beginPluginOpen()

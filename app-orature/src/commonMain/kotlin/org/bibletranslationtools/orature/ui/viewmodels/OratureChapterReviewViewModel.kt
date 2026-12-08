@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import org.bibletranslationtools.orature.services.OratureSaveMessages
 import org.bibletranslationtools.orature.services.OratureWorkbookDataStore
+import org.bibletranslationtools.shared.ui.failureMessage
 import org.bibletranslationtools.shared.audio.engine.AudioTimeline
 import org.bibletranslationtools.shared.audio.engine.FilePcmSource
 import org.bibletranslationtools.shared.audio.engine.PcmSource
@@ -26,6 +28,7 @@ import org.bibletranslationtools.otter.common.data.audio.BookMarker
 import org.bibletranslationtools.otter.common.data.audio.ChapterMarker
 import org.bibletranslationtools.otter.common.data.audio.VerseMarker
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
+import org.bibletranslationtools.otter.common.data.workbook.SaveResult
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
@@ -114,6 +117,7 @@ class OratureChapterReviewViewModel(
     private val saveAudioAsNewTake: SaveAudioAsNewTake by inject()
     private val pluginStore: OraturePluginStore by inject()
     private val navigationLock: org.bibletranslationtools.orature.ui.OratureNavigationLock by inject()
+    private val saveMessages: OratureSaveMessages by inject()
 
     private val _uiState = MutableStateFlow(OratureChapterReviewUiState())
     val uiState: StateFlow<OratureChapterReviewUiState> = _uiState.asStateFlow()
@@ -199,7 +203,17 @@ class OratureChapterReviewViewModel(
                 val wb = workbookDataStore.activeWorkbook.value ?: error("No active workbook")
                 workbook = wb
                 // Compile (or reuse) the chapter take from the chunk takes (JVM: getOrCompile).
-                val take = chapterTranslationBuilder.getOrCompile(wb, chap)
+                val compiled = chapterTranslationBuilder.getOrCompile(wb, chap)
+                val take = (compiled as? SaveResult.Saved)?.value ?: run {
+                    // Nothing to review without the chapter take: say why in the screen's error state.
+                    logFailure("compiling the chapter take for review", IllegalStateException("Not saved: $compiled"))
+                    _uiState.value = OratureChapterReviewUiState(
+                        hasChapter = true,
+                        isLoading = false,
+                        error = compiled.failureMessage() ?: getString(Res.string.errUnknown)
+                    )
+                    return@launchLogged
+                }
                 val prepared = withContext(Dispatchers.IO) { prepareFromTake(wb, chap, take) }
                 applyPrepared(prepared, chap)
             } catch (e: CancellationException) {
@@ -406,47 +420,46 @@ class OratureChapterReviewViewModel(
             // and the edit never wrapped in an undo action.
             translationVm.setPluginOpen(true)
             navigationLock.lock()
-            // Unlocked in finally: the save below throws if it fails, and the lock must not outlive
-            // a failed or cancelled edit.
+            // Unlocked in finally: the lock must not outlive a failed or cancelled edit.
             try {
                 // Snapshot the selected take into a fresh one for the plugin to edit in place. The
                 // use case does its file work on Dispatchers.IO and saves the new take, selected,
                 // before it returns.
-                val newTake = saveAudioAsNewTake.execute(
-                    workbook = wb,
-                    chapter = chap,
-                    chunk = null,
-                    recordable = chap,
-                    audioFile = existingTake.file
+                val snapshot = saveMessages.report(
+                    saveAudioAsNewTake.execute(
+                        workbook = wb,
+                        chapter = chap,
+                        chunk = null,
+                        recordable = chap,
+                        audioFile = existingTake.file
+                    )
                 )
+                val newTake = (snapshot as? SaveResult.Saved)?.value
 
-                val success = withContext(Dispatchers.IO) {
+                // No snapshot, no edit: the plugin never gets a take the project does not know about.
+                val success = newTake != null && withContext(Dispatchers.IO) {
                     runCatching { launchPlugin(editor, newTake.file, pluginParams(wb, chap)) }.getOrDefault(false)
                 }
 
-                if (success) {
+                if (success && newTake != null) {
                     val action = TakeEditAction(chap.audio, newTake, existingTake).apply {
                         setUndoCallback { reloadFromSelectedTake(chap) }
                         setRedoCallback { reloadFromSelectedTake(chap) }
                     }
-                    actionHistory.execute(action)
-                    onUndoableAction()
-                } else {
-                    chap.audio.selectTake(existingTake)
+                    if (saveMessages.report(actionHistory.execute(action)) is SaveResult.Saved) {
+                        onUndoableAction()
+                    } else {
+                        // A failed save leaves no undo entry, so put the take from before the edit
+                        // back, as when the plugin is cancelled. Main's edit could not fail part way.
+                        saveMessages.report(chap.audio.selectTake(existingTake))
+                    }
+                } else if (newTake != null) {
+                    saveMessages.report(chap.audio.selectTake(existingTake))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logFailure("editing the chapter take in a plugin", e)
-                // A failed save leaves no undo entry, so put the take from before the edit back, as
-                // when the plugin is cancelled. Main's edit could not fail part way.
-                try {
-                    chap.audio.selectTake(existingTake)
-                } catch (e2: CancellationException) {
-                    throw e2
-                } catch (e2: Exception) {
-                    logFailure("restoring the chapter take after a failed edit", e2)
-                }
             } finally {
                 _uiState.value = _uiState.value.copy(isPluginOpen = false)
                 translationVm.setPluginOpen(false)
@@ -569,8 +582,9 @@ class OratureChapterReviewViewModel(
     fun undo() {
         if (!actionHistory.canUndo()) return
         launchLogged {
-            actionHistory.undo()
-            translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
+            if (saveMessages.report(actionHistory.undo()) is SaveResult.Saved) {
+                translationVm.updateChunkUndoRedo(canUndo = actionHistory.canUndo(), canRedo = true)
+            }
             refreshMarkers()
         }
     }
@@ -578,8 +592,9 @@ class OratureChapterReviewViewModel(
     fun redo() {
         if (!actionHistory.canRedo()) return
         launchLogged {
-            actionHistory.redo()
-            translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
+            if (saveMessages.report(actionHistory.redo()) is SaveResult.Saved) {
+                translationVm.updateChunkUndoRedo(canUndo = true, canRedo = actionHistory.canRedo())
+            }
             refreshMarkers()
         }
     }
@@ -717,7 +732,7 @@ class OratureChapterReviewViewModel(
 
 /** A marker edit in the same history as the take edits, so undo and redo keep their order. */
 private class MarkerChange(private val action: IUndoable) : UndoableChange {
-    override suspend fun execute() = action.execute()
-    override suspend fun undo() = action.undo()
-    override suspend fun redo() = action.redo()
+    override suspend fun execute(): SaveResult<Unit> = SaveResult.Saved(action.execute())
+    override suspend fun undo(): SaveResult<Unit> = SaveResult.Saved(action.undo())
+    override suspend fun redo(): SaveResult<Unit> = SaveResult.Saved(action.redo())
 }
