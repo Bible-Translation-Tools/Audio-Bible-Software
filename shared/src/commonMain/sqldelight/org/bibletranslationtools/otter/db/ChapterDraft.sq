@@ -1,7 +1,8 @@
 -- Which chunk layout (draft) is active for a chapter. A rechunk adds the new layout's rows under a new
 -- draft number and makes it active here, keeping the old layout's rows and takes so the rechunk can be
--- undone. A chapter with no row here has only one layout, and all its rows are current: settling a
--- rechunk deletes the inactive layouts and the chapter's row.
+-- undone. A chapter with no row here has only one layout, and all its rows are current. Settling a
+-- rechunk marks the inactive layouts' takes deleted; startup then deletes those layouts and the
+-- chapter's row.
 CREATE TABLE chapter_draft (
     chapter_fk       INTEGER AS kotlin.Int PRIMARY KEY REFERENCES collection_entity(id) ON DELETE CASCADE,
     active_draft     INTEGER AS kotlin.Int NOT NULL
