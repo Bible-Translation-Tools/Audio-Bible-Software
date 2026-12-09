@@ -1,13 +1,11 @@
 package org.bibletranslationtools.otter.common.utils
 
-import io.reactivex.Completable
 import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.rx2.asCoroutineDispatcher
-import kotlinx.coroutines.rx2.rxCompletable
 import kotlinx.coroutines.rx2.rxMaybe
 import kotlinx.coroutines.rx2.rxSingle
 
@@ -26,8 +24,6 @@ private val portDispatcher: CoroutineDispatcher = Schedulers.io().asCoroutineDis
 internal fun <T : Any> portSingle(call: suspend () -> T): Single<T> = rxSingle(portDispatcher) { call() }
 
 internal fun <T : Any> portMaybe(call: suspend () -> T?): Maybe<T> = rxMaybe(portDispatcher) { call() }
-
-internal fun portCompletable(call: suspend () -> Unit): Completable = rxCompletable(portDispatcher) { call() }
 
 internal fun <T : Any> portObservable(call: suspend () -> List<T>): Observable<T> =
     portSingle(call).flattenAsObservable { it }

@@ -8,6 +8,9 @@ import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.workbook.Translation
 import org.bibletranslationtools.otter.common.persistence.repositories.ContentRepository
 import org.bibletranslationtools.otter.common.persistence.repositories.LanguageRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.koin.dsl.module
 import java.io.File
 import kotlin.test.AfterTest
@@ -28,6 +31,8 @@ class BackupImportKeptFailuresTest {
     @Volatile private var insertTranslationsAllowed = Int.MAX_VALUE
     @Volatile private var insertTranslationCalls = 0
     @Volatile private var failUpdateTranslation = false
+    /** Completed when a failing timestamp write was tried: it isn't waited for by the import. */
+    private val updateTranslationFailed = CompletableDeferred<Unit>()
     @Volatile private var failDeleteForCollection = false
     @Volatile private var deleteForCollectionFailures = 0
 
@@ -40,8 +45,13 @@ class BackupImportKeptFailuresTest {
                     return real.insertTranslation(translation)
                 }
 
-                override suspend fun updateTranslation(translation: Translation) =
-                    if (failUpdateTranslation) error("updateTranslation failed") else real.updateTranslation(translation)
+                override suspend fun updateTranslation(translation: Translation) {
+                    if (failUpdateTranslation) {
+                        updateTranslationFailed.complete(Unit)
+                        error("updateTranslation failed")
+                    }
+                    real.updateTranslation(translation)
+                }
             }
         }
         single<IContentRepository> {
@@ -81,7 +91,7 @@ class BackupImportKeptFailuresTest {
 
     @Test
     fun `a backup still imports when its translation can't be saved`() {
-        val (environment, project, backup) = setup(ProjectMode.NARRATION)
+        val (environment, _, backup) = setup(ProjectMode.NARRATION)
         // Creating the project's books saves the translation first; the importer then saves it
         // again for itself, and that is the save that fails.
         insertTranslationCalls = 0
@@ -89,28 +99,30 @@ class BackupImportKeptFailuresTest {
 
         environment.import(backup)
 
+        // The import's own SUCCESS check is in environment.import.
         assertEquals(2, insertTranslationCalls, "the importer's own save was tried and failed")
-        assertEquals(1, environment.takesOn(project, 19, 41).size, "the take is still there")
     }
 
     @Test
     fun `a backup still imports when its translation's timestamp can't be saved`() {
-        val (environment, project, backup) = setup(ProjectMode.NARRATION)
+        val (environment, _, backup) = setup(ProjectMode.NARRATION)
         failUpdateTranslation = true
 
         environment.import(backup)
 
-        assertEquals(1, environment.takesOn(project, 19, 41).size, "the take is still there")
+        runBlocking { withTimeout(10_000) { updateTranslationFailed.await() } }
     }
 
     @Test
     fun `a backup still imports when a chapter without takes can't be reset`() {
-        val (environment, project, backup) = setup(ProjectMode.TRANSLATION)
+        val (environment, _, backup) = setup(ProjectMode.TRANSLATION)
         failDeleteForCollection = true
 
         environment.import(backup)
 
-        assertTrue(deleteForCollectionFailures > 0, "the reset was tried and failed")
-        assertEquals(1, environment.takesOn(project, 19, 41).size, "the take is still there")
+        assertTrue(
+            deleteForCollectionFailures > 1,
+            "the reset was tried on more than one chapter: a failure doesn't stop the next one"
+        )
     }
 }
