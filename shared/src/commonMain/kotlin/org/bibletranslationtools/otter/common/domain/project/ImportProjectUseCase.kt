@@ -18,6 +18,8 @@
  */
 package org.bibletranslationtools.otter.common.domain.project
 
+import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
+import org.bibletranslationtools.otter.common.domain.project.importer.OngoingProjectImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -60,6 +62,7 @@ class ImportProjectUseCase(
     val burritoFactoryProvider: BurritoImporterFactory,
     val rcFactoryProvider: RCImporterFactory,
     val tsFactoryProvider: TsImporterFactory,
+    val rcImporter: OngoingProjectImporter,
     val fileIO: IFileIOFactory,
     val tempFiles: ITempFileProvider,
     private val bundledContent: IBundledContentSource,
@@ -164,6 +167,18 @@ class ImportProjectUseCase(
     /**
      * Get the corresponding importer based on the project format.
      */
+    /**
+     * The installed source edition a resource container [file] was made from, or null when [file]
+     * isn't a resource container. Not called by either app today; kept for the screens still being
+     * ported.
+     */
+    suspend fun getSourceMetadata(file: File): ResourceMetadata? {
+        return when (ProjectFormatIdentifier.getProjectFormat(file)) {
+            ProjectFormat.RESOURCE_CONTAINER -> rcImporter.getSourceMetadata(file)
+            else -> null
+        }
+    }
+
     private fun getImporter(format: ProjectFormat): IProjectImporter {
         val factory: IProjectImporterFactory = when(format) {
             ProjectFormat.BURRITO_WRAPPER,

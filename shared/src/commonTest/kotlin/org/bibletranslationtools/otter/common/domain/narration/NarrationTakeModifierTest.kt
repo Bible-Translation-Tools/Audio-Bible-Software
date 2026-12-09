@@ -1,5 +1,9 @@
 package org.bibletranslationtools.otter.common.domain.narration
 
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
 import io.mockk.every
 import io.mockk.spyk
 import io.reactivex.functions.Consumer
@@ -100,5 +104,50 @@ class NarrationTakeModifierTest {
         NarrationTakeModifier.modifyMetadata(take, listOf(VerseMarker(1, 1, 0), VerseMarker(2, 2, 20_000)))
         delay(500)
         assertEquals(emptyList(), verses(take))
+    }
+
+    @Test
+    fun `a bounce reports modifying audio, then idle`() = runBlocking {
+        val seen = mutableListOf<TaskRunnerStatus>()
+        val collecting = launch(Dispatchers.Unconfined) { NarrationTakeModifier.status.toList(seen) }
+
+        NarrationTakeModifier.modifyAudioDataTask(take(), spyk(source().reader()), listOf(VerseMarker(1, 1, 0)))
+
+        withTimeout(10_000) { while (seen.size < 2) delay(20) }
+        collecting.cancel()
+        assertEquals(listOf(TaskRunnerStatus.MODIFYING_AUDIO, TaskRunnerStatus.IDLE), seen)
+    }
+
+    @Test
+    fun `the waiting form returns once its bounce is written, or at once without a take`() = runBlocking {
+        val take = take()
+
+        withTimeout(10_000) {
+            NarrationTakeModifier.modifyAudioDataTask(take, spyk(source().reader()), listOf(VerseMarker(1, 1, 0)))
+        }
+        assertEquals(listOf(0), verses(take), "the bounce is done when it returns")
+
+        withTimeout(1_000) {
+            NarrationTakeModifier.modifyAudioDataTask(null, spyk(source().reader()), emptyList())
+        }
+    }
+
+    @Test
+    fun `the waiting form returns when a later audio change cancels its bounce`() = runBlocking {
+        val bounceMayStart = CountDownLatch(1)
+        val blocked = spyk(source().reader())
+        every { blocked.open() } answers {
+            bounceMayStart.await(10, TimeUnit.SECONDS)
+            callOriginal()
+        }
+        val waiting = async(Dispatchers.IO) {
+            NarrationTakeModifier.modifyAudioDataTask(take(), blocked, listOf(VerseMarker(1, 1, 0)))
+        }
+        delay(300)
+        assertTrue(waiting.isActive, "it waits for its bounce")
+
+        NarrationTakeModifier.modifyAudioData(take(), spyk(source().reader()), listOf(VerseMarker(1, 1, 0)))
+        withTimeout(10_000) { waiting.await() }
+        bounceMayStart.countDown()
     }
 }

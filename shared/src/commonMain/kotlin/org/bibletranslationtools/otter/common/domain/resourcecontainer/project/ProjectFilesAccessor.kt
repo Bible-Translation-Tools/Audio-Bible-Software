@@ -338,6 +338,17 @@ class ProjectFilesAccessor(
         }
     }
 
+    /**
+     * Writes the book's selected.txt on the IO dispatcher; see [writeSelectedTakesFile].
+     * Cancelling it stops the write while the selected takes are read. Not called by either app
+     * today; kept for the screens still being ported.
+     */
+    suspend fun updateSelectedTakesFile(workbook: Workbook) {
+        withContext(Dispatchers.IO) {
+            writeSelectedTakesFile(workbook, true)
+        }
+    }
+
     suspend fun writeSelectedTakesFile(workbook: Workbook, isBook: Boolean) {
         val selectedTakes = projectDir.resolve(RcConstants.SELECTED_TAKES_FILE)
         selectedTakes.outputStream().use { stream ->

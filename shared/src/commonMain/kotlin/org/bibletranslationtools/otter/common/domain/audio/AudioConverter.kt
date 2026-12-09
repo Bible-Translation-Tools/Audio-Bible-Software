@@ -40,4 +40,41 @@ class AudioConverter() {
         )
         jump3r().run(args)
     }
+
+    fun wavToPcm(wavFile: File, pcmFile: File) {
+        val wavReader = WavFile(wavFile).reader()
+        val pcmWriter = PcmFile(pcmFile).writer(append = false)
+
+        wavReader.use { reader ->
+            pcmWriter.use { writer ->
+                reader.open()
+                val buffer = ByteArray(10240)
+                while (reader.hasRemaining()) {
+                    val written = reader.getPcmBuffer(buffer)
+                    writer.write(buffer, 0, written)
+                }
+            }
+        }
+    }
+
+    fun pcmToWav(pcmFile: File, wavFile: File) {
+        val pcmReader = PcmFile(pcmFile).reader()
+        val wavWriter = WavFile(
+            wavFile,
+            DEFAULT_CHANNELS,
+            DEFAULT_SAMPLE_RATE,
+            DEFAULT_BITS_PER_SAMPLE
+        ).writer(append = false)
+
+        pcmReader.use { reader ->
+            wavWriter.use { writer ->
+                reader.open()
+                val buffer = ByteArray(10240)
+                while (reader.hasRemaining()) {
+                    val written = reader.getPcmBuffer(buffer)
+                    writer.write(buffer, 0, written)
+                }
+            }
+        }
+    }
 }
