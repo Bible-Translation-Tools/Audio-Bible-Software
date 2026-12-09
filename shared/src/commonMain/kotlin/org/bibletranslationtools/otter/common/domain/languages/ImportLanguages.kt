@@ -70,7 +70,7 @@ class ImportLanguages(
     }
 
     private fun updateRx(url: String): Completable {
-        return languageDataSource.fetchLanguageNames(url)
+        return portSingle { languageDataSource.fetchLanguageNames(url) }
             .flatMapCompletable {
                 portCompletable { languageRepo.upsertAll(it) }
             }

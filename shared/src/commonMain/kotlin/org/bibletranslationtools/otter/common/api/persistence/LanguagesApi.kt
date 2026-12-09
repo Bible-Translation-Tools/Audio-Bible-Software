@@ -18,12 +18,11 @@
  */
 package org.bibletranslationtools.otter.common.api.persistence
 
-import io.reactivex.Observable
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import retrofit2.http.GET
 import retrofit2.http.Url
 
 interface LanguagesApi {
     @GET
-    fun fetchLanguages(@Url url: String) : Observable<List<Language>>
+    suspend fun fetchLanguages(@Url url: String): List<Language>
 }

@@ -1,8 +1,8 @@
 package org.bibletranslationtools.otter.common.io.utils
 
 import io.reactivex.Observable
-import io.reactivex.rxkotlin.toObservable
-import org.bibletranslationtools.otter.common.utils.mapNotNull
+import io.reactivex.exceptions.OnErrorNotImplementedException
+import io.reactivex.plugins.RxJavaPlugins
 import java.io.File
 import java.net.URI
 import java.nio.file.Files
@@ -20,24 +20,31 @@ internal fun File.jarUri() = toURI().run { URI("jar:" + scheme, path, null) }
 internal fun Path.createParentDirectories() = parent?.let { Files.createDirectories(it) }
 
 /** Recursively copy a directory, possibly to another [java.nio.file.FileSystem], with per-file filter predicate. */
-internal fun Path.copyDirectoryTo(dest: Path, filter: (String) -> Boolean): Observable<String> {
+internal fun Path.copyDirectoryTo(dest: Path, filter: (String) -> Boolean): List<String> {
     val sourceRoot = toAbsolutePath()
-    val pairsOfFilesToCopy = Files.walk(sourceRoot)
-        .asSequence()
-        .toObservable()
-        .filter { Files.isRegularFile(it) }
-        .mapNotNull { fromFile ->
-            val relativePath = sourceRoot.relativize(fromFile).toString()
-            if (filter(relativePath)) {
-                val toFile = dest.resolve(relativePath)
-                fromFile to toFile
-            } else null
-        }
-        .cache()
+    val pairsOfFilesToCopy = Files.walk(sourceRoot).use { files ->
+        files.asSequence()
+            .filter { Files.isRegularFile(it) }
+            .mapNotNull { fromFile ->
+                val relativePath = sourceRoot.relativize(fromFile).toString()
+                if (filter(relativePath)) {
+                    val toFile = dest.resolve(relativePath)
+                    fromFile to toFile
+                } else null
+            }
+            .toList()
+    }
 
-    pairsOfFilesToCopy.forEach { (fromFile, toFile) ->
-        toFile.createParentDirectories()
-        Files.copy(fromFile, toFile, StandardCopyOption.REPLACE_EXISTING)
+    // Today's outcome, kept until the copy's callers can handle a failure: a failed copy stops
+    // the rest and goes to RxJavaPlugins, as the Rx forEach that did this sent it there, and every
+    // path is still returned.
+    try {
+        pairsOfFilesToCopy.forEach { (fromFile, toFile) ->
+            toFile.createParentDirectories()
+            Files.copy(fromFile, toFile, StandardCopyOption.REPLACE_EXISTING)
+        }
+    } catch (e: Exception) {
+        RxJavaPlugins.onError(OnErrorNotImplementedException(e))
     }
 
     return pairsOfFilesToCopy.map { (_, toFile) -> toFile.toString() }

@@ -297,11 +297,7 @@ class NewSourceImporter(
         directoryProvider
             .newFileReader(source)
             .use { fileReader ->
-                // .blockingSubscribe() was dropped when this file came over from the
-                // pre-KMP branch; it is present at 5003f68. Redundant now that
-                // AndroidZipFileReader copies eagerly, but kept so the call does not
-                // depend on that for correctness.
-                fileReader.copyDirectory("/", targetDir).blockingSubscribe()
+                fileReader.copyDirectory("/", targetDir)
             }
 
         targetDir.walk().forEach {
