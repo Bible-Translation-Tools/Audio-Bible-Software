@@ -75,4 +75,15 @@ class ResourceContainerRepositoryTest {
         assertEquals(ImportResult.LOAD_RC_ERROR, result)
         verify { rc.close() }
     }
+
+    @Test
+    fun `a container that fails to close doesn't change the result`() = runTest {
+        val rc = mockk<ResourceContainer>(relaxed = true)
+        every { rc.close() } throws java.io.IOException("close failed")
+        every { languageDao.fetchBySlug("en") } returns null
+
+        val result = repository.importResourceContainer(rc, mockk(), "en", null)
+
+        assertEquals(ImportResult.LOAD_RC_ERROR, result)
+    }
 }
