@@ -25,7 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -106,6 +108,15 @@ fun OratureSheetTitle(title: String, subtitle: String? = null) {
 @Composable
 fun OratureSheetAction(
     icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    color: Color = OratureColors.RegularText,
+    enabled: Boolean = true
+) = OratureSheetAction(rememberVectorPainter(icon), label, onClick, color, enabled)
+
+@Composable
+fun OratureSheetAction(
+    icon: Painter,
     label: String,
     onClick: () -> Unit,
     color: Color = OratureColors.RegularText,

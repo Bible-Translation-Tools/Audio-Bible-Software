@@ -4,7 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,9 +22,7 @@ import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectGroupUiMode
 import org.bibletranslationtools.orature.ui.viewmodels.WizardUiState
 import org.bibletranslationtools.otter.common.data.primitives.Anthology
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
-import java.io.File
 import java.util.Locale
-import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -94,12 +91,6 @@ class OratureHomeLayoutTest {
                 )
             }
         }
-    }
-
-    private fun DesktopComposeUiTest.snapshot(name: String) {
-        waitForIdle()
-        val file = File("build/ui-snapshots/$name.png").apply { parentFile.mkdirs() }
-        ImageIO.write(captureToImage().toAwtImage(), "png", file)
     }
 
     @Test

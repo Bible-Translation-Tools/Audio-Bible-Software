@@ -75,6 +75,7 @@ object OratureColors {
     val SurfaceSecondary get() = pick(0xFFF2F2F2, 0xFF1F1F1F)     // -wa-surface-secondary
     val SurfaceTertiary get() = pick(0xFFE6E6E6, 0xFF4D4D4D)      // surfaces + standard borders/dividers
     val CardInset get() = pick(0xFFEBF2F8, 0xFF1F1F1F)             // Figma: tinted box inside a card
+    val Highlight get() = pick(0xFFE9F2FE, 0xFF00102E)             // Figma: the row or button in use
     val CardBorder get() = pick(0xFFE1ECF4, 0xFF4D4D4D)            // Figma: list cards and their dividers
     val ControlBorder get() = pick(0xFFD0DEE9, 0x33FFFFFF)         // Figma: icon buttons, fields, chips
     val TextTertiary get() = pick(0xFF999999, 0x99FFFFFF)          // Figma: on-surface/tertiary

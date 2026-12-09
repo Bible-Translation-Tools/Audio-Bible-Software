@@ -137,6 +137,7 @@ fun OratureAudioWorkspace(
     onRecordAgain: (verseIndex: Int) -> Unit,
     onEditVerse: (verseIndex: Int) -> Unit = {},
     onImportVerse: (verseIndex: Int) -> Unit = {},
+    background: Color = OratureColors.WaveformBackground,
     modifier: Modifier = Modifier
 ) {
     var frameTick by remember { mutableLongStateOf(0L) }
@@ -151,7 +152,7 @@ fun OratureAudioWorkspace(
     // the UI language is right-to-left (otherwise marker offsets / scrollbar mirror — the flipped
     // markers bug). The Canvas already draws in absolute coords; this fixes the Compose-layout parts.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-    Column(modifier = modifier.fillMaxSize().background(OratureColors.WaveformBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(background)) {
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
             WaveformArea(
                 waveformProvider = waveformProvider,
@@ -175,6 +176,7 @@ fun OratureAudioWorkspace(
                 onImportVerse = onImportVerse,
                 frameClock = frameClock,
                 frameTick = frameTick,
+                background = background,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
             VolumeBar(volumeProvider = volumeProvider, frameTick = frameTick)
@@ -237,9 +239,10 @@ private fun WaveformArea(
     onImportVerse: (verseIndex: Int) -> Unit,
     frameClock: () -> Long,
     frameTick: Long,
+    background: Color,
     modifier: Modifier
 ) {
-    BoxWithConstraints(modifier = modifier.background(OratureColors.WaveformBackground)) {
+    BoxWithConstraints(modifier = modifier.background(background)) {
         val density = LocalDensity.current
         val widthPx = with(density) { maxWidth.toPx() }
         val framesOnScreen = (waveformSampleRate * 10).coerceAtLeast(1)

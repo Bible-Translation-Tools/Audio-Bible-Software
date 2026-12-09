@@ -536,5 +536,7 @@
     <string name="inProgress">In-progress</string>
     <string name="all">All</string>
     <string name="applyFilter">Apply Filter</string>
+    <string name="narrating">Narrating</string>
+    <string name="ofTotal">of %1$d</string>
     <string name="percentRecorded">%1$d% recorded</string>
 </resources>

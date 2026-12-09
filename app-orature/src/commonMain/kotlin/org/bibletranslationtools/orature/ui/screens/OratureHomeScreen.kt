@@ -59,10 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,6 +97,7 @@ import org.bibletranslationtools.orature.ui.components.BookFilter
 import org.bibletranslationtools.orature.ui.components.OratureBookFilterSheet
 import org.bibletranslationtools.orature.ui.components.OratureBookList
 import org.bibletranslationtools.orature.ui.components.OratureBookSheet
+import org.bibletranslationtools.orature.ui.components.OratureIconButton
 import org.bibletranslationtools.orature.ui.components.OratureEditionChangeDialog
 import org.bibletranslationtools.orature.ui.components.OratureProjectGroupCard
 import org.bibletranslationtools.orature.ui.components.OratureProjectInfoSheet
@@ -368,21 +366,21 @@ private fun OratureProjectsPane(
                 color = OratureColors.RegularText,
                 modifier = Modifier.weight(1f)
             )
-            HeaderAction(
+            OratureIconButton(
                 // Lucide "import": the one Figma icon with no Material counterpart.
                 icon = painterResource(Res.drawable.ic_import),
                 label = stringResource(Res.string.`import`),
-                containerColor = OratureColors.Foreground,
                 contentColor = OratureColors.Primary,
                 border = BorderStroke(1.dp, OratureColors.PrimaryLight),
                 onClick = onImportClick
             )
             if (showNewProject) {
-                HeaderAction(
-                    icon = rememberVectorPainter(Icons.Rounded.Add),
+                OratureIconButton(
+                    icon = Icons.Rounded.Add,
                     label = stringResource(Res.string.newProject),
                     containerColor = OratureColors.Primary,
                     contentColor = OratureColors.OnPrimary,
+                    border = null,
                     onClick = onNewProjectClick
                 )
             }
@@ -423,30 +421,6 @@ private fun OratureProjectsPane(
                 }
             }
         }
-    }
-}
-
-/** A 44dp square icon button in the Projects header (Figma: Header-Import / Header-New-Project). */
-@Composable
-private fun HeaderAction(
-    icon: Painter,
-    label: String,
-    containerColor: Color,
-    contentColor: Color,
-    onClick: () -> Unit,
-    border: BorderStroke? = null
-) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(shape)
-            .background(containerColor)
-            .then(if (border != null) Modifier.border(border, shape) else Modifier)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = label, tint = contentColor)
     }
 }
 
@@ -538,12 +512,9 @@ private fun OratureBookSection(
                         )
                     }
                 }
-                HeaderAction(
-                    icon = rememberVectorPainter(Icons.Rounded.MoreVert),
+                OratureIconButton(
+                    icon = Icons.Rounded.MoreVert,
                     label = stringResource(Res.string.options),
-                    containerColor = OratureColors.Foreground,
-                    contentColor = OratureColors.RegularText,
-                    border = BorderStroke(1.dp, OratureColors.ControlBorder),
                     onClick = { showMenu = true }
                 )
             }
@@ -552,12 +523,9 @@ private fun OratureBookSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 BookSearchField(uiState.bookSearchQuery, onBookSearchQueryChange, Modifier.weight(1f))
-                HeaderAction(
-                    icon = rememberVectorPainter(Icons.Rounded.FilterAlt),
+                OratureIconButton(
+                    icon = Icons.Rounded.FilterAlt,
                     label = stringResource(Res.string.filter),
-                    containerColor = OratureColors.Foreground,
-                    contentColor = OratureColors.RegularText,
-                    border = BorderStroke(1.dp, OratureColors.ControlBorder),
                     onClick = { showFilter = true }
                 )
             }
