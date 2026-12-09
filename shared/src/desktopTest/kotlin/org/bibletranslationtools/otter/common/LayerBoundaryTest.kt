@@ -40,6 +40,12 @@ class LayerBoundaryTest {
 
     private val dataRoot: File = File(commonMainRoot, "data")
 
+    /** Every main source set of :shared: commonMain, desktopMain, androidMain. */
+    private val mainSourceSets: List<File> = run {
+        val src = generateSequence(commonMainRoot) { it.parentFile }.first { it.name == "src" }
+        src.listFiles { dir -> dir.isDirectory && dir.name.endsWith("Main") }.orEmpty().toList()
+    }
+
     private fun dataSources(): List<File> {
         assertTrue(
             dataRoot.isDirectory,
@@ -113,19 +119,22 @@ class LayerBoundaryTest {
     }
 
     /**
-     * The workbook's nodes hold their state in `StateFlow`s and save through the injected
-     * `WorkbookStore`, so no entity exposes a relay any more. What is left is outside the node tree.
+     * RxJava is gone from the build, so this is absolute. It catches an import that comes back with
+     * the dependency, in any main source set.
      */
     @Test
-    fun `data does not depend on RxJava`() {
-        val violations = dataSources().filter { file ->
-            importsOf(file).any { it.startsWith("io.reactivex") || it.startsWith("com.jakewharton.rxrelay2") }
-        }.map { it.pathInData() }.toSet()
+    fun `shared main code does not use RxJava`() {
+        assertTrue(mainSourceSets.size >= 3, "could not locate :shared's main source sets (found $mainSourceSets)")
+        val violations = mainSourceSets.flatMap { set ->
+            set.walkTopDown().filter { it.isFile && it.extension == "kt" }
+                .filter { file -> importsOf(file).any { name -> RX_PACKAGES.any { name.startsWith(it) } } }
+                .map { it.toRelativeString(set.parentFile).replace(File.separatorChar, '/') }
+        }.toSet()
 
         assertRatchet(
-            rule = "data/ must not import RxJava or RxRelay — entities should not name an async library.",
-            why = "While they do, both apps see RxJava through :shared's public API whether they " +
-                "want it or not.",
+            rule = "Main code in :shared must not import RxJava, RxRelay or the Rx coroutine bridge.",
+            why = "The app moved to coroutines. Use suspend functions and Flow, and send an error " +
+                "nothing waits for to UnhandledErrors.",
             expected = emptySet(),
             actual = violations
         )
@@ -154,5 +163,9 @@ class LayerBoundaryTest {
             ),
             actual = violations
         )
+    }
+
+    private companion object {
+        val RX_PACKAGES = listOf("io.reactivex", "com.jakewharton.rxrelay2", "kotlinx.coroutines.rx2")
     }
 }

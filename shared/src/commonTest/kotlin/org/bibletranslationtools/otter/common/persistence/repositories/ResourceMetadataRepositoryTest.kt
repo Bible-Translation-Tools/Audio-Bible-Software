@@ -1,8 +1,6 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import io.mockk.*
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.persistence.database.dao.DaoProvider
 import org.bibletranslationtools.otter.common.data.primitives.Language
@@ -37,8 +35,6 @@ class ResourceMetadataRepositoryTest {
 
     @BeforeTest
     fun setup() {
-        mockkStatic(Schedulers::class)
-        every { Schedulers.io() } returns Schedulers.trampoline()
 
         every { db.resourceMetadataDao } returns resourceMetadataDao
         every { db.languageDao } returns languageDao

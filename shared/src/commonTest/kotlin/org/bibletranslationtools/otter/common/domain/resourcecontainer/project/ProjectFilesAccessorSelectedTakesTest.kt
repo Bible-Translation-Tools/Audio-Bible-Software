@@ -1,5 +1,6 @@
 package org.bibletranslationtools.otter.common.domain.resourcecontainer.project
 
+import org.bibletranslationtools.otter.common.utils.UnhandledErrors
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CompletableDeferred
 import java.time.LocalDate
@@ -15,8 +16,6 @@ import org.bibletranslationtools.otter.common.api.io.zip.IFileWriter
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.reactivex.functions.Consumer
-import io.reactivex.plugins.RxJavaPlugins
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
 import org.bibletranslationtools.otter.common.data.primitives.Collection
@@ -32,19 +31,19 @@ import kotlin.test.assertTrue
 
 class ProjectFilesAccessorSelectedTakesTest {
 
-    private val previousErrorHandler: Consumer<in Throwable>? = RxJavaPlugins.getErrorHandler()
+    private val previousErrorHandler: ((Throwable) -> Unit)? = UnhandledErrors.handler
     private val reported = mutableListOf<Throwable>()
 
     @AfterTest
     fun restoreErrorHandler() {
-        RxJavaPlugins.setErrorHandler(previousErrorHandler)
+        UnhandledErrors.handler = previousErrorHandler
     }
 
-    // Kept (a dropped error): a failure reading the selected takes is logged and sent to the
-    // global Rx handler, and the caller sees success with selected.txt left empty.
+    // Kept (a dropped error): a failure reading the selected takes is logged and sent to
+    // UnhandledErrors, and the caller sees success with selected.txt left empty.
     @Test
     fun `a failure reading the selected takes leaves selected txt empty and doesn't reach the caller`() = runTest {
-        RxJavaPlugins.setErrorHandler { reported.add(it) }
+        UnhandledErrors.handler = { reported.add(it) }
         val projectDir = Files.createTempDirectory("selected-takes").toFile().apply { deleteOnExit() }
         File(projectDir, RcConstants.SELECTED_TAKES_FILE).parentFile.mkdirs()
         val directoryProvider = mockk<IDirectoryProvider>(relaxed = true) {
@@ -88,11 +87,11 @@ class ProjectFilesAccessorSelectedTakesTest {
         return mockk<Workbook>(relaxed = true) { every { this@mockk.target } returns target }
     }
 
-    // Kept: a failure forming a path stops the file there, is sent to the global Rx handler, and
+    // Kept: a failure forming a path stops the file there, is sent to UnhandledErrors, and
     // doesn't reach the caller.
     @Test
     fun `a failure forming a path keeps the paths before it and doesn't reach the caller`() = runTest {
-        RxJavaPlugins.setErrorHandler { reported.add(it) }
+        UnhandledErrors.handler = { reported.add(it) }
         val failure = IllegalStateException("no file")
         // The takes are read (and filtered by file name) before any path is formed, so it fails
         // only on its second look.
@@ -105,11 +104,11 @@ class ProjectFilesAccessorSelectedTakesTest {
         assertTrue(generateSequence(reported.single()) { it.cause }.any { it === failure }, "reported: $reported")
     }
 
-    // Kept: through the writer a backup uses, a failed write stops the file there, is sent to the
-    // global Rx handler, and doesn't reach the caller.
+    // Kept: through the writer a backup uses, a failed write stops the file there, is sent to
+    // UnhandledErrors, and doesn't reach the caller.
     @Test
     fun `a failed write keeps the lines before it and doesn't reach the caller`() = runTest {
-        RxJavaPlugins.setErrorHandler { reported.add(it) }
+        UnhandledErrors.handler = { reported.add(it) }
         val failure = IOException("disk full")
         val written = StringWriter()
         val writer = object : BufferedWriter(written) {
@@ -131,7 +130,7 @@ class ProjectFilesAccessorSelectedTakesTest {
     // Kept: an error that isn't an Exception, reading the takes, is handled like any other failure.
     @Test
     fun `an Error reading the selected takes is reported, not thrown`() = runTest {
-        RxJavaPlugins.setErrorHandler { reported.add(it) }
+        UnhandledErrors.handler = { reported.add(it) }
         val failure = NotImplementedError("chapters")
         val target = mockk<Book>(relaxed = true) { coEvery { chapters() } throws failure }
         val workbook = mockk<Workbook>(relaxed = true) { every { this@mockk.target } returns target }

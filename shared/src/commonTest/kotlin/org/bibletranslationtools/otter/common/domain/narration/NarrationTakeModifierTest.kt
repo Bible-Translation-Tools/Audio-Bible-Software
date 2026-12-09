@@ -1,13 +1,12 @@
 package org.bibletranslationtools.otter.common.domain.narration
 
+import org.bibletranslationtools.otter.common.utils.UnhandledErrors
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import io.mockk.every
 import io.mockk.spyk
-import io.reactivex.functions.Consumer
-import io.reactivex.plugins.RxJavaPlugins
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -34,12 +33,12 @@ import kotlin.test.assertTrue
 class NarrationTakeModifierTest {
 
     private val frames = 44_100
-    private val previousErrorHandler: Consumer<in Throwable>? = RxJavaPlugins.getErrorHandler()
+    private val previousErrorHandler: ((Throwable) -> Unit)? = UnhandledErrors.handler
 
     @AfterTest
     fun leaveIdle() {
         NarrationTakeModifier.modifyAudioData(null, spyk(source().reader()), emptyList())
-        RxJavaPlugins.setErrorHandler(previousErrorHandler)
+        UnhandledErrors.handler = previousErrorHandler
     }
 
     private fun source(): AudioFile {
@@ -86,14 +85,14 @@ class NarrationTakeModifierTest {
         awaitVerses(take, listOf(0, 20_000))
     }
 
-    // Kept: a failed bounce reaches the global Rx handler and never returns to idle, so a marker
+    // Kept: a failed bounce reaches UnhandledErrors and never returns to idle, so a marker
     // update made after it waits for the next audio change.
     @Test
     fun `a failed bounce goes to the global handler and leaves marker updates waiting`() = runBlocking {
         val take = take()
         val failure = IllegalStateException("can't read the chapter")
         val reported = CompletableDeferred<Throwable>()
-        RxJavaPlugins.setErrorHandler { reported.complete(it) }
+        UnhandledErrors.handler = { reported.complete(it) }
         val reader = spyk(source().reader())
         every { reader.open() } throws failure
 

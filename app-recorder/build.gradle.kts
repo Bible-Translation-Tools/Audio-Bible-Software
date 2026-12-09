@@ -54,7 +54,7 @@ kotlin {
         val commonMain by getting {
             dependencies {
                 // Backend + shared render/resources. `api` in :shared re-exports the
-                // backend libs (RxJava, Koin, coroutines, serialization, Compose
+                // backend libs (Koin, coroutines, serialization, Compose
                 // resources, datastore, filekit…), so they're available here transitively.
                 api(projects.shared)
 
