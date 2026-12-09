@@ -378,8 +378,7 @@ class OngoingProjectImporter(
             logger.error("Error in importInProgressFiles, project: $derivedProject, manifestProject: $manifestProject")
             logger.error("metadata: $metadata, sourceMetadata: ${sourceCollection.resourceContainer}")
             logger.error("sourceCollection: $sourceCollection", e)
-            // The import goes on without them, as it did when the Rx call sent this error to the
-            // global error handler. See "dropped errors" in the migration plan.
+            throw e
         }
 
         translation.modifiedTs = LocalDateTime.now()
