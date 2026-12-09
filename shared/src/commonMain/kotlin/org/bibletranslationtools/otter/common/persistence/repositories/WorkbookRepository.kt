@@ -18,15 +18,13 @@
  */
 package org.bibletranslationtools.otter.common.persistence.repositories
 
-import io.reactivex.Maybe
-import io.reactivex.Observable
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.rx2.awaitSingleOrNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.data.primitives.Collection
@@ -73,9 +71,6 @@ import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import org.bibletranslationtools.otter.common.utils.portMaybe
-import org.bibletranslationtools.otter.common.utils.portObservable
-import org.bibletranslationtools.otter.common.utils.portSingle
 
 class WorkbookRepository(
     private val directoryProvider: IDirectoryProvider,
@@ -106,6 +101,9 @@ class WorkbookRepository(
     )
 
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    /** Where [ensureTranslation] runs: nothing waits for it, as nothing waited for its subscribe(). */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** The open workbooks, by source and target book collection ids: one live copy per project. */
     private val open = ConcurrentHashMap<Pair<Int, Int>, Workbook>()
@@ -159,18 +157,24 @@ class WorkbookRepository(
     /**
      * Creates the source-to-target translation row if it is missing, in the background, as main's
      * workbook did on open. Startup and project creation normally make it; this repairs a project
-     * opened without one.
+     * opened without one. Nothing waits for it, and a failure is only logged.
      */
     private fun ensureTranslation(source: Language, target: Language) {
-        portSingle { db.getTranslation(source, target) }
-            .map { it.id }
-            .onErrorResumeNext {
-                portSingle { db.insertTranslation(Translation(source = source, target = target, modifiedTs = LocalDateTime.now())) }
-            }
-            .subscribeOn(Schedulers.io())
-            .subscribe({}, { e ->
+        background.launch {
+            try {
+                try {
+                    db.getTranslation(source, target)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    db.insertTranslation(Translation(source = source, target = target, modifiedTs = LocalDateTime.now()))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
                 logger.error("Error ensuring the translation, source: $source, target: $target", e)
-            })
+            }
+        }
     }
 
     override suspend fun closeWorkbook(workbook: Workbook) = withContext(NonCancellable) {
@@ -186,56 +190,47 @@ class WorkbookRepository(
         open.filterKeys { (_, target) -> target == projectBookId }.values.forEach { closeWorkbook(it) }
     }
 
-    private fun getProjectsRx(): Single<List<Workbook>> {
-        return portSingle { db.getDerivedProjects() }
-            .map { projects ->
-                projects.filter {
-                    it.resourceContainer?.type == ContainerType.Book
-                }
-            }
-            .flattenAsObservable { it }
-            .flatMapMaybe(::getWorkbookRx)
-            .toList()
-    }
-
-    private fun getProjectsRx(translation: Translation): Single<List<Workbook>> {
-        return portSingle { db.getDerivedProjects() }
-            .map { projects ->
-                projects
-                    .filter { it.resourceContainer?.type == ContainerType.Book }
-                    .filter { it.resourceContainer?.language == translation.target }
-                    .filter {
-                        val sourceProject = portMaybe { db.getSourceProject(it) }.blockingGet()
-                        sourceProject.resourceContainer?.language == translation.source
-                    }
-            }
-            .flattenAsObservable { it }
-            .flatMapMaybe(::getWorkbookRx)
-            .toList()
-    }
-
-    private fun getWorkbookRx(project: Collection): Maybe<Workbook> {
-        return portMaybe { db.getSourceProject(project) }
-            .map { sourceProject ->
-                get(sourceProject, project)
-            }
-    }
-
     override suspend fun getSoftDeletedTakes(book: Book): List<ModelTake> {
         return db.getSoftDeletedTakes(book.resourceMetadata, book.slug)
     }
 
     override suspend fun getProjects(): List<Workbook> {
-        return getProjectsRx().await()
+        val projects = db.getDerivedProjects()
+            .filter { it.resourceContainer?.type == ContainerType.Book }
+        return workbooksFor(projects)
     }
 
+    /**
+     * A project whose source can't be found fails the whole call with a NullPointerException, as
+     * it did when the Rx version read a missing source as null.
+     */
     override suspend fun getProjects(translation: Translation): List<Workbook> {
-        return getProjectsRx(translation).await()
+        val projects = db.getDerivedProjects()
+            .filter { it.resourceContainer?.type == ContainerType.Book }
+            .filter { it.resourceContainer?.language == translation.target }
+            .filter { db.getSourceProject(it)!!.resourceContainer?.language == translation.source }
+        return workbooksFor(projects)
     }
 
-    override suspend fun getWorkbook(project: Collection): Workbook? {
-        return getWorkbookRx(project).awaitSingleOrNull()
+    /**
+     * The workbooks for [projects], opened at the same time, as flatMapMaybe did; a project
+     * without a source is left out. They come back in [projects]' order, where Rx gave them in the
+     * order they finished.
+     */
+    private suspend fun workbooksFor(projects: List<Collection>): List<Workbook> = withContext(Dispatchers.IO) {
+        projects
+            .map { async { workbookFor(it) } }
+            .awaitAll()
+            .filterNotNull()
     }
+
+    override suspend fun getWorkbook(project: Collection): Workbook? = withContext(Dispatchers.IO) {
+        workbookFor(project)
+    }
+
+    /** Opening a workbook runs blocking queries; callers run this on the io dispatcher. */
+    private suspend fun workbookFor(project: Collection): Workbook? =
+        db.getSourceProject(project)?.let { sourceProject -> get(sourceProject, project) }
 
     private fun book(bookCollection: Collection, writer: WorkbookWriter): Book {
         val resourceMetadata = bookCollection.resourceContainer
@@ -378,7 +373,7 @@ class WorkbookRepository(
         val content = contentStub(chunk.contentRaw)
         return constructResourceGroups(
             resourceMetadataList = db.getResourceMetadata(content),
-            getResourceContents = { portObservable { db.getResources(content, it) } },
+            getResourceContents = { db.getResources(content, it) },
             writer = writer
         )
     }
@@ -388,19 +383,19 @@ class WorkbookRepository(
         writer: WorkbookWriter
     ) = constructResourceGroups(
         resourceMetadataList = db.getResourceMetadata(collection),
-        getResourceContents = { portObservable { db.getResources(collection, it) } },
+        getResourceContents = { db.getResources(collection, it) },
         writer = writer
     )
 
     private fun constructResourceGroups(
         resourceMetadataList: List<ResourceMetadata>,
-        getResourceContents: (ResourceMetadata) -> Observable<Content>,
+        getResourceContents: suspend (ResourceMetadata) -> List<Content>,
         writer: WorkbookWriter
     ): List<ResourceGroup> {
         return resourceMetadataList.map {
             ResourceGroup(it) {
                 withContext(Dispatchers.IO) {
-                    getResourceContents(it).toList().await()
+                    getResourceContents(it)
                         .contentsToResources(it.identifier, writer)
                 }
             }
