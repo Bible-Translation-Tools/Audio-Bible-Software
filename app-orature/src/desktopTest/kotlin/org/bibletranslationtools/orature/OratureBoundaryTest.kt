@@ -164,8 +164,8 @@ class OratureBoundaryTest {
     }
 
     /**
-     * Main code reaches RxJava only where :shared still makes it. This checks imports, so a call on
-     * an Rx type that needs no import (a `blockingGet()` on a repository's result) is not caught.
+     * RxJava is gone from the build, so this holds absolutely. It catches an import that comes back
+     * with the dependency.
      */
     @Test
     fun `main code does not use RxJava`() {
