@@ -248,8 +248,10 @@ class NewSourceImporter(
         fingerprint: EditionFingerprint?
     ): Single<ImportResult> {
         val container = placed.container
+        // Read here, not in the bridge, so a broken manifest still fails the caller's Single.create.
+        val languageSlug = container.manifest.dublinCore.language.identifier
         return portSingle { resourceContainerRepository
-            .importResourceContainer(container, tree, container.manifest.dublinCore.language.identifier, fingerprint) }
+            .importResourceContainer(container, tree, languageSlug, fingerprint) }
             .doOnEvent { result, err ->
                 if (err != null) {
                     logger.error("Error in importFromInternalDirectory importing rc, file: ${placed.rcFile}", err)
