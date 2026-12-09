@@ -1,5 +1,6 @@
 package org.bibletranslationtools.shared.di.koin
 
+import org.bibletranslationtools.otter.common.domain.narration.PcmTakeTransformer
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeBookEdition
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeProjectEdition
 import org.bibletranslationtools.otter.common.initialization.RefreshBundledSources
@@ -16,6 +17,9 @@ import org.bibletranslationtools.otter.common.domain.audio.WriteTakeMarkers
 import org.bibletranslationtools.otter.common.domain.collections.CreateProject
 import org.bibletranslationtools.otter.common.domain.collections.CreateTranslation
 import org.bibletranslationtools.otter.common.domain.collections.DeleteProject
+import org.bibletranslationtools.otter.common.domain.collections.DeleteTranslation
+import org.bibletranslationtools.otter.common.domain.collections.UpdateProject
+import org.bibletranslationtools.otter.common.domain.collections.UpdateTranslation
 import org.bibletranslationtools.otter.common.domain.content.ChapterTranslationBuilder
 import org.bibletranslationtools.otter.common.domain.content.ConcatenateAudio
 import org.bibletranslationtools.otter.common.domain.content.CreateChunks
@@ -80,8 +84,11 @@ val implicitCommonModule = module {
     single<IWaveFileCreator> { WaveFileCreator() }
 
     // Collections
+    factoryOf(::DeleteTranslation)
     factoryOf(::CreateTranslation)
     factoryOf(::CreateProject)
+    factoryOf(::UpdateTranslation)
+    factoryOf(::UpdateProject)
     factoryOf(::DeleteProject)
 
     // Audio
@@ -153,6 +160,7 @@ val implicitCommonModule = module {
     factoryOf(::ProjectCompletionStatus)
 
     // Narration
+    factoryOf(::PcmTakeTransformer)
     factoryOf(::AudioFileUtils)
     factoryOf(::SplitAudioOnCues)
     // Explicit for the same reason as OpenWorkbook above: it takes a defaulted ioDispatcher.
