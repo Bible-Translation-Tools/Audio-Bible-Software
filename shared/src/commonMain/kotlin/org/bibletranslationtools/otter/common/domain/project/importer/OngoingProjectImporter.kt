@@ -373,13 +373,15 @@ class OngoingProjectImporter(
             projectFilesAccessor
         )
 
-        projectFilesAccessor.copyInProgressNarrationFiles(fileReader, manifestProject)
-            .doOnError { e ->
-                logger.error("Error in importInProgressFiles, project: $derivedProject, manifestProject: $manifestProject")
-                logger.error("metadata: $metadata, sourceMetadata: ${sourceCollection.resourceContainer}")
-                logger.error("sourceCollection: $sourceCollection", e)
-            }
-            .blockingSubscribe()
+        try {
+            projectFilesAccessor.copyInProgressNarrationFiles(fileReader, manifestProject)
+        } catch (e: Exception) {
+            logger.error("Error in importInProgressFiles, project: $derivedProject, manifestProject: $manifestProject")
+            logger.error("metadata: $metadata, sourceMetadata: ${sourceCollection.resourceContainer}")
+            logger.error("sourceCollection: $sourceCollection", e)
+            // The import goes on without them, as it did when the Rx call sent this error to the
+            // global error handler. See "dropped errors" in the migration plan.
+        }
 
         translation.modifiedTs = LocalDateTime.now()
         languageRepository.updateTranslation(translation).subscribe()
@@ -558,26 +560,27 @@ class OngoingProjectImporter(
         // in the project. It comes in as a new take, renumbered if its number is taken.
         val staging = File(directoryProvider.tempDirectory, "take-import-${UUID.randomUUID()}").apply { mkdirs() }
         try {
-            projectFilesAccessor.copyTakeFiles(fileReader, manifestProject, ::takeCopyFilter, destination = staging)
-                .doOnError { e ->
-                    logger.error("Error in importTakes, project: $project, manifestProject: $manifestProject")
-                    logger.error("metadata: $metadata, sourceMetadata: $sourceMetadata")
-                    logger.error("sourceCollection: $sourceCollection", e)
-                }
-                // blockingForEach rethrows, so a take that can't be placed fails the import. A
-                // blockingSubscribe with no error handler sent the exception to the uncaught-
-                // exception log instead: the remaining takes were dropped and the import still
-                // reported SUCCESS.
-                .blockingForEach { staged ->
-                    insertTake(
-                        staged.file,
-                        staged.root,
-                        projectFilesAccessor.audioDir,
-                        collectionForTakes,
-                        sourceMetadata,
-                        takesInSelectedFile
-                    )
-                }
+            val stagedTakes = try {
+                projectFilesAccessor.copyTakeFiles(fileReader, manifestProject, ::takeCopyFilter, destination = staging)
+            } catch (e: Exception) {
+                logger.error("Error in importTakes, project: $project, manifestProject: $manifestProject")
+                logger.error("metadata: $metadata, sourceMetadata: $sourceMetadata")
+                logger.error("sourceCollection: $sourceCollection", e)
+                throw e
+            }
+            // A take that can't be placed fails the import. (A blockingSubscribe with no error
+            // handler once sent the exception to the uncaught-exception log instead: the remaining
+            // takes were dropped and the import still reported SUCCESS.)
+            stagedTakes.forEach { staged ->
+                insertTake(
+                    staged.file,
+                    staged.root,
+                    projectFilesAccessor.audioDir,
+                    collectionForTakes,
+                    sourceMetadata,
+                    takesInSelectedFile
+                )
+            }
         } finally {
             staging.deleteRecursively()
         }
@@ -1033,7 +1036,7 @@ class OngoingProjectImporter(
         )
         val fileName = fileNamer.generateName(1, AudioFileFormat.WAV)
         val filesToCompile = takeFiles.sortedBy { parseNumbers(it.name)!!.contentSignature.verse } // sort by verse order
-        val compiled = concatAudioUseCase.execute(filesToCompile, includeMarkers = true).blockingGet()
+        val compiled = concatAudioUseCase.execute(filesToCompile, includeMarkers = true)
         val chapterFile = takeFiles.first().parentFile.resolve(fileName)
             .apply {
                 createNewFile()

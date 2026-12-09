@@ -23,6 +23,7 @@ import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.rx2.rxCompletable
 import kotlinx.coroutines.rx2.rxSingle
 import org.bibletranslationtools.otter.common.api.io.zip.IFileWriter
 import org.slf4j.LoggerFactory
@@ -232,9 +233,7 @@ class SourceProjectExporter(
             val metadata = AudioExporter.ExportMetadata(
                 license, contributors, cues
             )
-            audioExporter
-                .exportMp3(take.file, exportPath, metadata)
-                .subscribeOn(Schedulers.io())
+            rxCompletable(Dispatchers.IO) { audioExporter.exportMp3(take.file, exportPath, metadata) }
         }
     }
 

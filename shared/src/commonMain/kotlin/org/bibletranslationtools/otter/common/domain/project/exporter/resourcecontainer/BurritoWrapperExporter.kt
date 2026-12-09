@@ -5,6 +5,7 @@ import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.rx2.rxCompletable
 import kotlinx.coroutines.rx2.rxSingle
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
 import org.bibletranslationtools.otter.common.data.AppInfo
@@ -555,7 +556,9 @@ class BurritoWrapperExporter(
                             markers = cues
                         )
 
-                        audioExporter.exportMp3(audioFile, mp3File, metadata).blockingAwait()
+                        rxCompletable(Dispatchers.Unconfined) {
+                            audioExporter.exportMp3(audioFile, mp3File, metadata)
+                        }.blockingAwait()
                         convertedFiles.add(mp3File)
                     } else {
                         // Unsupported conversion, use original
