@@ -28,7 +28,9 @@ class NioDirectoryFileReader(
     ): List<String> {
         val sourcePath = getAbsolutePath(source)
         val destPath = destinationDirectory.toPath()
-        return sourcePath.copyDirectoryTo(destPath, filter)
+        val copy = sourcePath.copyDirectoryTo(destPath, filter)
+        copy.walkError?.let { throw it }
+        return copy.paths
     }
 
     override fun list(directory: String): Sequence<String> {

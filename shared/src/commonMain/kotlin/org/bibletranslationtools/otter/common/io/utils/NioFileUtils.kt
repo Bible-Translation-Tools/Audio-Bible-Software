@@ -19,35 +19,59 @@ internal fun File.jarUri() = toURI().run { URI("jar:" + scheme, path, null) }
 /** If this file's parent directories don't exist, create them. */
 internal fun Path.createParentDirectories() = parent?.let { Files.createDirectories(it) }
 
-/** Recursively copy a directory, possibly to another [java.nio.file.FileSystem], with per-file filter predicate. */
-internal fun Path.copyDirectoryTo(dest: Path, filter: (String) -> Boolean): List<String> {
+/**
+ * What [copyDirectoryTo] copied: the destination [paths], and the error that stopped the walk
+ * partway, if one did. The files found before it are copied either way.
+ */
+internal class DirectoryCopy(val paths: List<String>, val walkError: Exception?)
+
+/**
+ * Recursively copy a directory, possibly to another [java.nio.file.FileSystem], with per-file filter predicate.
+ *
+ * Keeps the outcomes of the Rx version this replaced until its callers can handle failures:
+ * - A walk that cannot start throws.
+ * - A failed copy stops the rest and goes to RxJavaPlugins, as the Rx forEach that copied sent it
+ *   there; every path found is still returned.
+ * - A walk that fails partway goes to RxJavaPlugins too (unless a copy already failed) and comes
+ *   back as [DirectoryCopy.walkError]: readers threw it, because their callers subscribed, and the
+ *   zip writer, whose callers never did, did not.
+ */
+internal fun Path.copyDirectoryTo(dest: Path, filter: (String) -> Boolean): DirectoryCopy {
     val sourceRoot = toAbsolutePath()
-    val pairsOfFilesToCopy = Files.walk(sourceRoot).use { files ->
-        files.asSequence()
-            .filter { Files.isRegularFile(it) }
-            .mapNotNull { fromFile ->
-                val relativePath = sourceRoot.relativize(fromFile).toString()
-                if (filter(relativePath)) {
-                    val toFile = dest.resolve(relativePath)
-                    fromFile to toFile
-                } else null
-            }
-            .toList()
+    val pairsOfFilesToCopy = mutableListOf<Pair<Path, Path>>()
+    val walkError = Files.walk(sourceRoot).use { files ->
+        try {
+            files.asSequence()
+                .filter { Files.isRegularFile(it) }
+                .mapNotNull { fromFile ->
+                    val relativePath = sourceRoot.relativize(fromFile).toString()
+                    if (filter(relativePath)) {
+                        val toFile = dest.resolve(relativePath)
+                        fromFile to toFile
+                    } else null
+                }
+                .forEach(pairsOfFilesToCopy::add)
+            null
+        } catch (e: Exception) {
+            e
+        }
     }
 
-    // Today's outcome, kept until the copy's callers can handle a failure: a failed copy stops
-    // the rest and goes to RxJavaPlugins, as the Rx forEach that did this sent it there, and every
-    // path is still returned.
+    var copyFailed = false
     try {
         pairsOfFilesToCopy.forEach { (fromFile, toFile) ->
             toFile.createParentDirectories()
             Files.copy(fromFile, toFile, StandardCopyOption.REPLACE_EXISTING)
         }
     } catch (e: Exception) {
+        copyFailed = true
         RxJavaPlugins.onError(OnErrorNotImplementedException(e))
     }
+    if (walkError != null && !copyFailed) {
+        RxJavaPlugins.onError(OnErrorNotImplementedException(walkError))
+    }
 
-    return pairsOfFilesToCopy.map { (_, toFile) -> toFile.toString() }
+    return DirectoryCopy(pairsOfFilesToCopy.map { (_, toFile) -> toFile.toString() }, walkError)
 }
 
 /** Copy a File, possibly to another [java.nio.file.FileSystem] */

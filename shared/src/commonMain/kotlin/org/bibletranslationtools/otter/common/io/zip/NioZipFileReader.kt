@@ -37,6 +37,8 @@ class NioZipFileReader(
     ): List<String> {
         val sourcePath = fileSystem.getPath(source)
         val destPath = destinationDirectory.toPath()
-        return sourcePath.copyDirectoryTo(destPath, filter)
+        val copy = sourcePath.copyDirectoryTo(destPath, filter)
+        copy.walkError?.let { throw it }
+        return copy.paths
     }
 }

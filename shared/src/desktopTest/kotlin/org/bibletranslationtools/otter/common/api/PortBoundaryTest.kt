@@ -95,7 +95,11 @@ class PortBoundaryTest {
     fun `ports do not depend on RxJava`() = assertNoImportMatching(
         forbidden = "RxJava",
         rationale = "declare ports with suspend functions and Flow; Rx stays inside implementations."
-    ) { it.startsWith("io.reactivex") || it.startsWith("kotlinx.coroutines.rx2") }
+    ) {
+        it.startsWith("io.reactivex") ||
+            it.startsWith("kotlinx.coroutines.rx2") ||
+            it.startsWith("com.jakewharton.rxrelay2")
+    }
 
     /**
      * The inner layers must not depend on a UI framework.
