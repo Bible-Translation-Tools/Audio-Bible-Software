@@ -1,5 +1,6 @@
 package org.bibletranslationtools.otter.integration
 
+import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
@@ -101,7 +102,7 @@ class ImportIntoExistingProjectTest {
         val imported = environment.withEntryReplaced(backup, entry, "imported recording".toByteArray())
         val callback = Recording()
 
-        assertEquals(ImportResult.SUCCESS, environment.importer.import(imported, callback).blockingGet())
+        assertEquals(ImportResult.SUCCESS, runBlocking { environment.importer.import(imported, callback) })
 
         assertEquals(false, callback.asked, "nothing to ask: nothing is replaced")
         assertEquals(Triple(true, 1, 0), callback.takes)
@@ -113,7 +114,7 @@ class ImportIntoExistingProjectTest {
         val (environment, _, backup) = setup()
         val callback = Recording()
 
-        environment.importer.import(backup, callback).blockingGet()
+        runBlocking { environment.importer.import(backup, callback) }
 
         assertEquals(Triple(true, 0, 1), callback.takes)
     }
@@ -140,7 +141,7 @@ class ImportIntoExistingProjectTest {
             }
         }
 
-        environment.importer.import(backup, callback).blockingGet()
+        runBlocking { environment.importer.import(backup, callback) }
 
         val opened = assertNotNull(openedDuringImport, "the importer did not report the takes")
         assertTrue(opened.isClosed, "a copy built from a half-merged project stayed open")

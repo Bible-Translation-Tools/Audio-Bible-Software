@@ -125,7 +125,7 @@ class OngoingProjectImporter(
     /** The book (target collection) of the project already here, whose workbook the import closes. */
     private var existingProjectBookId: Int? = null
 
-    override fun import(
+    override fun importRx(
         file: File,
         callback: ProjectImporterCallback?,
         options: ImportOptions?
@@ -241,16 +241,6 @@ class OngoingProjectImporter(
             } finally {
                 fileStreamMap.values.forEach { it.close() }
             }
-        }
-    }
-
-    fun getSourceMetadata(resourceContainer: File): Maybe<ResourceMetadata> {
-        return Maybe.fromCallable {
-            val manifest: Manifest = ResourceContainer.load(resourceContainer).use { it.manifest }
-            val manifestSources = manifest.dublinCore.source.toSet()
-            val manifestProject = manifest.projects.single()
-            val sourceCollection = findSourceCollection(manifestSources, manifestProject)
-            sourceCollection.resourceContainer
         }
     }
 

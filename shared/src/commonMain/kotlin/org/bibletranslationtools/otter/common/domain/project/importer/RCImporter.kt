@@ -20,6 +20,9 @@ package org.bibletranslationtools.otter.common.domain.project.importer
 
 import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.ImportResult
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
@@ -37,7 +40,16 @@ abstract class RCImporter(
     private var next: RCImporter? = null
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    abstract override fun import(
+    final override suspend fun import(
+        file: File,
+        callback: ProjectImporterCallback?,
+        options: ImportOptions?
+    ): ImportResult = withContext(Dispatchers.IO) {
+        importRx(file, callback, options).await()
+    }
+
+    /** The importer's Rx body, which the chain calls directly. */
+    protected abstract fun importRx(
         file: File,
         callback: ProjectImporterCallback?,
         options: ImportOptions?
@@ -48,7 +60,7 @@ abstract class RCImporter(
         callback: ProjectImporterCallback?,
         options: ImportOptions?
     ): Single<ImportResult> {
-        return next?.import(file, callback, options)
+        return next?.importRx(file, callback, options)
             ?: Single.just(ImportResult.FAILED)
     }
 
@@ -62,7 +74,7 @@ abstract class RCImporter(
                 }
             }
             .flatMap {
-                import(outFile)
+                importRx(outFile, null, null)
             }
             .doOnError { e ->
                 logger.error("Error in import, filename: $filename", e)

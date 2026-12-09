@@ -21,6 +21,7 @@ package org.bibletranslationtools.otter.common.domain.project
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.rx2.rxSingle
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.InstalledSourceEditions
 import org.bibletranslationtools.otter.common.domain.project.importer.EditionFingerprinter
@@ -28,18 +29,15 @@ import org.wycliffeassociates.resourcecontainer.ResourceContainer
 import kotlinx.serialization.Serializable
 
 import io.reactivex.Completable
-import io.reactivex.Maybe
 import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
 import org.bibletranslationtools.otter.common.api.io.IBundledContentSource
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Language
-import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.project.importer.BurritoImporterFactory
 import org.bibletranslationtools.otter.common.domain.project.importer.IProjectImporter
 import org.bibletranslationtools.otter.common.domain.project.importer.IProjectImporterFactory
 import org.bibletranslationtools.otter.common.domain.project.importer.ImportOptions
-import org.bibletranslationtools.otter.common.domain.project.importer.OngoingProjectImporter
 import org.bibletranslationtools.otter.common.domain.project.importer.ProjectImporterCallback
 import org.bibletranslationtools.otter.common.domain.project.importer.RCImporterFactory
 import org.bibletranslationtools.otter.common.domain.project.importer.TsImporterFactory
@@ -66,7 +64,6 @@ class ImportProjectUseCase(
     val burritoFactoryProvider: BurritoImporterFactory,
     val rcFactoryProvider: RCImporterFactory,
     val tsFactoryProvider: TsImporterFactory,
-    val rcImporter: OngoingProjectImporter,
     val fileIO: IFileIOFactory,
     val tempFiles: ITempFileProvider,
     private val bundledContent: IBundledContentSource,
@@ -105,8 +102,9 @@ class ImportProjectUseCase(
                 }
                 getImporter(format)
             }
-            .flatMap {
-                it.import(file, callback, options)
+            .flatMap { importer ->
+                // Unconfined: the importer starts on this Rx thread, as it did when it returned a Single.
+                rxSingle(Dispatchers.Unconfined) { importer.import(file, callback, options) }
             }
             .onErrorReturn { error ->
                 // An importer (or the format/importer selection above) can carry a specific
@@ -178,16 +176,6 @@ class ImportProjectUseCase(
     fun isSourceAudioProject(file: File): Boolean {
         return fileIO.newFileReader(file).use {
             !it.exists(RcConstants.SELECTED_TAKES_FILE) && it.exists(RcConstants.SOURCE_MEDIA_DIR)
-        }
-    }
-
-    fun getSourceMetadata(file: File): Maybe<ResourceMetadata> {
-        return when (ProjectFormatIdentifier.getProjectFormat(file)) {
-            ProjectFormat.RESOURCE_CONTAINER -> {
-                rcImporter.getSourceMetadata(file)
-            }
-
-            else -> Maybe.empty()
         }
     }
 

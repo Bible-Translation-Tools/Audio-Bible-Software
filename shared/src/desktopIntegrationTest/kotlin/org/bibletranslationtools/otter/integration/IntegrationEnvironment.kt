@@ -128,7 +128,7 @@ class IntegrationEnvironment private constructor(
 
     /** Imports an arbitrary resource container file — see [withBookTruncated]. */
     fun import(rc: File): IntegrationEnvironment {
-        val result = importer.import(rc).blockingGet()
+        val result = runBlocking { importer.import(rc) }
         assertEquals(ImportResult.SUCCESS, result, "importing ${rc.name}")
         return this
     }
