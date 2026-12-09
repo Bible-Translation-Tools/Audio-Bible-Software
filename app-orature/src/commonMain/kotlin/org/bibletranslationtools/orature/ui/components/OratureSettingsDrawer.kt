@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.viewmodels.OratureLangNamesUpdateState
 import org.bibletranslationtools.orature.ui.viewmodels.OratureSettingsViewModel
 import org.bibletranslationtools.shared.preferences.AppSettings
@@ -145,7 +146,7 @@ fun OratureSettingsDrawer(
             modifier = Modifier
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
-                .padding(40.dp),
+                .padding(if (isCompactWidth()) 16.dp else 40.dp),
             verticalArrangement = Arrangement.spacedBy(30.dp)
         ) {
             // ── Header ──────────────────────────────────────────────────────
@@ -406,7 +407,7 @@ private fun LanguageNamesSection(
                     onCheckForUpdates()
                 },
                 enabled = !inProgress,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
             ) {
                 if (inProgress) {
                     CircularProgressIndicator(
@@ -427,7 +428,7 @@ private fun LanguageNamesSection(
                         urlField = AppSettings.DEFAULT_LANG_NAMES_URL
                         onReset()
                     },
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                 ) {
                     Text(stringResource(Res.string.reset))
                 }

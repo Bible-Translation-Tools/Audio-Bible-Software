@@ -91,8 +91,8 @@ fun OratureCrashScreen(info: OratureCrashInfo) {
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            modifier = Modifier.widthIn(max = 604.dp).fillMaxWidth().padding(24.dp).clip(RoundedCornerShape(12.dp)),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.widthIn(max = 604.dp).fillMaxWidth().padding(24.dp).clip(RoundedCornerShape(16.dp)),
+            shape = RoundedCornerShape(16.dp),
             color = OratureColors.Foreground
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -202,7 +202,7 @@ fun OratureCrashScreen(info: OratureCrashInfo) {
                                         OratureCrashReporter.close()
                                     }
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = OratureColors.Primary)
                             ) {
                                 Text(stringResource(Res.string.closeApp))

@@ -128,7 +128,7 @@ fun OratureResourcesDrawer(
 
     Surface(modifier = modifier.widthIn(max = 550.dp).fillMaxWidth().fillMaxHeight(), color = MaterialTheme.colorScheme.surface) {
         Column(
-            modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(40.dp),
+            modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(if (isCompactWidth()) 16.dp else 40.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -225,7 +225,7 @@ fun OratureResourcesDrawer(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(stringResource(Res.string.getResourcesComingSoon), fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-                OutlinedButton(onClick = {}, enabled = false, shape = RoundedCornerShape(12.dp)) {
+                OutlinedButton(onClick = {}, enabled = false, shape = RoundedCornerShape(16.dp)) {
                     Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(stringResource(Res.string.findResources), modifier = Modifier.padding(start = 8.dp))
                 }
@@ -246,7 +246,7 @@ private fun ResourceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+            .background(OratureColors.CardInset, RoundedCornerShape(12.dp))
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

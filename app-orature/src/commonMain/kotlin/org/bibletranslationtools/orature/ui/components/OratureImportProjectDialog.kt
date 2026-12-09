@@ -136,7 +136,7 @@ fun OratureImportProjectDialog(onDismiss: () -> Unit, showDropArea: Boolean = tr
     if (showDropArea && !inProgress) Dialog(onDismissRequest = { onDismiss() }) {
         Surface(
             modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             // No tonalElevation — see OratureInfoDrawer for why (avoids the M3 blue-gray tint on white).
             color = MaterialTheme.colorScheme.surface
         ) {
@@ -188,7 +188,7 @@ fun OratureImportProjectDialog(onDismiss: () -> Unit, showDropArea: Boolean = tr
                     Text(stringResource(Res.string.dragToImport), color = OratureColors.NoteText)
                     Button(
                         onClick = { picker.launch() },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = OratureColors.Primary)
                     ) { Text(stringResource(Res.string.choose_file)) }
                 }
@@ -226,7 +226,7 @@ private fun ImportProgressDialog(percent: Double, stepKey: String?) {
         Surface(
             // JVM confirm-dialog/progress-dialog: 720px wide (clamped to fit smaller screens).
             modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -261,7 +261,7 @@ private fun ImportProgressDialog(percent: Double, stepKey: String?) {
 
 /** Localized text for the importer's current-step key (JVM: messages[localizeKey]). */
 @Composable
-private fun importStepText(stepKey: String?): String = when (stepKey) {
+internal fun importStepText(stepKey: String?): String = when (stepKey) {
     "mergingSource" -> stringResource(Res.string.mergingSource)
     "importing_source_audio" -> stringResource(Res.string.importing_source_audio)
     "importing_source_text" -> stringResource(Res.string.importing_source_text)
