@@ -19,6 +19,7 @@ import org.bibletranslationtools.otter.common.persistence.entities.CollectionEnt
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class CollectionRepositoryTest {
 
@@ -97,5 +98,23 @@ class CollectionRepositoryTest {
         val result = repository.insert(collection)
         assertEquals(expectedId, result)
         verify { collectionDao.insert(entity) }
+    }
+
+    // Kept from Rx's onErrorComplete(): a failed lookup reads as "no derived project".
+    @Test
+    fun `a failed derived project lookup reads as not found`() = runTest {
+        val source = mockk<Collection> { every { id } returns 7 }
+        every { collectionDao.fetchByLabel("project") } throws IllegalStateException("database closed")
+
+        assertNull(repository.getDerivedProject(source))
+    }
+
+    // Kept from Rx's onErrorComplete(): a failed lookup reads as "no source".
+    @Test
+    fun `a failed source lookup reads as not found`() = runTest {
+        val project = mockk<Collection>(relaxed = true) { every { id } returns 7 }
+        every { collectionDao.fetchById(7) } throws IllegalStateException("database closed")
+
+        assertNull(repository.getSource(project))
     }
 }
