@@ -87,7 +87,7 @@ class InitializeProjects(
         migrateProjectsToVersion1(projects)
     }
 
-    private fun migrateProjectsToVersion1(workbooks: List<Workbook>) {
+    private suspend fun migrateProjectsToVersion1(workbooks: List<Workbook>) {
         workbooks.forEach { workbook ->
             // Migrate main rc
             migrateProjectToVersion1(workbook.target.resourceMetadata, workbook)
@@ -99,7 +99,7 @@ class InitializeProjects(
         }
     }
 
-    private fun migrateProjectToVersion1(targetMetadata: ResourceMetadata, workbook: Workbook) {
+    private suspend fun migrateProjectToVersion1(targetMetadata: ResourceMetadata, workbook: Workbook) {
         val projectFilesAccessor = ProjectFilesAccessor(
             directoryProvider,
             workbook.source.resourceMetadata,

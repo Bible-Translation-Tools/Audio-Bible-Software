@@ -20,7 +20,9 @@ package org.bibletranslationtools.otter.common.domain.resourcecontainer.project
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.rx2.rxSingle
+import io.reactivex.exceptions.OnErrorNotImplementedException
+import io.reactivex.plugins.RxJavaPlugins
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.io.zip.IFileReader
 import org.bibletranslationtools.otter.common.api.io.zip.IFileWriter
@@ -56,7 +58,6 @@ import org.wycliffeassociates.usfmtools.models.markers.VMarker
 import org.bibletranslationtools.otter.common.OTTER_JSON
 import org.bibletranslationtools.otter.common.domain.project.TAKE_CHECKING
 import org.bibletranslationtools.otter.common.data.CHUNKIFICATION
-import org.bibletranslationtools.otter.common.utils.portSingle
 
 class ProjectFilesAccessor(
     directoryProvider: IDirectoryProvider,
@@ -337,37 +338,65 @@ class ProjectFilesAccessor(
         }
     }
 
-    fun writeSelectedTakesFile(workbook: Workbook, isBook: Boolean) {
+    suspend fun writeSelectedTakesFile(workbook: Workbook, isBook: Boolean) {
         val selectedTakes = projectDir.resolve(RcConstants.SELECTED_TAKES_FILE)
         selectedTakes.outputStream().use { stream ->
-            rxSingle { fetchSelectedTakes(workbook, isBook) }
-                .flattenAsObservable { it }
-                .map(::relativeTakePath)
-                .doOnError { e ->
-                    log.error("Error in updateSelectedMarker", e)
-                }
-                .blockingSubscribe {
-                    stream.write("$it\n".toByteArray())
-                }
+            writeSelectedTakePaths("Error in updateSelectedMarker", { fetchSelectedTakes(workbook, isBook) }) {
+                stream.write("$it\n".toByteArray())
+            }
         }
     }
 
-    fun writeSelectedTakesFile(
+    suspend fun writeSelectedTakesFile(
         fileWriter: IFileWriter,
         workbook: Workbook,
         isBook: Boolean,
         takeFilter: (String) -> Boolean = { true }
     ) {
         fileWriter.bufferedWriter(RcConstants.SELECTED_TAKES_FILE).use { _fileWriter ->
-            rxSingle { fetchSelectedTakes(workbook, isBook, filter = takeFilter) }
-                .flattenAsObservable { it }
-                .map(::relativeTakePath)
-                .doOnError { e ->
-                    log.error("Error in writeSelectedTakesFile", e)
-                }
-                .blockingSubscribe {
-                    _fileWriter.appendLine(it)
-                }
+            writeSelectedTakePaths(
+                "Error in writeSelectedTakesFile",
+                { fetchSelectedTakes(workbook, isBook, filter = takeFilter) }
+            ) {
+                _fileWriter.appendLine(it)
+            }
+        }
+    }
+
+    /**
+     * Writes each selected take's path with [write], in order. Keeps the outcomes of the Rx stream
+     * this replaced: a failure to read the takes or to form a path is logged as [errorMessage]. That,
+     * or a failed write (not logged), goes to the global Rx error handler, and the call returns
+     * normally, leaving what was written so far.
+     */
+    private suspend fun writeSelectedTakePaths(
+        errorMessage: String,
+        selectedTakes: suspend () -> List<Take>,
+        write: (String) -> Unit
+    ) {
+        val takes = try {
+            selectedTakes()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.error(errorMessage, e)
+            RxJavaPlugins.onError(OnErrorNotImplementedException(e))
+            return
+        }
+        for (take in takes) {
+            val path = try {
+                relativeTakePath(take)
+            } catch (e: Exception) {
+                log.error(errorMessage, e)
+                RxJavaPlugins.onError(OnErrorNotImplementedException(e))
+                return
+            }
+            try {
+                write(path)
+            } catch (e: Exception) {
+                RxJavaPlugins.onError(OnErrorNotImplementedException(e))
+                return
+            }
         }
     }
 
@@ -448,7 +477,7 @@ class ProjectFilesAccessor(
         }
     }
 
-    fun copyTakeFiles(
+    suspend fun copyTakeFiles(
         fileWriter: IFileWriter,
         workbook: Workbook,
         workbookRepository: IWorkbookRepository,
@@ -759,17 +788,15 @@ class ProjectFilesAccessor(
             }
     }
 
-    private fun deletedTakeFilePaths(
+    private suspend fun deletedTakeFilePaths(
         workbook: Workbook,
         workbookRepository: IWorkbookRepository
     ): List<String> {
-        val deletedTakes = portSingle { workbookRepository
-            .getSoftDeletedTakes(workbook.source) }
-            .blockingGet()
+        val deletedTakes = workbookRepository
+            .getSoftDeletedTakes(workbook.source)
             .map { relativeTakePath(it.path) }
-        val targetTakes = portSingle { workbookRepository
-            .getSoftDeletedTakes(workbook.target) }
-            .blockingGet()
+        val targetTakes = workbookRepository
+            .getSoftDeletedTakes(workbook.target)
             .map { relativeTakePath(it.path) }
         return deletedTakes + targetTakes
     }

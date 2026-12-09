@@ -15,7 +15,7 @@ import org.bibletranslationtools.otter.common.domain.versification.Versification
 import org.bibletranslationtools.otter.common.domain.versification.VersificationMatch
 import org.slf4j.LoggerFactory
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
-import org.bibletranslationtools.otter.common.utils.portMaybe
+import kotlinx.coroutines.CancellationException
 
 /**
  * The versification whose book list decides which absent books still get an empty template, so
@@ -61,7 +61,7 @@ class SourceStructurePlanner(
 ) {
     private val logger = LoggerFactory.getLogger(SourceStructurePlanner::class.java)
 
-    fun plan(container: ResourceContainer, parsedTree: OtterTree<CollectionOrContent>): SourceStructurePlan {
+    suspend fun plan(container: ResourceContainer, parsedTree: OtterTree<CollectionOrContent>): SourceStructurePlan {
         val match = detect(container, parsedTree) ?: return SourceStructurePlan(parsedTree, null)
 
         val templateBooks = read(TEMPLATE_BOOKS_VERSIFICATION)?.getBookSlugs().orEmpty()
@@ -75,7 +75,7 @@ class SourceStructurePlanner(
      * The standard versification [parsedTree]'s text best fits, or null when [container] names no
      * versification (so isn't versified Bible text) or none could be read.
      */
-    fun detect(container: ResourceContainer, parsedTree: OtterTree<CollectionOrContent>): VersificationMatch? {
+    suspend fun detect(container: ResourceContainer, parsedTree: OtterTree<CollectionOrContent>): VersificationMatch? {
         val declared = container.manifest.projects.firstOrNull()?.versification
         if (declared.isNullOrBlank()) return null
 
@@ -92,10 +92,15 @@ class SourceStructurePlanner(
         return match
     }
 
-    private fun read(code: String): Versification? =
-        runCatching { portMaybe { versificationRepository.getVersification(code) }.blockingGet() }
-            .onFailure { logger.error("Could not read versification '$code'", it) }
-            .getOrNull()
+    private suspend fun read(code: String): Versification? =
+        try {
+            versificationRepository.getVersification(code)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error("Could not read versification '$code'", e)
+            null
+        }
 
     /**
      * [parsed] with the gaps [versification] declares filled in, as a new tree; [parsed] itself is
