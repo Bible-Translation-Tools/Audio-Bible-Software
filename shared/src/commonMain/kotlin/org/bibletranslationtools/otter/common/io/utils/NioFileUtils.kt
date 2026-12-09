@@ -1,7 +1,6 @@
 package org.bibletranslationtools.otter.common.io.utils
 
-import io.reactivex.exceptions.OnErrorNotImplementedException
-import io.reactivex.plugins.RxJavaPlugins
+import org.bibletranslationtools.otter.common.utils.UnhandledErrors
 import java.io.File
 import java.net.URI
 import java.nio.file.Files
@@ -29,9 +28,9 @@ internal class DirectoryCopy(val paths: List<String>, val walkError: Exception?)
  *
  * Keeps the outcomes of the Rx version this replaced until its callers can handle failures:
  * - A walk that cannot start throws.
- * - A failed copy stops the rest and goes to RxJavaPlugins, as the Rx forEach that copied sent it
- *   there; every path found is still returned.
- * - A walk that fails partway goes to RxJavaPlugins too (unless a copy already failed) and comes
+ * - A failed copy stops the rest and goes to [UnhandledErrors], as the Rx forEach that copied sent
+ *   it to Rx's global handler; every path found is still returned.
+ * - A walk that fails partway goes to [UnhandledErrors] too (unless a copy already failed) and comes
  *   back as [DirectoryCopy.walkError]: readers threw it, because their callers subscribed, and the
  *   zip writer, whose callers never did, did not.
  */
@@ -64,10 +63,10 @@ internal fun Path.copyDirectoryTo(dest: Path, filter: (String) -> Boolean): Dire
         }
     } catch (e: Exception) {
         copyFailed = true
-        RxJavaPlugins.onError(OnErrorNotImplementedException(e))
+        UnhandledErrors.report(e)
     }
     if (walkError != null && !copyFailed) {
-        RxJavaPlugins.onError(OnErrorNotImplementedException(walkError))
+        UnhandledErrors.report(walkError)
     }
 
     return DirectoryCopy(pairsOfFilesToCopy.map { (_, toFile) -> toFile.toString() }, walkError)
@@ -76,7 +75,7 @@ internal fun Path.copyDirectoryTo(dest: Path, filter: (String) -> Boolean): Dire
 /**
  * Copy a File, possibly to another [java.nio.file.FileSystem]. Returns the destination path.
  *
- * Keeps the outcome of the Rx forEach that copied: a failed copy goes to RxJavaPlugins, and the
+ * Keeps the outcome of the Rx forEach that copied: a failed copy goes to [UnhandledErrors], and the
  * destination path is still returned.
  */
 internal fun Path.copyFileTo(dest: Path): String {
@@ -91,7 +90,7 @@ internal fun Path.copyFileTo(dest: Path): String {
     } catch (e: Throwable) {
         // As Rx did, a fatal JVM error still propagates.
         if (e is VirtualMachineError || e is ThreadDeath || e is LinkageError) throw e
-        RxJavaPlugins.onError(OnErrorNotImplementedException(e))
+        UnhandledErrors.report(e)
     }
     return toFile.toString()
 }

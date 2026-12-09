@@ -1,11 +1,10 @@
 package org.bibletranslationtools.otter.common.domain.narration
 
+import org.bibletranslationtools.otter.common.utils.UnhandledErrors
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.channels.BufferOverflow
-import io.reactivex.exceptions.OnErrorNotImplementedException
-import io.reactivex.plugins.RxJavaPlugins
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,12 +38,13 @@ internal object NarrationTakeModifier {
     private val writeTakeMarkers = WriteTakeMarkers()
 
     /**
-     * Where the bounces and marker writes run. Nothing waits for them. A failure goes to the global
-     * Rx error handler, as their bare subscribe() sent it, and leaves the status where it was.
+     * Where the bounces and marker writes run. Nothing waits for them. A failure goes to
+     * [UnhandledErrors], as their bare Rx subscribe() sent it to Rx's global handler, and leaves the
+     * status where it was.
      */
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
-            RxJavaPlugins.onError(OnErrorNotImplementedException(e))
+            UnhandledErrors.report(e)
         }
     )
 
@@ -102,7 +102,7 @@ internal object NarrationTakeModifier {
 
     /**
      * [modifyAudioData], waiting for the bounce it starts: it returns when that bounce finishes, fails
-     * or is cancelled by a later audio change. A failure still goes to the global Rx error handler,
+     * or is cancelled by a later audio change. A failure still goes to [UnhandledErrors],
      * not to the caller. Returns at once if there is no take. Cancelling the caller leaves the bounce
      * running, as disposing the Completable it was did. Not called by either app today; kept for the
      * screens still being ported.

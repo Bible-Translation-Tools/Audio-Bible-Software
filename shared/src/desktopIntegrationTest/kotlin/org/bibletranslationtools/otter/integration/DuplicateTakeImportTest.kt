@@ -1,8 +1,7 @@
 package org.bibletranslationtools.otter.integration
 
+import org.bibletranslationtools.otter.common.utils.UnhandledErrors
 import kotlinx.coroutines.runBlocking
-import io.reactivex.functions.Consumer
-import io.reactivex.plugins.RxJavaPlugins
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
@@ -28,23 +27,23 @@ import kotlin.test.assertTrue
  * Takes are staged and then moved into the project one by one. When both copies were staged to
  * the same path, the first move took the file and the second found nothing: a NoSuchFileException
  * on a subscriber with no error handler, which went to RxJava's global handler while the import
- * still reported SUCCESS. These tests watch that handler, so they fail on that behaviour rather
- * than passing because the first copy happened to land.
+ * still reported SUCCESS. These tests watch [UnhandledErrors], which replaced that handler, so they
+ * fail on that behaviour rather than passing because the first copy happened to land.
  */
 class DuplicateTakeImportTest {
     private var env: IntegrationEnvironment? = null
     private val uncaught = CopyOnWriteArrayList<Throwable>()
-    private var previousErrorHandler: Consumer<in Throwable>? = null
+    private var previousErrorHandler: ((Throwable) -> Unit)? = null
 
     @BeforeTest
-    fun watchRxErrorHandler() {
-        previousErrorHandler = RxJavaPlugins.getErrorHandler()
-        RxJavaPlugins.setErrorHandler { uncaught += it }
+    fun watchUnhandledErrors() {
+        previousErrorHandler = UnhandledErrors.handler
+        UnhandledErrors.handler = { uncaught += it }
     }
 
     @AfterTest
     fun tearDown() {
-        RxJavaPlugins.setErrorHandler(previousErrorHandler)
+        UnhandledErrors.handler = previousErrorHandler
         env?.close()
     }
 

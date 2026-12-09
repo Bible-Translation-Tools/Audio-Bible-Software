@@ -1,7 +1,6 @@
 package org.bibletranslationtools.otter.common.io.utils
 
-import io.reactivex.functions.Consumer
-import io.reactivex.plugins.RxJavaPlugins
+import org.bibletranslationtools.otter.common.utils.UnhandledErrors
 import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -11,11 +10,11 @@ import kotlin.test.assertTrue
 
 class CopyFileToTest {
 
-    private val previousErrorHandler: Consumer<in Throwable>? = RxJavaPlugins.getErrorHandler()
+    private val previousErrorHandler: ((Throwable) -> Unit)? = UnhandledErrors.handler
 
     @AfterTest
     fun restoreErrorHandler() {
-        RxJavaPlugins.setErrorHandler(previousErrorHandler)
+        UnhandledErrors.handler = previousErrorHandler
     }
 
     @Test
@@ -28,11 +27,11 @@ class CopyFileToTest {
         assertEquals(listOf<Byte>(1, 2, 3), Files.readAllBytes(dest.resolve("take.wav")).toList())
     }
 
-    // Kept (a dropped error): a failed copy goes to the global Rx handler and isn't thrown.
+    // Kept (a dropped error): a failed copy goes to UnhandledErrors and isn't thrown.
     @Test
     fun `a failed copy goes to the global handler and isn't thrown`() {
         val reported = mutableListOf<Throwable>()
-        RxJavaPlugins.setErrorHandler { reported.add(it) }
+        UnhandledErrors.handler = { reported.add(it) }
         val source = Files.createTempDirectory("copy-source").resolve("take.wav").also { Files.write(it, byteArrayOf(1)) }
         val dest = Files.createTempDirectory("copy-dest")
         // A non-empty directory where the file would go can't be replaced.
