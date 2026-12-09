@@ -200,8 +200,8 @@ class UnitListViewModel(
                     return@launchLogged
                 }
 
-                val sourceC = collectionRepository.getProjectSuspend(nav.workbookSourceId)
-                val targetC = collectionRepository.getProjectSuspend(nav.workbookTargetId)
+                val sourceC = collectionRepository.getProject(nav.workbookSourceId)
+                val targetC = collectionRepository.getProject(nav.workbookTargetId)
 
                 if (sourceC == null || targetC == null) {
                     _uiState.update { it.copy(isLoading = false, error = getString(Res.string.err_project_not_found)) }

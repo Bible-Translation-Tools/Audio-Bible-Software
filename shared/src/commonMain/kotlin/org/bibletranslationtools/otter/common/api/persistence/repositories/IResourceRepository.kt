@@ -18,27 +18,23 @@
  */
 package org.bibletranslationtools.otter.common.api.persistence.repositories
 
-import io.reactivex.Completable
-import io.reactivex.Observable
 import kotlinx.coroutines.flow.Flow
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 
 interface IResourceRepository : IRepository<Content> {
-    fun getResources(collection: Collection, resourceMetadata: ResourceMetadata): Observable<Content>
-    fun getResources(content: Content, resourceMetadata: ResourceMetadata): Observable<Content>
+    suspend fun getResources(collection: Collection, resourceMetadata: ResourceMetadata): List<Content>
+    suspend fun getResources(content: Content, resourceMetadata: ResourceMetadata): List<Content>
     fun getSubtreeResourceMetadata(collection: Collection): List<ResourceMetadata>
     fun getResourceMetadata(content: Content): List<ResourceMetadata>
     fun getResourceMetadata(collection: Collection): List<ResourceMetadata>
-    fun linkToContent(resource: Content, content: Content, dublinCoreFk: Int): Completable
-    fun linkToCollection(resource: Content, collection: Collection, dublinCoreFk: Int): Completable
+    suspend fun linkToContent(resource: Content, content: Content, dublinCoreFk: Int)
+    suspend fun linkToCollection(resource: Content, collection: Collection, dublinCoreFk: Int)
 
     // Prepare SubtreeHasResources table
     fun calculateAndSetSubtreeHasResources(collectionId: Int)
 
     fun getResourcesFlow(collection: Collection, resourceMetadata: ResourceMetadata): Flow<Content>
     fun getResourcesFlow(content: Content, resourceMetadata: ResourceMetadata): Flow<Content>
-    suspend fun linkToContentSuspend(resource: Content, content: Content, dublinCoreFk: Int)
-    suspend fun linkToCollectionSuspend(resource: Content, collection: Collection, dublinCoreFk: Int)
 }

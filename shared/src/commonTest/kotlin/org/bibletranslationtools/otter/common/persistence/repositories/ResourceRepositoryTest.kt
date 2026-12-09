@@ -69,7 +69,7 @@ class ResourceRepositoryTest {
         every { contentDao.fetchSources(any()) } returns emptyList()
         every { entity.selectedTakeFk } returns null
         
-        val result = repository.getAllSuspend()
+        val result = repository.getAll()
         assertEquals(1, result.size)
         verify { contentDao.fetchAll() }
     }
@@ -84,7 +84,7 @@ class ResourceRepositoryTest {
         every { content.id } returns 2
         every { resourceLinkDao.insertNoReturn(any()) } just Runs
 
-        repository.linkToContentSuspend(resource, content, dublinCoreFk)
+        repository.linkToContent(resource, content, dublinCoreFk)
         verify { resourceLinkDao.insertNoReturn(any()) }
     }
 
@@ -94,7 +94,7 @@ class ResourceRepositoryTest {
         
         every { contentDao.delete(any()) } just Runs
 
-        repository.deleteSuspend(content)
+        repository.delete(content)
         verify { contentDao.delete(any()) }
     }
 }

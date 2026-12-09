@@ -18,8 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.api.persistence.repositories
 
-import io.reactivex.Maybe
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Take
 import org.bibletranslationtools.otter.common.data.workbook.Book
@@ -29,10 +27,10 @@ import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 
 interface IWorkbookRepository {
     fun get(source: Collection, target: Collection): Workbook
-    fun getSoftDeletedTakes(book: Book): Single<List<Take>>
-    fun getProjects(): Single<List<Workbook>>
-    fun getProjects(translation: Translation): Single<List<Workbook>>
-    fun getWorkbook(project: Collection): Maybe<Workbook>
+    suspend fun getSoftDeletedTakes(book: Book): List<Take>
+    suspend fun getProjects(): List<Workbook>
+    suspend fun getProjects(translation: Translation): List<Workbook>
+    suspend fun getWorkbook(project: Collection): Workbook?
     /**
      * Closes [workbook]: it refuses later changes, the change in progress is saved first, and the
      * next [get] for its project builds a fresh copy from storage.
@@ -45,9 +43,4 @@ interface IWorkbookRepository {
      * has nothing open, and a whole project's books close without being loaded first.
      */
     suspend fun closeOpenWorkbook(projectBookId: Int)
-
-    suspend fun getSoftDeletedTakesSuspend(book: Book): List<Take>
-    suspend fun getProjectsSuspend(): List<Workbook>
-    suspend fun getProjectsSuspend(translation: Translation): List<Workbook>
-    suspend fun getWorkbookSuspend(project: Collection): Workbook?
 }

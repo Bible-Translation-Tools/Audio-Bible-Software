@@ -80,7 +80,7 @@ class CollectionRepositoryTest {
         every { languageDao.fetchById(any()) } returns mockk(relaxed = true)
         every { languageMapper.mapFromEntity(any()) } returns mockk(relaxed = true)
 
-        val result = repository.getAllSuspend()
+        val result = repository.getAll()
         assertEquals(1, result.size)
         verify { collectionDao.fetchAll() }
     }
@@ -94,7 +94,7 @@ class CollectionRepositoryTest {
         every { collectionMapper.mapToEntity(collection) } returns entity
         every { collectionDao.insert(entity) } returns expectedId
         
-        val result = repository.insertSuspend(collection)
+        val result = repository.insert(collection)
         assertEquals(expectedId, result)
         verify { collectionDao.insert(entity) }
     }

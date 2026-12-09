@@ -49,7 +49,7 @@ class ResourceMetadataRepositoryTest {
         every { languageEntity.id } returns 1
         every { resourceMetadataDao.exists(1, any(), any(), any()) } returns true
         
-        val result = repository.existsSuspend(metadata)
+        val result = repository.exists(metadata)
         assertTrue(result)
         verify { resourceMetadataDao.exists(1, any(), any(), any()) }
     }
@@ -66,7 +66,7 @@ class ResourceMetadataRepositoryTest {
         every { languageMapper.mapFromEntity(languageEntity) } returns language
         every { metadataMapper.mapFromEntity(entity, language) } returns metadata
         
-        val result = repository.getAllSuspend()
+        val result = repository.getAll()
         assertEquals(1, result.size)
     }
 
@@ -79,7 +79,7 @@ class ResourceMetadataRepositoryTest {
         every { metadataMapper.mapToEntity(metadata) } returns entity
         every { resourceMetadataDao.insert(entity) } returns expectedId
         
-        val result = repository.insertSuspend(metadata)
+        val result = repository.insert(metadata)
         assertEquals(expectedId, result)
         verify { resourceMetadataDao.insert(entity) }
     }

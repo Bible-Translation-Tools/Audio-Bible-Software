@@ -74,7 +74,7 @@ class CollectionRepository(
     private val workbookTypeDao = database.workbookTypeDao
 
 
-    override fun delete(obj: Collection): Completable {
+    private fun deleteRx(obj: Collection): Completable {
         return Completable
             .fromAction {
                 collectionDao.delete(collectionMapper.mapToEntity(obj))
@@ -85,7 +85,7 @@ class CollectionRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun deleteProject(project: Collection, deleteAudio: Boolean): Completable {
+    private fun deleteProjectRx(project: Collection, deleteAudio: Boolean): Completable {
         return Maybe
             .fromCallable<File> {
                 // 1. Delete the project collection from the database. The associated chunks, takes, and links
@@ -127,7 +127,7 @@ class CollectionRepository(
             }
     }
 
-    override fun deleteResources(project: Collection, deleteAudio: Boolean): Completable {
+    private fun deleteResourcesRx(project: Collection, deleteAudio: Boolean): Completable {
         return Completable
             .fromAction {
                 database.transaction {
@@ -140,7 +140,7 @@ class CollectionRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun collectionsWithoutTakes(project: Collection): Single<List<Collection>> {
+    private fun collectionsWithoutTakesRx(project: Collection): Single<List<Collection>> {
         return Single.fromCallable {
             collectionDao
                 .collectionsWithoutTakes(collectionMapper.mapToEntity(project))
@@ -151,54 +151,54 @@ class CollectionRepository(
         }
     }
 
-    override suspend fun getAllSuspend(): List<Collection> = getAll().await()
-    override suspend fun updateSuspend(obj: Collection) = update(obj).await()
-    override suspend fun deleteSuspend(obj: Collection) = delete(obj).await()
+    override suspend fun getAll(): List<Collection> = getAllRx().await()
+    override suspend fun update(obj: Collection) = updateRx(obj).await()
+    override suspend fun delete(obj: Collection) = deleteRx(obj).await()
 
-    override suspend fun insertSuspend(collection: Collection): Int = insert(collection).await()
-    override suspend fun getProjectSuspend(id: Int): Collection? = getProject(id).awaitSingleOrNull()
-    override suspend fun getDerivedProjectSuspend(sourceProject: Collection): Collection? =
-        getDerivedProject(sourceProject).awaitSingleOrNull()
+    override suspend fun insert(collection: Collection): Int = insertRx(collection).await()
+    override suspend fun getProject(id: Int): Collection? = getProjectRx(id).awaitSingleOrNull()
+    override suspend fun getDerivedProject(sourceProject: Collection): Collection? =
+        getDerivedProjectRx(sourceProject).awaitSingleOrNull()
 
-    override suspend fun getDerivedProjectsSuspend(): List<Collection> = getDerivedProjects().await()
-    override suspend fun getSourceProjectsSuspend(): List<Collection> = getSourceProjects().await()
-    override suspend fun getRootSourcesSuspend(): List<Collection> = getRootSources().await()
-    override suspend fun getSourceSuspend(project: Collection): Collection? = getSource(project).awaitSingleOrNull()
-    override suspend fun getChildrenSuspend(collection: Collection): List<Collection> = getChildren(collection).await()
-    override suspend fun getProjectBySlugAndMetadataSuspend(slug: String, metadata: ResourceMetadata): Collection =
-        getProjectBySlugAndMetadata(slug, metadata).await()
+    override suspend fun getDerivedProjects(): List<Collection> = getDerivedProjectsRx().await()
+    override suspend fun getSourceProjects(): List<Collection> = getSourceProjectsRx().await()
+    override suspend fun getRootSources(): List<Collection> = getRootSourcesRx().await()
+    override suspend fun getSource(project: Collection): Collection? = getSourceRx(project).awaitSingleOrNull()
+    override suspend fun getChildren(collection: Collection): List<Collection> = getChildrenRx(collection).await()
+    override suspend fun getProjectBySlugAndMetadata(slug: String, metadata: ResourceMetadata): Collection =
+        getProjectBySlugAndMetadataRx(slug, metadata).await()
 
-    override suspend fun updateSourceSuspend(collection: Collection, newSource: Collection) =
-        updateSource(collection, newSource).await()
+    override suspend fun updateSource(collection: Collection, newSource: Collection) =
+        updateSourceRx(collection, newSource).await()
 
-    override suspend fun updateParentSuspend(collection: Collection, newParent: Collection) =
-        updateParent(collection, newParent).await()
+    override suspend fun updateParent(collection: Collection, newParent: Collection) =
+        updateParentRx(collection, newParent).await()
 
-    override suspend fun deriveProjectSuspend(
+    override suspend fun deriveProject(
         sourceMetadatas: List<ResourceMetadata>,
         sourceCollection: Collection,
         language: Language,
         verseByVerse: Boolean,
         mode: ProjectMode
-    ): Collection = deriveProject(sourceMetadatas, sourceCollection, language, verseByVerse, mode).await()
+    ): Collection = deriveProjectRx(sourceMetadatas, sourceCollection, language, verseByVerse, mode).await()
 
-    override suspend fun deriveProjectsSuspend(
+    override suspend fun deriveProjects(
         rootCollection: Collection,
         language: Language,
         verseByVerse: Boolean,
         mode: ProjectMode
-    ): List<Collection> = deriveProjects(rootCollection, language, verseByVerse, mode).await()
+    ): List<Collection> = deriveProjectsRx(rootCollection, language, verseByVerse, mode).await()
 
-    override suspend fun deleteProjectSuspend(project: Collection, deleteAudio: Boolean) =
-        deleteProject(project, deleteAudio).await()
+    override suspend fun deleteProject(project: Collection, deleteAudio: Boolean) =
+        deleteProjectRx(project, deleteAudio).await()
 
-    override suspend fun deleteResourcesSuspend(project: Collection, deleteAudio: Boolean) =
-        deleteResources(project, deleteAudio).await()
+    override suspend fun deleteResources(project: Collection, deleteAudio: Boolean) =
+        deleteResourcesRx(project, deleteAudio).await()
 
-    override suspend fun collectionsWithoutTakesSuspend(project: Collection): List<Collection> =
-        collectionsWithoutTakes(project).await()
+    override suspend fun collectionsWithoutTakes(project: Collection): List<Collection> =
+        collectionsWithoutTakesRx(project).await()
 
-    override fun getAll(): Single<List<Collection>> {
+    private fun getAllRx(): Single<List<Collection>> {
         return Single
             .fromCallable {
                 collectionDao
@@ -211,7 +211,7 @@ class CollectionRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getDerivedProject(sourceProject: Collection): Maybe<Collection> {
+    private fun getDerivedProjectRx(sourceProject: Collection): Maybe<Collection> {
         return Maybe
             .fromCallable {
                 collectionDao
@@ -228,7 +228,7 @@ class CollectionRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getDerivedProjects(): Single<List<Collection>> {
+    private fun getDerivedProjectsRx(): Single<List<Collection>> {
         return Single
             .fromCallable {
                 collectionDao
@@ -242,7 +242,7 @@ class CollectionRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getProject(id: Int): Maybe<Collection> {
+    private fun getProjectRx(id: Int): Maybe<Collection> {
         return Maybe
             .fromCallable {
                 buildCollection(
@@ -255,7 +255,7 @@ class CollectionRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getProjects(ids: List<Int>): Single<Map<Int, Collection>> {
+    private fun getProjectsRx(ids: List<Int>): Single<Map<Int, Collection>> {
         return Single
             .fromCallable { buildCollections(ids) }
             .doOnError { e -> log.error("Error in getProjects", e) }
@@ -286,7 +286,7 @@ class CollectionRepository(
         }
     }
 
-    override fun getSourceProjects(): Single<List<Collection>> {
+    private fun getSourceProjectsRx(): Single<List<Collection>> {
         return Single
             .fromCallable {
                 collectionDao
@@ -300,7 +300,7 @@ class CollectionRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getRootSources(): Single<List<Collection>> {
+    private fun getRootSourcesRx(): Single<List<Collection>> {
         return Single
             .fromCallable {
                 collectionDao
@@ -314,7 +314,7 @@ class CollectionRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getSource(project: Collection): Maybe<Collection> {
+    private fun getSourceRx(project: Collection): Maybe<Collection> {
         return Maybe
             .fromCallable {
                 collectionDao.fetchSource(collectionDao.fetchById(project.id))?.let {
@@ -328,7 +328,7 @@ class CollectionRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getChildren(collection: Collection): Single<List<Collection>> {
+    private fun getChildrenRx(collection: Collection): Single<List<Collection>> {
         return Single
             .fromCallable {
                 collectionDao
@@ -341,7 +341,7 @@ class CollectionRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getProjectBySlugAndMetadata(slug: String, metadata: ResourceMetadata): Single<Collection> {
+    private fun getProjectBySlugAndMetadataRx(slug: String, metadata: ResourceMetadata): Single<Collection> {
         return Single
             .fromCallable {
                 collectionDao.fetch(slug, metadata.id)?.let {
@@ -356,7 +356,7 @@ class CollectionRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun updateSource(collection: Collection, newSource: Collection): Completable {
+    private fun updateSourceRx(collection: Collection, newSource: Collection): Completable {
         return Completable
             .fromAction {
                 val entity = collectionDao.fetchById(collection.id)
@@ -369,7 +369,7 @@ class CollectionRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun updateParent(collection: Collection, newParent: Collection): Completable {
+    private fun updateParentRx(collection: Collection, newParent: Collection): Completable {
         return Completable
             .fromAction {
                 val entity = collectionDao.fetchById(collection.id)
@@ -382,7 +382,7 @@ class CollectionRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun insert(collection: Collection): Single<Int> {
+    private fun insertRx(collection: Collection): Single<Int> {
         return Single
             .fromCallable {
                 collectionDao.insert(collectionMapper.mapToEntity(collection))
@@ -393,7 +393,7 @@ class CollectionRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun update(obj: Collection): Completable {
+    private fun updateRx(obj: Collection): Completable {
         return Completable
             .fromAction {
                 val entity = collectionDao.fetchById(obj.id)
@@ -406,19 +406,19 @@ class CollectionRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun deriveProjects(
+    private fun deriveProjectsRx(
         rootCollection: Collection,
         language: Language,
         verseByVerse: Boolean,
         mode: ProjectMode
     ): Single<List<Collection>> {
-        return getChildren(rootCollection)
+        return getChildrenRx(rootCollection)
             .flattenAsObservable {
                 it
             }
             .map { sourceCollection ->
                 val sourceMetadata = sourceCollection.resourceContainer!!
-                deriveProject(
+                deriveProjectRx(
                     listOf(sourceMetadata),
                     sourceCollection,
                     language,
@@ -429,7 +429,7 @@ class CollectionRepository(
             .toList()
     }
 
-    override fun deriveProject(
+    private fun deriveProjectRx(
         sourceMetadatas: List<ResourceMetadata>,
         sourceCollection: Collection,
         language: Language,
@@ -720,4 +720,6 @@ class CollectionRepository(
 
         return collectionMapper.mapFromEntity(entity, metadata)
     }
+
+    override suspend fun getProjects(ids: List<Int>): Map<Int, Collection> = getProjectsRx(ids).await()
 }

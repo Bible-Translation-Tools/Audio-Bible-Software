@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.domain.collections
 
-import kotlinx.coroutines.rx2.await
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ILanguageRepository
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.workbook.Translation
@@ -35,6 +34,6 @@ class CreateTranslation(
         targetLanguage: Language
     ): Int {
         val translation = Translation(sourceLanguage, targetLanguage, LocalDateTime.now())
-        return languageRepo.insertTranslation(translation).await()
+        return languageRepo.insertTranslation(translation)
     }
 }

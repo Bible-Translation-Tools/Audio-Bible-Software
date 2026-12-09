@@ -18,9 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.api.persistence.repositories
 
-import io.reactivex.Completable
-import io.reactivex.Observable
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
@@ -29,34 +26,23 @@ import kotlinx.coroutines.flow.Flow
 
 interface IContentRepository : IRepository<Content> {
     // Insert for a collection
-    fun insertForCollection(contentList: List<Content>, collection: Collection): Single<List<Content>>
+    suspend fun insertForCollection(contentList: List<Content>, collection: Collection): List<Content>
     // Get all the chunks for a collection
-    fun getByCollection(collection: Collection): Single<List<Content>>
-    fun getByCollectionWithPersistentConnection(collection: Collection): Observable<List<Content>>
+    suspend fun getByCollection(collection: Collection): List<Content>
     // Get the collection meta-chunk
-    fun getCollectionMetaContent(collection: Collection): Single<Content>
+    suspend fun getCollectionMetaContent(collection: Collection): Content
     // Get sources this content is derived from
-    fun getSources(content: Content): Single<List<Content>>
+    suspend fun getSources(content: Content): List<Content>
     // Update the sources for a content
-    fun updateSources(content: Content, sourceContents: List<Content>): Completable
-    fun deleteForCollection(
+    suspend fun updateSources(content: Content, sourceContents: List<Content>)
+    suspend fun deleteForCollection(
         chapterCollection: Collection,
         typeFilter: ContentType? = null
-    ): Completable
-    fun linkDerivedToSource(
+    )
+    suspend fun linkDerivedToSource(
         derivedContents: List<Content>,
         sourceContents: List<Content>
-    ): Completable
-
-    fun updateAll(content: List<Content>): Completable
-
-    suspend fun insertForCollectionSuspend(contentList: List<Content>, collection: Collection): List<Content>
-    suspend fun getByCollectionSuspend(collection: Collection): List<Content>
+    )
+    suspend fun updateAll(content: List<Content>)
     fun getByCollectionFlow(collection: Collection): Flow<List<Content>>
-    suspend fun getCollectionMetaContentSuspend(collection: Collection): Content
-    suspend fun getSourcesSuspend(content: Content): List<Content>
-    suspend fun updateSourcesSuspend(content: Content, sourceContents: List<Content>)
-    suspend fun deleteForCollectionSuspend(chapterCollection: Collection, typeFilter: ContentType? = null)
-    suspend fun linkDerivedToSourceSuspend(derivedContents: List<Content>, sourceContents: List<Content>)
-    suspend fun updateAllSuspend(content: List<Content>)
 }

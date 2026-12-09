@@ -24,8 +24,8 @@ class InitializeTakeRepositoryTest {
         initializer.exec {}
 
         coVerifyOrder {
-            takes.removeNonExistentTakesSuspend()
-            takes.deleteExpiredTakesSuspend()
+            takes.removeNonExistentTakes()
+            takes.deleteExpiredTakes()
         }
     }
 
@@ -37,17 +37,17 @@ class InitializeTakeRepositoryTest {
 
         coVerifyOrder {
             store.deleteInactiveDrafts(ChapterId(3))
-            takes.removeNonExistentTakesSuspend()
-            takes.deleteExpiredTakesSuspend()
+            takes.removeNonExistentTakes()
+            takes.deleteExpiredTakes()
         }
     }
 
     @Test
     fun `a failure in the first step fails the initializer and skips the second`() = runTest {
-        coEvery { takes.removeNonExistentTakesSuspend() } throws IllegalStateException("database is locked")
+        coEvery { takes.removeNonExistentTakes() } throws IllegalStateException("database is locked")
 
         assertFailsWith<IllegalStateException> { initializer.exec {} }
 
-        coVerify(exactly = 0) { takes.deleteExpiredTakesSuspend(any()) }
+        coVerify(exactly = 0) { takes.deleteExpiredTakes(any()) }
     }
 }

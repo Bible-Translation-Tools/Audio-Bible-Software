@@ -15,6 +15,7 @@ import org.bibletranslationtools.otter.common.domain.versification.Versification
 import org.bibletranslationtools.otter.common.domain.versification.VersificationMatch
 import org.slf4j.LoggerFactory
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
+import org.bibletranslationtools.otter.common.utils.portMaybe
 
 /**
  * The versification whose book list decides which absent books still get an empty template, so
@@ -92,7 +93,7 @@ class SourceStructurePlanner(
     }
 
     private fun read(code: String): Versification? =
-        runCatching { versificationRepository.getVersification(code).blockingGet() }
+        runCatching { portMaybe { versificationRepository.getVersification(code) }.blockingGet() }
             .onFailure { logger.error("Could not read versification '$code'", it) }
             .getOrNull()
 

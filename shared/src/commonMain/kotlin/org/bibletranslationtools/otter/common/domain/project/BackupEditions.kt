@@ -76,7 +76,7 @@ class BackupEditions(
      */
     suspend fun recordFor(projectBookId: Int, embeddedSourceFile: String?): Pair<BackupEditionRecord, List<ResourceMetadata>>? {
         val book = withContext(Dispatchers.IO) { upgradeRepository.projectBook(projectBookId) } ?: return null
-        val sources = metadataRepository.getAllSourcesSuspend().associateBy { it.id }
+        val sources = metadataRepository.getAllSources().associateBy { it.id }
         val heldEditions = book.chapters
             .filter { it.structureEditionId != book.sourceEdition.id }
             .mapNotNull { chapter -> sources[chapter.structureEditionId]?.let { chapter.sort to it } }

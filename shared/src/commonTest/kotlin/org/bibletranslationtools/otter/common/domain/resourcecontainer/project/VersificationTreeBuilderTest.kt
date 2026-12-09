@@ -1,8 +1,8 @@
 package org.bibletranslationtools.otter.common.domain.resourcecontainer.project
 
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.reactivex.Maybe
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IVersificationRepository
 import org.bibletranslationtools.otter.common.collections.OtterTree
 import org.bibletranslationtools.otter.common.collections.OtterTreeNode
@@ -61,8 +61,7 @@ class VersificationTreeBuilderTest {
         books: Map<String, List<Int>>,
         slug: String = "ulb"
     ): VersificationTreeBuilder {
-        every { versificationRepository.getVersification(slug) } returns
-            Maybe.just(FakeVersification(books))
+        coEvery { versificationRepository.getVersification(slug) } returns FakeVersification(books)
         return VersificationTreeBuilder(versificationRepository)
     }
 

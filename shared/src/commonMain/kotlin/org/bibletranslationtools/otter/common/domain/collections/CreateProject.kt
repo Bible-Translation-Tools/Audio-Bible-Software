@@ -32,6 +32,7 @@ import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
+import org.bibletranslationtools.otter.common.utils.portSingle
 
 class CreateProject(
     private val collectionRepo: ICollectionRepository,
@@ -66,7 +67,7 @@ class CreateProject(
         // Find the source RC and its linked (help) RCs
         val sourceRc = sourceProject.resourceContainer
             ?: throw NullPointerException("Source project has no metadata")
-        val sourceLinkedRcs = resourceMetadataRepo.getLinked(sourceRc)
+        val sourceLinkedRcs = portSingle { resourceMetadataRepo.getLinked(sourceRc) }
             .toObservable()
             .flatMapIterable()
         val sourceAndLinkedRcs = sourceLinkedRcs.startWith(sourceRc)
@@ -91,7 +92,7 @@ class CreateProject(
         return matchingRcs
             .toList()
             .flatMap {
-                collectionRepo.deriveProject(it, sourceProject, targetLanguage, deriveProjectFromVerses, projectMode)
+                portSingle { collectionRepo.deriveProject(it, sourceProject, targetLanguage, deriveProjectFromVerses, projectMode) }
             }
     }
 
@@ -124,7 +125,7 @@ class CreateProject(
         // so a blocking call made there could be queued behind itself on that same thread.
         return Completable
             .fromAction {
-                val rootCollection = collectionRepo.getRootSources().blockingGet()
+                val rootCollection = portSingle { collectionRepo.getRootSources() }.blockingGet()
                     .filter { collection ->
                         collection.resourceContainer?.language == sourceLanguage &&
                             (resourceId?.let { collection.resourceContainer?.identifier == resourceId } ?: true) &&
@@ -135,12 +136,12 @@ class CreateProject(
                     .firstOrNull()
                     ?: throw NoSuchElementException("No source in ${sourceLanguage.slug} to create books from")
                 val translated = booksWithProjects(rootCollection.resourceContainer!!, targetLanguage)
-                collectionRepo.getChildren(rootCollection).blockingGet()
+                portSingle { collectionRepo.getChildren(rootCollection) }.blockingGet()
                     .filter { it.slug !in translated }
                     .forEach { book ->
-                        collectionRepo.deriveProject(
+                        portSingle { collectionRepo.deriveProject(
                             listOf(book.resourceContainer!!), book, targetLanguage, isVerseByVerse, projectMode
-                        ).blockingGet()
+                        ) }.blockingGet()
                     }
             }
             .subscribeOn(Schedulers.io())
@@ -152,14 +153,14 @@ class CreateProject(
 
     /** Slugs of the books with a project in [targetLanguage] from any installed edition of [source]'s source. */
     private fun booksWithProjects(source: ResourceMetadata, targetLanguage: Language): Set<String> {
-        val derived = resourceMetadataRepo.getAllSources().blockingGet()
+        val derived = portSingle { resourceMetadataRepo.getAllSources() }.blockingGet()
             .filter { it.language.slug == source.language.slug && it.identifier == source.identifier }
-            .flatMap { resourceMetadataRepo.getAllDerivatives(it).blockingGet() }
+            .flatMap { portSingle { resourceMetadataRepo.getAllDerivatives(it) }.blockingGet() }
             .filter { it.language.slug == targetLanguage.slug }
             .map { it.id }
             .toSet()
         if (derived.isEmpty()) return emptySet()
-        return collectionRepo.getDerivedProjects().blockingGet()
+        return portSingle { collectionRepo.getDerivedProjects() }.blockingGet()
             .filter { it.resourceContainer?.id in derived }
             .map { it.slug }
             .toSet()

@@ -50,7 +50,7 @@ class InstalledResources(
 
     /** Every installed source, by language, then identifier, newest edition first. */
     suspend fun list(): List<InstalledResource> {
-        val sources = metadataRepository.getAllSourcesSuspend()
+        val sources = metadataRepository.getAllSources()
         val summaries = describeSourceEditions.describeAll(sources)
         return sources
             .sortedWith(
@@ -65,12 +65,12 @@ class InstalledResources(
                     distinguishingCode = summaries[edition.id]?.distinguishingCode,
                     sizeBytes = size,
                     audioBytes = audio,
-                    usedByLanguages = metadataRepository.getAllDerivativesSuspend(edition)
+                    usedByLanguages = metadataRepository.getAllDerivatives(edition)
                         .map { it.language }
                         .distinctBy { it.slug }
                         .sortedBy { it.anglicizedName.lowercase() },
                     heldBackChapters = withContext(Dispatchers.IO) { upgradeRepository.chapterUsage(edition.id) },
-                    linkedTo = metadataRepository.getLinkedSuspend(edition)
+                    linkedTo = metadataRepository.getLinked(edition)
                 )
             }
     }

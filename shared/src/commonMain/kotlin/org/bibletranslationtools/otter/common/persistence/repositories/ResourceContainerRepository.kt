@@ -43,6 +43,7 @@ import org.bibletranslationtools.otter.common.persistence.repositories.mapping.C
 import org.bibletranslationtools.otter.common.persistence.repositories.mapping.LanguageMapper
 import org.bibletranslationtools.otter.common.persistence.repositories.mapping.ResourceMetadataMapper
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
+import org.bibletranslationtools.otter.common.utils.portSingle
 
 class ResourceContainerRepository(
     private val database: DaoProvider,
@@ -62,7 +63,7 @@ class ResourceContainerRepository(
     private val resourceLinkDao = database.resourceLinkDao
     private val contentMapper = ContentMapper(contentTypeDao)
 
-    override fun importResourceContainer(
+    private fun importResourceContainerRx(
         rc: ResourceContainer,
         rcTree: OtterTree<CollectionOrContent>,
         languageSlug: String,
@@ -177,7 +178,7 @@ class ResourceContainerRepository(
         return candidates.firstOrNull { it.id == newest?.id }
     }
 
-    override fun removeResourceContainer(
+    private fun removeResourceContainerRx(
         resourceContainer: ResourceContainer
     ): Single<DeleteResult> {
         return Single.fromCallable {
@@ -223,20 +224,20 @@ class ResourceContainerRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override suspend fun importResourceContainerSuspend(
+    override suspend fun importResourceContainer(
         rc: ResourceContainer,
         rcTree: OtterTree<CollectionOrContent>,
         languageSlug: String,
         fingerprint: EditionFingerprint?
-    ): ImportResult = importResourceContainer(rc, rcTree, languageSlug, fingerprint).await()
+    ): ImportResult = importResourceContainerRx(rc, rcTree, languageSlug, fingerprint).await()
 
-    override suspend fun removeResourceContainerSuspend(
+    override suspend fun removeResourceContainer(
         resourceContainer: ResourceContainer
-    ): DeleteResult = removeResourceContainer(resourceContainer).await()
+    ): DeleteResult = removeResourceContainerRx(resourceContainer).await()
 
     private fun findRootCollectionsForRc(dublinCoreId: Int): List<Collection> {
-        return collectionRepository
-            .getRootSources()
+        return portSingle { collectionRepository
+            .getRootSources() }
             .blockingGet()
             .filter { it.resourceContainer?.id == dublinCoreId }
     }

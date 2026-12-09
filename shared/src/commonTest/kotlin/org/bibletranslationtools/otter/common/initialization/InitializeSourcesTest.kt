@@ -31,7 +31,7 @@ class InitializeSourcesTest {
         every { internalSourceRCDirectory } returns dir
     }
     private val metadataRepo = mockk<IResourceMetadataRepository> {
-        coEvery { getAllSourcesSuspend() } returns
+        coEvery { getAllSources() } returns
             listOf(mockk<ResourceMetadata> { every { path } returns installedSource })
     }
     private val installed = mockk<IInstalledEntityRepository>(relaxUnitFun = true) {

@@ -45,7 +45,7 @@ class VersificationRepository(
 
     private val versificationDao = database.versificationDao
 
-    override fun getVersification(slug: String): Maybe<Versification> {
+    private fun getVersificationRx(slug: String): Maybe<Versification> {
         return Maybe
             .fromCallable {
                 directoryProvider.versificationDirectory.mkdirs()
@@ -58,7 +58,7 @@ class VersificationRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun insertVersification(slug: String, path: File): Completable {
+    private fun insertVersificationRx(slug: String, path: File): Completable {
         return Single
             .fromCallable {
                 versificationDao.upsert(slug, path.name)
@@ -67,6 +67,6 @@ class VersificationRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override suspend fun getVersificationSuspend(slug: String): Versification? = getVersification(slug).awaitSingleOrNull()
-    override suspend fun insertVersificationSuspend(slug: String, path: File) = insertVersification(slug, path).await()
+    override suspend fun getVersification(slug: String): Versification? = getVersificationRx(slug).awaitSingleOrNull()
+    override suspend fun insertVersification(slug: String, path: File) = insertVersificationRx(slug, path).await()
 }

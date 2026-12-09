@@ -57,7 +57,7 @@ class ContentRepository(
     private val takeMapper: TakeMapper = TakeMapper(database.checkingStatusDao)
     private val markerMapper: MarkerMapper = MarkerMapper()
 
-    override fun getByCollection(collection: Collection): Single<List<Content>> {
+    private fun getByCollectionRx(collection: Collection): Single<List<Content>> {
         return Single
             .fromCallable {
                 contentDao
@@ -71,12 +71,12 @@ class ContentRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getByCollectionWithPersistentConnection(collection: Collection): Observable<List<Content>> {
+    private fun getByCollectionWithPersistentConnectionRx(collection: Collection): Observable<List<Content>> {
         activeConnections.getOrDefault(collection, null)?.let { return it }
 
         val connection = BehaviorRelay.create<List<Content>>()
         activeConnections[collection] = connection
-        getByCollection(collection)
+        getByCollectionRx(collection)
             .map {
                 connection.accept(it)
             }
@@ -86,7 +86,7 @@ class ContentRepository(
         return connection
     }
 
-    override fun getCollectionMetaContent(collection: Collection): Single<Content> {
+    private fun getCollectionMetaContentRx(collection: Collection): Single<Content> {
         return Single
             .fromCallable {
                 contentDao
@@ -101,7 +101,7 @@ class ContentRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getSources(content: Content): Single<List<Content>> {
+    private fun getSourcesRx(content: Content): Single<List<Content>> {
         return Single
             .fromCallable {
                 contentDao
@@ -114,7 +114,7 @@ class ContentRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun updateSources(content: Content, sourceContents: List<Content>): Completable {
+    private fun updateSourcesRx(content: Content, sourceContents: List<Content>): Completable {
         return Completable
             .fromAction {
                 contentDao.updateSources(
@@ -133,7 +133,7 @@ class ContentRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun deleteForCollection(
+    private fun deleteForCollectionRx(
         chapterCollection: Collection,
         typeFilter: ContentType?
     ): Completable {
@@ -152,7 +152,7 @@ class ContentRepository(
         }.subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun delete(obj: Content): Completable {
+    private fun deleteRx(obj: Content): Completable {
         return Completable
             .fromAction {
                 contentDao.delete(contentMapper.mapToEntity(obj))
@@ -163,7 +163,7 @@ class ContentRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun getAll(): Single<List<Content>> {
+    private fun getAllRx(): Single<List<Content>> {
         return Single
             .fromCallable {
                 contentDao
@@ -182,7 +182,7 @@ class ContentRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun insertForCollection(contentList: List<Content>, collection: Collection): Single<List<Content>> {
+    private fun insertForCollectionRx(contentList: List<Content>, collection: Collection): Single<List<Content>> {
         return Single
             .fromCallable {
                 contentList.forEach { content ->
@@ -193,7 +193,7 @@ class ContentRepository(
                     )
                     content.id = id
                 }
-                val contentsAfterInsertion = getByCollection(collection).blockingGet()
+                val contentsAfterInsertion = getByCollectionRx(collection).blockingGet()
                 activeConnections.getOrDefault(collection, null)
                     ?.accept(contentsAfterInsertion)
 
@@ -211,7 +211,7 @@ class ContentRepository(
      * [ContentDao.updateAll] deliberately does not write `collection_fk` (unlike [ContentDao.update],
      * which does, and which is why [update] re-reads the existing row before mapping).
      */
-    override fun updateAll(content: List<Content>): Completable {
+    private fun updateAllRx(content: List<Content>): Completable {
         return Completable
             .fromAction {
                 val entities = content.map { obj ->
@@ -225,7 +225,7 @@ class ContentRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun linkDerivedToSource(
+    private fun linkDerivedToSourceRx(
         derivedContents: List<Content>,
         sourceContents: List<Content>
     ): Completable {
@@ -242,7 +242,7 @@ class ContentRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun update(obj: Content): Completable {
+    private fun updateRx(obj: Content): Completable {
         return Completable
             .fromAction {
                 val existing = contentDao.fetchById(obj.id)
@@ -290,36 +290,36 @@ class ContentRepository(
         }
     }
 
-    override suspend fun getAllSuspend(): List<Content> = getAll().await()
-    override suspend fun updateSuspend(obj: Content) = update(obj).await()
-    override suspend fun deleteSuspend(obj: Content) = delete(obj).await()
+    override suspend fun getAll(): List<Content> = getAllRx().await()
+    override suspend fun update(obj: Content) = updateRx(obj).await()
+    override suspend fun delete(obj: Content) = deleteRx(obj).await()
 
-    override suspend fun insertForCollectionSuspend(contentList: List<Content>, collection: Collection): List<Content> =
-        insertForCollection(contentList, collection).await()
+    override suspend fun insertForCollection(contentList: List<Content>, collection: Collection): List<Content> =
+        insertForCollectionRx(contentList, collection).await()
 
-    override suspend fun getByCollectionSuspend(collection: Collection): List<Content> =
-        getByCollection(collection).await()
+    override suspend fun getByCollection(collection: Collection): List<Content> =
+        getByCollectionRx(collection).await()
 
     override fun getByCollectionFlow(collection: Collection): Flow<List<Content>> =
-        getByCollectionWithPersistentConnection(collection).asFlow()
+        getByCollectionWithPersistentConnectionRx(collection).asFlow()
 
-    override suspend fun getCollectionMetaContentSuspend(collection: Collection): Content =
-        getCollectionMetaContent(collection).await()
+    override suspend fun getCollectionMetaContent(collection: Collection): Content =
+        getCollectionMetaContentRx(collection).await()
 
-    override suspend fun getSourcesSuspend(content: Content): List<Content> =
-        getSources(content).await()
+    override suspend fun getSources(content: Content): List<Content> =
+        getSourcesRx(content).await()
 
-    override suspend fun updateSourcesSuspend(content: Content, sourceContents: List<Content>) =
-        updateSources(content, sourceContents).await()
+    override suspend fun updateSources(content: Content, sourceContents: List<Content>) =
+        updateSourcesRx(content, sourceContents).await()
 
-    override suspend fun deleteForCollectionSuspend(chapterCollection: Collection, typeFilter: ContentType?) =
-        deleteForCollection(chapterCollection, typeFilter).await()
+    override suspend fun deleteForCollection(chapterCollection: Collection, typeFilter: ContentType?) =
+        deleteForCollectionRx(chapterCollection, typeFilter).await()
 
-    override suspend fun linkDerivedToSourceSuspend(derivedContents: List<Content>, sourceContents: List<Content>) =
-        linkDerivedToSource(derivedContents, sourceContents).await()
+    override suspend fun linkDerivedToSource(derivedContents: List<Content>, sourceContents: List<Content>) =
+        linkDerivedToSourceRx(derivedContents, sourceContents).await()
 
-    override suspend fun updateAllSuspend(content: List<Content>) =
-        updateAll(content).await()
+    override suspend fun updateAll(content: List<Content>) =
+        updateAllRx(content).await()
 
     private fun buildContent(entity: ContentEntity): Content {
         // No fetchSources() here. It ran TWO queries per content row — one over CONTENT_DERIVATIVE

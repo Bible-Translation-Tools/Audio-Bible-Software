@@ -53,7 +53,7 @@ class TakeRepository(
     private val contentTypeDao = database.contentTypeDao
 
     /** Delete the DB record. Instead of this, consider using {@see markDeleted} to set the deleted timestamp. */
-    override fun delete(obj: Take): Completable {
+    private fun deleteRx(obj: Take): Completable {
         return Completable
             .fromAction {
                 takeDao.delete(takeMapper.mapToEntity(obj))
@@ -64,7 +64,7 @@ class TakeRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun deleteForContent(content: Content): Completable {
+    private fun deleteForContentRx(content: Content): Completable {
         return Completable
             .fromAction {
                 takeDao
@@ -80,7 +80,7 @@ class TakeRepository(
     }
 
     /** Set the deleted timestamp to now. */
-    override fun markDeleted(take: Take): Completable {
+    private fun markDeletedRx(take: Take): Completable {
         return Completable
             .fromAction {
                 val withDeletionFlag = take.copy(deleted = LocalDate.now())
@@ -92,7 +92,7 @@ class TakeRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun getAll(): Single<List<Take>> {
+    private fun getAllRx(): Single<List<Take>> {
         return Single
             .fromCallable {
                 takeDao
@@ -105,7 +105,7 @@ class TakeRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getByContent(content: Content, includeDeleted: Boolean): Single<List<Take>> {
+    private fun getByContentRx(content: Content, includeDeleted: Boolean): Single<List<Take>> {
         return Single
             .fromCallable {
                 takeDao
@@ -118,7 +118,7 @@ class TakeRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun insertForContent(take: Take, content: Content): Single<Int> {
+    private fun insertForContentRx(take: Take, content: Content): Single<Int> {
         return Single
             .fromCallable {
                 val takeId = takeDao.insert(takeMapper.mapToEntity(take, content.id))
@@ -136,7 +136,7 @@ class TakeRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun update(obj: Take): Completable {
+    private fun updateRx(obj: Take): Completable {
         return Completable
             .fromAction {
                 val existing = takeDao.fetchById(obj.id)
@@ -162,7 +162,7 @@ class TakeRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun removeNonExistentTakes(): Completable {
+    private fun removeNonExistentTakesRx(): Completable {
         return Completable
             .fromAction {
                 database.transaction {
@@ -187,7 +187,7 @@ class TakeRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun getSoftDeletedTakes(project: Collection): Single<List<Take>> {
+    private fun getSoftDeletedTakesRx(project: Collection): Single<List<Take>> {
         return Single
             .fromCallable {
                 takeDao.fetchSoftDeletedTakes(collectionMapper.mapToEntity(project))
@@ -199,7 +199,7 @@ class TakeRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun deleteExpiredTakes(expiry: Int): Completable {
+    private fun deleteExpiredTakesRx(expiry: Int): Completable {
         return Completable
             .fromAction {
                 val takes = takeDao.fetchSoftDeletedTakes()
@@ -219,7 +219,7 @@ class TakeRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun getByCollection(chapterCollection: Collection, includeDeleted: Boolean): Single<List<Take>> {
+    private fun getByCollectionRx(chapterCollection: Collection, includeDeleted: Boolean): Single<List<Take>> {
         return Single
             .fromCallable {
                 takeDao
@@ -232,7 +232,7 @@ class TakeRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getContentType(take: Take): Single<ContentType> {
+    private fun getContentTypeRx(take: Take): Single<ContentType> {
         return Single
             .fromCallable {
                 val contentId = takeDao.fetchById(take.id).contentFk
@@ -241,36 +241,36 @@ class TakeRepository(
             }
     }
 
-    override suspend fun getAllSuspend(): List<Take> = getAll().await()
-    override suspend fun updateSuspend(obj: Take) = update(obj).await()
-    override suspend fun deleteSuspend(obj: Take) = delete(obj).await()
+    override suspend fun getAll(): List<Take> = getAllRx().await()
+    override suspend fun update(obj: Take) = updateRx(obj).await()
+    override suspend fun delete(obj: Take) = deleteRx(obj).await()
 
-    override suspend fun insertForContentSuspend(take: Take, content: Content): Int =
-        insertForContent(take, content).await()
+    override suspend fun insertForContent(take: Take, content: Content): Int =
+        insertForContentRx(take, content).await()
 
-    override suspend fun getByContentSuspend(content: Content, includeDeleted: Boolean): List<Take> =
-        getByContent(content, includeDeleted).await()
+    override suspend fun getByContent(content: Content, includeDeleted: Boolean): List<Take> =
+        getByContentRx(content, includeDeleted).await()
 
-    override suspend fun deleteForContentSuspend(content: Content) =
-        deleteForContent(content).await()
+    override suspend fun deleteForContent(content: Content) =
+        deleteForContentRx(content).await()
 
-    override suspend fun removeNonExistentTakesSuspend() =
-        removeNonExistentTakes().await()
+    override suspend fun removeNonExistentTakes() =
+        removeNonExistentTakesRx().await()
 
-    override suspend fun markDeletedSuspend(take: Take) =
-        markDeleted(take).await()
+    override suspend fun markDeleted(take: Take) =
+        markDeletedRx(take).await()
 
-    override suspend fun getSoftDeletedTakesSuspend(project: Collection): List<Take> =
-        getSoftDeletedTakes(project).await()
+    override suspend fun getSoftDeletedTakes(project: Collection): List<Take> =
+        getSoftDeletedTakesRx(project).await()
 
-    override suspend fun deleteExpiredTakesSuspend(expiry: Int) =
-        deleteExpiredTakes(expiry).await()
+    override suspend fun deleteExpiredTakes(expiry: Int) =
+        deleteExpiredTakesRx(expiry).await()
 
-    override suspend fun getByCollectionSuspend(chapterCollection: Collection, includeDeleted: Boolean): List<Take> =
-        getByCollection(chapterCollection, includeDeleted).await()
+    override suspend fun getByCollection(chapterCollection: Collection, includeDeleted: Boolean): List<Take> =
+        getByCollectionRx(chapterCollection, includeDeleted).await()
 
-    override suspend fun getContentTypeSuspend(take: Take): ContentType =
-        getContentType(take).await()
+    override suspend fun getContentType(take: Take): ContentType =
+        getContentTypeRx(take).await()
 
     private fun buildTake(entity: TakeEntity): Take {
         val markers = markerDao

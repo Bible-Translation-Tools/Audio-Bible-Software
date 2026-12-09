@@ -31,6 +31,7 @@ import org.bibletranslationtools.otter.common.domain.resourcecontainer.OtterReso
 import org.slf4j.LoggerFactory
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
 import java.io.File
+import org.bibletranslationtools.otter.common.utils.portCompletable
 
 /**
  * Handles an incoming source that is an edition already installed: same language, identifier and
@@ -94,7 +95,7 @@ class ExistingSourceImporter(
             .fromCallable {
                 MediaMerge.merge(ResourceContainer.load(file), ResourceContainer.load(installed.path))
                 ResourceContainer.load(file).use { incoming ->
-                    resourceMetadataRepository.update(installed, incoming).blockingAwait()
+                    portCompletable { resourceMetadataRepository.update(installed, incoming) }.blockingAwait()
                 }
                 ImportResult.SUCCESS
             }

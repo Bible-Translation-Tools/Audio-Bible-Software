@@ -235,7 +235,7 @@ class IntegrationEnvironment private constructor(
 
     /** A versification as source import reads it, or null if it isn't installed. */
     fun versification(code: String): Versification? =
-        koin.get<IVersificationRepository>().getVersification(code).blockingGet()
+        runBlocking { koin.get<IVersificationRepository>().getVersification(code) }
 
     /** The single installed source's stored fingerprint, or null if it has none. */
     fun storedFingerprint(): EditionFingerprint? = runBlocking {
@@ -284,13 +284,13 @@ class IntegrationEnvironment private constructor(
     fun projectDirectory(project: Collection): File {
         val target = project.resourceContainer!!
         val sourceId = derivedFromOf(target.id)!!
-        val source = koin.get<IResourceMetadataRepository>().getAllSources().blockingGet().single { it.id == sourceId }
+        val source = runBlocking { koin.get<IResourceMetadataRepository>().getAllSources() }.single { it.id == sourceId }
         return directoryProvider.getProjectDirectory(source, target, project.slug)
     }
 
     /** How the app would describe the installed source edition [sourceId]. */
     fun describeEdition(sourceId: Int): SourceEditionSummary = runBlocking {
-        val edition = koin.get<IResourceMetadataRepository>().getAllSourcesSuspend().single { it.id == sourceId }
+        val edition = koin.get<IResourceMetadataRepository>().getAllSources().single { it.id == sourceId }
         koin.get<DescribeSourceEditions>().describe(edition)
     }
 
@@ -302,7 +302,7 @@ class IntegrationEnvironment private constructor(
 
     /** A source edition as the app's domain sees it. */
     fun editionMetadata(sourceId: Int) =
-        koin.get<IResourceMetadataRepository>().getAllSources().blockingGet().single { it.id == sourceId }
+        runBlocking { koin.get<IResourceMetadataRepository>().getAllSources() }.single { it.id == sourceId }
 
     fun projectBookRow(project: Collection): CollectionEntity = db.collectionDao.fetchById(project.id)
 
@@ -387,7 +387,7 @@ class IntegrationEnvironment private constructor(
 
     /** Backs [project] up as the app's export does, into a file in this environment's temp directory. */
     fun backup(project: Collection): File {
-        val descriptor = koin.get<IWorkbookDescriptorRepository>().getAll().blockingGet().single { it.targetCollection.id == project.id }
+        val descriptor = runBlocking { koin.get<IWorkbookDescriptorRepository>().getAll() }.single { it.targetCollection.id == project.id }
         val workbook = koin.get<IWorkbookRepository>().get(descriptor.sourceCollection, descriptor.targetCollection)!!
         val accessor = workbook.projectFilesAccessor
         if (!accessor.isInitialized()) {
@@ -519,7 +519,7 @@ class IntegrationEnvironment private constructor(
 
     /** [project] as the app opens it: the project's live workbook over its source and target books. */
     fun workbook(project: Collection): Workbook {
-        val descriptor = koin.get<IWorkbookDescriptorRepository>().getAll(computeSourceAudio = false).blockingGet()
+        val descriptor = runBlocking { koin.get<IWorkbookDescriptorRepository>().getAll(computeSourceAudio = false) }
             .single { it.targetCollection.id == project.id }
         return koin.get<IWorkbookRepository>().get(descriptor.sourceCollection, descriptor.targetCollection)
     }
@@ -562,8 +562,8 @@ class IntegrationEnvironment private constructor(
 
     /** The startup purge of soft-deleted takes, as `InitializeTakeRepository` runs it. */
     fun purgeDeletedTakesAsStartupDoes() {
-        koin.get<org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository>()
-            .deleteExpiredTakes().blockingAwait()
+        runBlocking { koin.get<org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository>()
+            .deleteExpiredTakes() }
     }
 
     /**
@@ -580,7 +580,7 @@ class IntegrationEnvironment private constructor(
     fun moveProjectToLegacyFolder(project: Collection): File {
         val current = projectDirectory(project)
         val target = project.resourceContainer!!
-        val source = koin.get<IResourceMetadataRepository>().getAllSources().blockingGet().single { it.id == derivedFromOf(target.id) }
+        val source = runBlocking { koin.get<IResourceMetadataRepository>().getAllSources() }.single { it.id == derivedFromOf(target.id) }
         val legacy = ProjectDirectoryLayout.legacyPath(source, target, project.slug)
             .fold(directoryProvider.getUserDataDirectory(), File::resolve)
         legacy.parentFile.mkdirs()
@@ -624,7 +624,7 @@ class IntegrationEnvironment private constructor(
 
     /** Deletes every project, as the app's project management does. */
     fun deleteAllProjects() {
-        val descriptors = koin.get<IWorkbookDescriptorRepository>().getAll(computeSourceAudio = false).blockingGet()
+        val descriptors = runBlocking { koin.get<IWorkbookDescriptorRepository>().getAll(computeSourceAudio = false) }
         runBlocking { koin.get<DeleteProject>().deleteProjects(descriptors) }
     }
 
@@ -658,18 +658,18 @@ class IntegrationEnvironment private constructor(
 
     /** An imported source book by slug, e.g. "jud"; of edition [sourceId] when several are installed. */
     fun sourceBook(slug: String, sourceId: Int? = null): Collection {
-        val projects = koin.get<ICollectionRepository>().getSourceProjects().blockingGet()
+        val projects = runBlocking { koin.get<ICollectionRepository>().getSourceProjects() }
         return projects.firstOrNull { it.slug == slug && (sourceId == null || it.resourceContainer?.id == sourceId) }
             ?: error("no source project '$slug'; imported: ${projects.map { it.slug }.sorted().take(10)}…")
     }
 
-    fun language(slug: String): Language = koin.get<ILanguageRepository>().getBySlug(slug).blockingGet()
+    fun language(slug: String): Language = runBlocking { koin.get<ILanguageRepository>().getBySlug(slug) }
 
     fun derivedProjects(): List<Collection> =
-        koin.get<ICollectionRepository>().getDerivedProjects().blockingGet()
+        runBlocking { koin.get<ICollectionRepository>().getDerivedProjects() }
 
     fun childrenOf(collection: Collection): List<Collection> =
-        koin.get<ICollectionRepository>().getChildren(collection).blockingGet()
+        runBlocking { koin.get<ICollectionRepository>().getChildren(collection) }
 
     /**
      * Content rows for a collection, and for each one the source content it derives from.

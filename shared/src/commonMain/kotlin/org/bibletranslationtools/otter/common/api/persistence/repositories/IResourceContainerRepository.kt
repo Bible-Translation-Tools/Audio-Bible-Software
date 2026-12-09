@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.api.persistence.repositories
 
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.collections.OtterTree
 import org.bibletranslationtools.otter.common.data.primitives.CollectionOrContent
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.DeleteResult
@@ -30,25 +29,13 @@ interface IResourceContainerRepository {
     /**
      * @param fingerprint stored with the new source row in the same transaction, when given.
      */
-    fun importResourceContainer(
-        rc: ResourceContainer,
-        rcTree: OtterTree<CollectionOrContent>,
-        languageSlug: String,
-        fingerprint: EditionFingerprint? = null
-    ): Single<ImportResult>
-
-    fun removeResourceContainer(
-        resourceContainer: ResourceContainer
-    ): Single<DeleteResult>
-
-    suspend fun importResourceContainerSuspend(
+    suspend fun importResourceContainer(
         rc: ResourceContainer,
         rcTree: OtterTree<CollectionOrContent>,
         languageSlug: String,
         fingerprint: EditionFingerprint? = null
     ): ImportResult
-
-    suspend fun removeResourceContainerSuspend(
+    suspend fun removeResourceContainer(
         resourceContainer: ResourceContainer
     ): DeleteResult
 }

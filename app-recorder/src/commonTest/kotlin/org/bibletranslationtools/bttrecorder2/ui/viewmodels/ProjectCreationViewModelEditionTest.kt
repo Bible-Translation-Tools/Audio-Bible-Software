@@ -54,11 +54,11 @@ class ProjectCreationViewModelEditionTest {
 
     private fun startWith(vararg sources: ResourceMetadata) {
         val metadata = mockk<IResourceMetadataRepository> {
-            coEvery { getAllSourcesSuspend() } returns sources.toList()
+            coEvery { getAllSources() } returns sources.toList()
         }
         val languages = mockk<ILanguageRepository> {
-            coEvery { getAvailableGatewaySourcesSuspend() } returns emptyList()
-            coEvery { getAllSuspend() } returns listOf(english, french)
+            coEvery { getAvailableGatewaySources() } returns emptyList()
+            coEvery { getAll() } returns listOf(english, french)
         }
         val fingerprints = mockk<IEditionFingerprintRepository>()
         coEvery { fingerprints.get(any()) } returns null

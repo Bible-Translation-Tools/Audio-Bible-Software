@@ -46,7 +46,7 @@ class ResourceMetadataRepository(
     private val resourceMetadataDao = database.resourceMetadataDao
     private val languageDao = database.languageDao
 
-    override fun exists(metadata: ResourceMetadata): Single<Boolean> {
+    private fun existsRx(metadata: ResourceMetadata): Single<Boolean> {
         return Single
             .fromCallable {
                 val languageSlug = metadata.language.slug
@@ -60,8 +60,8 @@ class ResourceMetadataRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun exists(predicate: (ResourceMetadata) -> Boolean): Single<Boolean> {
-        return getAll()
+    private fun existsRx(predicate: (ResourceMetadata) -> Boolean): Single<Boolean> {
+        return getAllRx()
             .map { list -> list.any(predicate) }
             .doOnError { e ->
                 logger.error("Error in checking metadata exists.", e)
@@ -69,7 +69,7 @@ class ResourceMetadataRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun get(metadata: ResourceMetadata): Single<ResourceMetadata> {
+    private fun getRx(metadata: ResourceMetadata): Single<ResourceMetadata> {
         return Single
             .fromCallable {
                 val languageEntity = languageDao.fetchBySlug(metadata.language.slug)
@@ -89,7 +89,7 @@ class ResourceMetadataRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun insert(metadata: ResourceMetadata): Single<Int> {
+    private fun insertRx(metadata: ResourceMetadata): Single<Int> {
         return Single
             .fromCallable {
                 resourceMetadataDao.insert(metadataMapper.mapToEntity(metadata))
@@ -100,7 +100,7 @@ class ResourceMetadataRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun getAll(): Single<List<ResourceMetadata>> {
+    private fun getAllRx(): Single<List<ResourceMetadata>> {
         return Single
             .fromCallable {
                 resourceMetadataDao
@@ -113,7 +113,7 @@ class ResourceMetadataRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getAllSources(): Single<List<ResourceMetadata>> {
+    private fun getAllSourcesRx(): Single<List<ResourceMetadata>> {
         return Single
             .fromCallable {
                 resourceMetadataDao
@@ -127,7 +127,7 @@ class ResourceMetadataRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getAllDerivatives(metadata: ResourceMetadata): Single<List<ResourceMetadata>> {
+    private fun getAllDerivativesRx(metadata: ResourceMetadata): Single<List<ResourceMetadata>> {
         return Single
             .fromCallable {
                 resourceMetadataDao
@@ -141,7 +141,7 @@ class ResourceMetadataRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getSource(metadata: ResourceMetadata): Maybe<ResourceMetadata> {
+    private fun getSourceRx(metadata: ResourceMetadata): Maybe<ResourceMetadata> {
         return Maybe
             .fromCallable {
                 resourceMetadataDao.fetchById(metadata.id)!!.derivedFromFk
@@ -153,7 +153,7 @@ class ResourceMetadataRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getLinked(metadata: ResourceMetadata): Single<List<ResourceMetadata>> {
+    private fun getLinkedRx(metadata: ResourceMetadata): Single<List<ResourceMetadata>> {
         return Single
             .fromCallable {
                 resourceMetadataDao
@@ -166,7 +166,7 @@ class ResourceMetadataRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun updateSource(metadata: ResourceMetadata, source: ResourceMetadata?): Completable {
+    private fun updateSourceRx(metadata: ResourceMetadata, source: ResourceMetadata?): Completable {
         return Completable
             .fromAction {
                 val updated = metadataMapper.mapToEntity(metadata, source?.id)
@@ -178,7 +178,7 @@ class ResourceMetadataRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun update(obj: ResourceMetadata): Completable {
+    private fun updateRx(obj: ResourceMetadata): Completable {
         return Completable
             .fromAction {
                 val existing = resourceMetadataDao.fetchById(obj.id)
@@ -192,7 +192,7 @@ class ResourceMetadataRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun update(metadata: ResourceMetadata, rc: ResourceContainer): Completable {
+    private fun updateRx(metadata: ResourceMetadata, rc: ResourceContainer): Completable {
         return Completable.fromAction {
             val language = LanguageMapper()
                 .mapFromEntity(languageDao.fetchBySlug(rc.manifest.dublinCore.language.identifier)!!)
@@ -201,11 +201,11 @@ class ResourceMetadataRepository(
                 id = metadata.id,
                 path = metadata.path // Don't update the path, the RC could be a different file from the internal RC
             )
-            update(updatedMetadata).blockingGet()
+            updateRx(updatedMetadata).blockingGet()
         }
     }
 
-    override fun addLink(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata): Completable {
+    private fun addLinkRx(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata): Completable {
         return Completable
             .fromAction {
                 resourceMetadataDao.addLink(firstMetadata.id, secondMetadata.id)
@@ -216,7 +216,7 @@ class ResourceMetadataRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun removeLink(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata): Completable {
+    private fun removeLinkRx(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata): Completable {
         return Completable
             .fromAction {
                 resourceMetadataDao.removeLink(firstMetadata.id, secondMetadata.id)
@@ -227,7 +227,7 @@ class ResourceMetadataRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun delete(obj: ResourceMetadata): Completable {
+    private fun deleteRx(obj: ResourceMetadata): Completable {
         return Completable
             .fromAction {
                 resourceMetadataDao.delete(metadataMapper.mapToEntity(obj))
@@ -238,22 +238,22 @@ class ResourceMetadataRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override suspend fun getAllSuspend(): List<ResourceMetadata> = getAll().await()
-    override suspend fun updateSuspend(obj: ResourceMetadata) = update(obj).await()
-    override suspend fun deleteSuspend(obj: ResourceMetadata) = delete(obj).await()
+    override suspend fun getAll(): List<ResourceMetadata> = getAllRx().await()
+    override suspend fun update(obj: ResourceMetadata) = updateRx(obj).await()
+    override suspend fun delete(obj: ResourceMetadata) = deleteRx(obj).await()
 
-    override suspend fun existsSuspend(metadata: ResourceMetadata): Boolean = exists(metadata).await()
-    override suspend fun existsSuspend(predicate: (ResourceMetadata) -> Boolean): Boolean = exists(predicate).await()
-    override suspend fun getSuspend(metadata: ResourceMetadata): ResourceMetadata = get(metadata).await()
-    override suspend fun insertSuspend(metadata: ResourceMetadata): Int = insert(metadata).await()
-    override suspend fun updateSuspend(metadata: ResourceMetadata, rc: ResourceContainer) = update(metadata, rc).await()
-    override suspend fun updateSourceSuspend(metadata: ResourceMetadata, source: ResourceMetadata?) = updateSource(metadata, source).await()
-    override suspend fun getSourceSuspend(metadata: ResourceMetadata): ResourceMetadata? = getSource(metadata).awaitSingleOrNull()
-    override suspend fun getAllSourcesSuspend(): List<ResourceMetadata> = getAllSources().await()
-    override suspend fun getAllDerivativesSuspend(metadata: ResourceMetadata): List<ResourceMetadata> = getAllDerivatives(metadata).await()
-    override suspend fun addLinkSuspend(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata) = addLink(firstMetadata, secondMetadata).await()
-    override suspend fun removeLinkSuspend(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata) = removeLink(firstMetadata, secondMetadata).await()
-    override suspend fun getLinkedSuspend(metadata: ResourceMetadata): List<ResourceMetadata> = getLinked(metadata).await()
+    override suspend fun exists(metadata: ResourceMetadata): Boolean = existsRx(metadata).await()
+    override suspend fun exists(predicate: (ResourceMetadata) -> Boolean): Boolean = existsRx(predicate).await()
+    override suspend fun get(metadata: ResourceMetadata): ResourceMetadata = getRx(metadata).await()
+    override suspend fun insert(metadata: ResourceMetadata): Int = insertRx(metadata).await()
+    override suspend fun update(metadata: ResourceMetadata, rc: ResourceContainer) = updateRx(metadata, rc).await()
+    override suspend fun updateSource(metadata: ResourceMetadata, source: ResourceMetadata?) = updateSourceRx(metadata, source).await()
+    override suspend fun getSource(metadata: ResourceMetadata): ResourceMetadata? = getSourceRx(metadata).awaitSingleOrNull()
+    override suspend fun getAllSources(): List<ResourceMetadata> = getAllSourcesRx().await()
+    override suspend fun getAllDerivatives(metadata: ResourceMetadata): List<ResourceMetadata> = getAllDerivativesRx(metadata).await()
+    override suspend fun addLink(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata) = addLinkRx(firstMetadata, secondMetadata).await()
+    override suspend fun removeLink(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata) = removeLinkRx(firstMetadata, secondMetadata).await()
+    override suspend fun getLinked(metadata: ResourceMetadata): List<ResourceMetadata> = getLinkedRx(metadata).await()
 
     private fun buildMetadata(entity: ResourceMetadataEntity): ResourceMetadata {
         val languageEntity = languageDao.fetchById(entity.languageFk)

@@ -128,7 +128,7 @@ class EditionChangeViewModelTest {
             workbookRepository.closeOpenWorkbook(projectBook)
             upgrade.apply(plan)
         }
-        coVerify(exactly = 0) { workbookRepository.getWorkbookSuspend(any()) }
+        coVerify(exactly = 0) { workbookRepository.getWorkbook(any()) }
         coVerify { preferences.setActiveWorkbook(newSourceBook, projectBook) }
         coVerify { preferences.setActiveChapter(19) }
     }

@@ -31,6 +31,8 @@ import java.io.InputStream
 import org.bibletranslationtools.otter.common.OTTER_JSON
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.Serializable
+import org.bibletranslationtools.otter.common.utils.portCompletable
+import org.bibletranslationtools.otter.common.utils.portSingle
 
 // Imports from langnames.json
 class ImportLanguages(
@@ -44,7 +46,7 @@ class ImportLanguages(
         return Completable
             .fromCallable {
                 val languages = mapLanguages(inputStream)
-                languageRepo.insertAll(languages).blockingGet()
+                portSingle { languageRepo.insertAll(languages) }.blockingGet()
             }
             .doOnError { e ->
                 logger.error("Error in ImportLanguages", e)
@@ -70,7 +72,7 @@ class ImportLanguages(
     private fun updateRx(url: String): Completable {
         return languageDataSource.fetchLanguageNames(url)
             .flatMapCompletable {
-                languageRepo.upsertAll(it)
+                portCompletable { languageRepo.upsertAll(it) }
             }
             .doOnError { e ->
                 logger.error("Error in update languages", e)
@@ -82,7 +84,7 @@ class ImportLanguages(
         return Completable
             .fromCallable {
                 val languages = mapLanguages(inputStream)
-                languageRepo.updateRegions(languages).blockingGet()
+                portCompletable { languageRepo.updateRegions(languages) }.blockingGet()
             }
             .doOnError { e ->
                 logger.error("Error in updateRegions", e)

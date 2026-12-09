@@ -27,6 +27,7 @@ import org.bibletranslationtools.otter.common.domain.versification.Versification
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IVersificationRepository
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
 import org.wycliffeassociates.resourcecontainer.entity.Project
+import org.bibletranslationtools.otter.common.utils.portMaybe
 
 private const val FORMAT = "text/usfm"
 private const val DEFAULT_VERSIFICATION = "ulb"
@@ -50,7 +51,7 @@ class VersificationTreeBuilder(
     private fun getVersification(container: ResourceContainer): Versification? {
         val versificationCode = container.manifest.projects.firstOrNull()?.versification ?: return null
         if (versificationCode == "") return null
-        return versificationRepository.getVersification(versificationCode).blockingGet()
+        return portMaybe { versificationRepository.getVersification(versificationCode) }.blockingGet()
     }
 
     /**

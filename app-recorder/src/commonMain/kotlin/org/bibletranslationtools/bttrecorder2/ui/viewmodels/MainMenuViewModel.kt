@@ -53,8 +53,8 @@ class MainMenuViewModel : ViewModel(), KoinComponent {
 
     private suspend fun loadDisplayInfo(state: ActiveNavState) {
         try {
-            val sourceC = collectionRepository.getProjectSuspend(state.workbookSourceId) ?: return
-            val targetC = collectionRepository.getProjectSuspend(state.workbookTargetId) ?: return
+            val sourceC = collectionRepository.getProject(state.workbookSourceId) ?: return
+            val targetC = collectionRepository.getProject(state.workbookTargetId) ?: return
             val workbook = withContext(Dispatchers.IO) { workbookRepository.get(sourceC, targetC) } ?: return
             _uiState.value = MainMenuUiState(
                 hasActiveProject = true,
