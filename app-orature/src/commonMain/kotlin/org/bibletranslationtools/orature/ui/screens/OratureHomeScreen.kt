@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,18 +21,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
@@ -52,14 +60,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.bibletranslationtools.orature.resources.Res
+import org.bibletranslationtools.orature.resources.all
 import org.bibletranslationtools.orature.resources.bookDeleted
 import org.bibletranslationtools.orature.resources.changeEdition
 import org.bibletranslationtools.orature.resources.createProjectMessageBody
@@ -67,25 +78,38 @@ import org.bibletranslationtools.orature.resources.createProjectMessageTitle
 import org.bibletranslationtools.orature.resources.deleteProject
 import org.bibletranslationtools.orature.resources.exportFailed
 import org.bibletranslationtools.orature.resources.exportSuccessful
+import org.bibletranslationtools.orature.resources.filter
 import org.bibletranslationtools.orature.resources.goBack
 import org.bibletranslationtools.orature.resources.ic_import
 import org.bibletranslationtools.orature.resources.`import`
+import org.bibletranslationtools.orature.resources.languagePair
 import org.bibletranslationtools.orature.resources.modifyContributors
 import org.bibletranslationtools.orature.resources.newProject
+import org.bibletranslationtools.orature.resources.newTestament
+import org.bibletranslationtools.orature.resources.oldTestament
+import org.bibletranslationtools.orature.resources.options
 import org.bibletranslationtools.orature.resources.projectDeleted
-import org.bibletranslationtools.orature.resources.projectGroupTitle
+import org.bibletranslationtools.orature.resources.projectTitle
 import org.bibletranslationtools.orature.resources.projects
+import org.bibletranslationtools.orature.resources.searchBooks
 import org.bibletranslationtools.orature.resources.showLocation
 import org.bibletranslationtools.orature.resources.undo
 import org.bibletranslationtools.orature.resources.updateEdition
 import org.bibletranslationtools.orature.ui.OratureColors
-import org.bibletranslationtools.orature.ui.components.OratureBookTable
+import org.bibletranslationtools.orature.ui.components.BookFilter
+import org.bibletranslationtools.orature.ui.components.OratureBookFilterSheet
+import org.bibletranslationtools.orature.ui.components.OratureBookList
+import org.bibletranslationtools.orature.ui.components.OratureBookSheet
 import org.bibletranslationtools.orature.ui.components.OratureEditionChangeDialog
 import org.bibletranslationtools.orature.ui.components.OratureProjectGroupCard
 import org.bibletranslationtools.orature.ui.components.OratureProjectInfoSheet
 import org.bibletranslationtools.orature.ui.components.OratureProjectWizardSection
+import org.bibletranslationtools.orature.ui.components.OratureSheet
+import org.bibletranslationtools.orature.ui.components.OratureSheetAction
+import org.bibletranslationtools.orature.ui.components.OratureSheetTitle
 import org.bibletranslationtools.orature.ui.components.isCompactWidth
 import org.bibletranslationtools.orature.ui.components.projectModeLabel
+import org.bibletranslationtools.orature.ui.components.sections
 import org.bibletranslationtools.orature.ui.viewmodels.OratureBookUiModel
 import org.bibletranslationtools.orature.ui.viewmodels.OratureEditionChangeTarget
 import org.bibletranslationtools.orature.ui.viewmodels.OratureHomeUiState
@@ -94,6 +118,7 @@ import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectGroupKey
 import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectGroupUiModel
 import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectWizardViewModel
 import org.bibletranslationtools.orature.ui.viewmodels.WizardStep
+import org.bibletranslationtools.otter.common.data.primitives.Anthology
 import org.bibletranslationtools.shared.ui.platform.PlatformBackHandler
 import org.bibletranslationtools.shared.ui.platform.canOpenInFileManager
 import org.bibletranslationtools.shared.ui.platform.openInFileManager
@@ -278,7 +303,9 @@ fun OratureHomeContent(
             }
         },
         detailPane = {
-            AnimatedPane {
+            // The scaffold moves focus into the pane it opens. Without a focus target of its own that
+            // lands on the search field and opens the phone keyboard.
+            AnimatedPane(modifier = Modifier.focusable()) {
                 // Swaps between the book table and the wizard (JVM: mainSectionProperty).
                 when (centerMode) {
                     CenterPaneMode.BOOK_TABLE -> OratureBookSection(
@@ -440,7 +467,13 @@ private fun OratureBookSection(
     val projectDeletedMsg = stringResource(Res.string.projectDeleted)
     val undoLabel = stringResource(Res.string.undo)
     val bookDeletedMsg = stringResource(Res.string.bookDeleted)
-    var menuExpanded by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showFilter by remember { mutableStateOf(false) }
+    // The testament chip: null shows both.
+    var anthology by remember { mutableStateOf<Anthology?>(null) }
+    var filter by remember { mutableStateOf(BookFilter()) }
+    // The book whose actions sheet is open, or null.
+    var optionsBookId by remember { mutableStateOf<Int?>(null) }
     val selectedGroup: OratureProjectGroupUiModel? = uiState.selectedGroup
     // The book whose Export dialog is open (JVM: WorkbookExportDialogOpenEvent), or null.
     var exportBookId by remember { mutableStateOf<Int?>(null) }
@@ -456,111 +489,96 @@ private fun OratureBookSection(
     val showLocationLabel = stringResource(Res.string.showLocation)
     val canShowLocation = canOpenInFileManager()
 
-    Box(modifier = modifier) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(OratureColors.Background)
-            .padding(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+    Box(modifier = modifier.background(OratureColors.Background)) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Figma: Narration / Header — white, over the tinted list.
+        Column(
+            modifier = Modifier.fillMaxWidth().background(OratureColors.Foreground).padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            if (onBack != null) {
-                IconButton(onClick = onBack) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onBack != null) {
                     Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
+                        Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = stringResource(Res.string.goBack),
-                        tint = MaterialTheme.colorScheme.onBackground
+                        tint = OratureColors.RegularText,
+                        modifier = Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onBack)
                     )
                 }
-            }
-            Box {
-                org.bibletranslationtools.orature.ui.components.OratureSectionOptionButton(
-                    active = menuExpanded,
-                    onClick = { menuExpanded = true }
-                )
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
-                    // JVM: ProjectGroupOptionMenu — Modify Contributors (Delete Project is deferred
-                    // with the project-deletion-queue guard).
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.modifyContributors)) },
-                        leadingIcon = { Icon(Icons.Filled.Group, contentDescription = null) },
-                        enabled = selectedGroup?.books?.isNotEmpty() == true,
-                        onClick = {
-                            menuExpanded = false
-                            contributorsForId = selectedGroup?.books?.firstOrNull()?.id
-                        }
-                    )
-                    // Update Edition / Change Edition: move every book to another installed edition (O1-Q1).
-                    selectedGroup?.edition?.let { edition ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(stringResource(if (edition.updateAvailable) Res.string.updateEdition else Res.string.changeEdition))
-                            },
-                            leadingIcon = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onChangeGroupEdition(selectedGroup)
-                            }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (selectedGroup != null) {
+                        Text(
+                            text = stringResource(
+                                Res.string.projectTitle,
+                                selectedGroup.targetLanguageName,
+                                projectModeLabel(selectedGroup.mode)
+                            ),
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = OratureColors.RegularText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(
+                                Res.string.languagePair,
+                                selectedGroup.sourceLanguageName,
+                                selectedGroup.targetLanguageName
+                            ),
+                            fontSize = 14.sp,
+                            lineHeight = 28.sp,
+                            color = OratureColors.RegularText80,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    // Delete Project — disabled when any book has progress (JVM: disableWhen
-                    // books.any { progress > 0 }). Deletes after an undo window.
-                    val groupHasProgress = selectedGroup?.books?.any { it.progress > 0.0 } == true
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.deleteProject), color = MaterialTheme.colorScheme.error) },
-                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                        enabled = selectedGroup != null && !groupHasProgress,
-                        onClick = {
-                            menuExpanded = false
-                            val key = selectedGroup?.key ?: return@DropdownMenuItem
-                            onScheduleGroupDelete(key)
-                            scope.launch {
-                                val r = snackbarHostState.showSnackbar(
-                                    message = projectDeletedMsg,
-                                    actionLabel = undoLabel
-                                )
-                                if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                                    onUndoGroupDelete(key)
-                                }
-                            }
-                        }
-                    )
+                }
+                HeaderAction(
+                    icon = rememberVectorPainter(Icons.Rounded.MoreVert),
+                    label = stringResource(Res.string.options),
+                    containerColor = OratureColors.Foreground,
+                    contentColor = OratureColors.RegularText,
+                    border = BorderStroke(1.dp, OratureColors.ControlBorder),
+                    onClick = { showMenu = true }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BookSearchField(uiState.bookSearchQuery, onBookSearchQueryChange, Modifier.weight(1f))
+                HeaderAction(
+                    icon = rememberVectorPainter(Icons.Rounded.FilterAlt),
+                    label = stringResource(Res.string.filter),
+                    containerColor = OratureColors.Foreground,
+                    contentColor = OratureColors.RegularText,
+                    border = BorderStroke(1.dp, OratureColors.ControlBorder),
+                    onClick = { showFilter = true }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TestamentChip(stringResource(Res.string.all), anthology == null) { anthology = null }
+                TestamentChip(stringResource(Res.string.oldTestament), anthology == Anthology.OLD_TESTAMENT) {
+                    anthology = Anthology.OLD_TESTAMENT
+                }
+                TestamentChip(stringResource(Res.string.newTestament), anthology == Anthology.NEW_TESTAMENT) {
+                    anthology = Anthology.NEW_TESTAMENT
                 }
             }
-
-            val title = if (selectedGroup != null) {
-                stringResource(
-                    Res.string.projectGroupTitle,
-                    selectedGroup.targetLanguageName,
-                    projectModeLabel(selectedGroup.mode)
-                )
-            } else {
-                ""
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f).padding(start = 4.dp)
-            )
-
-            org.bibletranslationtools.orature.ui.components.OratureSearchBar(
-                value = uiState.bookSearchQuery,
-                onValueChange = onBookSearchQueryChange,
-                modifier = Modifier.widthIn(max = 280.dp).weight(1f)
-            )
         }
+        HorizontalDivider(color = OratureColors.CardBorder)
 
-        Spacer(modifier = Modifier.height(16.dp))
-
+        val sections = remember(uiState.visibleBooks, anthology, filter) {
+            uiState.visibleBooks.sections(anthology, filter)
+        }
         when {
             uiState.isLoading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -576,7 +594,7 @@ private fun OratureBookSection(
                     )
                 }
             }
-            selectedGroup == null || uiState.visibleBooks.isEmpty() -> {
+            selectedGroup == null -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = stringResource(Res.string.createProjectMessageBody),
@@ -586,21 +604,76 @@ private fun OratureBookSection(
                 }
             }
             else -> {
-                OratureBookTable(
-                    books = uiState.visibleBooks,
-                    groupEditionId = selectedGroup.edition?.main?.id,
-                    onChangeEdition = onChangeBookEdition,
+                OratureBookList(
+                    sections = sections,
                     onBookClick = onBookClick,
-                    onBackupBook = { book -> backupBookId = book.id },
-                    onExportBook = { book -> exportBookId = book.id },
-                    onDeleteBook = { book ->
-                        onDeleteBook(book.id)
-                        // Book delete has no undo in Orature — just a warning toast (JVM: bookDeleted).
-                        scope.launch { snackbarHostState.showSnackbar(bookDeletedMsg) }
-                    },
+                    onBookOptions = { optionsBookId = it.id },
+                    groupEditionId = selectedGroup.edition?.main?.id,
                     modifier = Modifier.fillMaxSize()
                 )
             }
+        }
+    }
+
+    if (showFilter) {
+        OratureBookFilterSheet(current = filter, onApply = { filter = it }, onDismiss = { showFilter = false })
+    }
+
+    selectedGroup?.books?.find { it.id == optionsBookId }?.let { book ->
+        OratureBookSheet(
+            book = book,
+            onDismiss = { optionsBookId = null },
+            onOpen = { onBookClick(book) },
+            onBackup = { backupBookId = book.id },
+            onExport = { exportBookId = book.id },
+            onChangeEdition = { onChangeBookEdition(book) },
+            onDelete = {
+                onDeleteBook(book.id)
+                // Book delete has no undo in Orature — just a warning toast (JVM: bookDeleted).
+                scope.launch { snackbarHostState.showSnackbar(bookDeletedMsg) }
+            }
+        )
+    }
+
+    // Figma: Menu-Bottom-Sheet, plus the edition change the project already had.
+    if (showMenu) {
+        OratureSheet(onDismiss = { showMenu = false }) {
+            OratureSheetTitle(stringResource(Res.string.options))
+            OratureSheetAction(
+                Icons.Rounded.Group, stringResource(Res.string.modifyContributors),
+                enabled = selectedGroup?.books?.isNotEmpty() == true,
+                onClick = {
+                    showMenu = false
+                    contributorsForId = selectedGroup?.books?.firstOrNull()?.id
+                }
+            )
+            // Update Edition / Change Edition: move every book to another installed edition (O1-Q1).
+            selectedGroup?.edition?.let { edition ->
+                OratureSheetAction(
+                    Icons.Rounded.SwapHoriz,
+                    stringResource(if (edition.updateAvailable) Res.string.updateEdition else Res.string.changeEdition),
+                    onClick = {
+                        showMenu = false
+                        onChangeGroupEdition(selectedGroup)
+                    }
+                )
+            }
+            // Delete Project — disabled when any book has progress (JVM: disableWhen
+            // books.any { progress > 0 }). Deletes after an undo window.
+            OratureSheetAction(
+                Icons.Outlined.Delete, stringResource(Res.string.deleteProject),
+                color = MaterialTheme.colorScheme.error,
+                enabled = selectedGroup != null && selectedGroup.books.none { it.progress > 0.0 },
+                onClick = {
+                    showMenu = false
+                    val key = selectedGroup?.key ?: return@OratureSheetAction
+                    onScheduleGroupDelete(key)
+                    scope.launch {
+                        val r = snackbarHostState.showSnackbar(message = projectDeletedMsg, actionLabel = undoLabel)
+                        if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) onUndoGroupDelete(key)
+                    }
+                }
+            )
         }
     }
 
@@ -656,6 +729,54 @@ private fun OratureBookSection(
             modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
         )
     }
+}
+
+/** Figma: the "Search books" field — tinted, bordered, magnifier first. */
+@Composable
+private fun BookSearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .background(OratureColors.Background, shape)
+            .border(1.dp, OratureColors.ControlBorder, shape)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.Search, contentDescription = null, tint = OratureColors.RegularText80)
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(stringResource(Res.string.searchBooks), fontSize = 16.sp, lineHeight = 24.sp, color = OratureColors.TextTertiary)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(color = OratureColors.RegularText, fontSize = 16.sp, lineHeight = 24.sp),
+                cursorBrush = SolidColor(OratureColors.Primary),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+/** Figma: the All / Old Testament / New Testament pills over the book list. */
+@Composable
+private fun TestamentChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(percent = 50)
+    Text(
+        text = label,
+        fontSize = 16.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium,
+        color = if (selected) OratureColors.OnPrimary else OratureColors.RegularText,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) OratureColors.Primary else OratureColors.Foreground)
+            .then(if (selected) Modifier else Modifier.border(1.dp, OratureColors.ControlBorder, shape))
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    )
 }
 
 /** An edition change for every book of this project. */

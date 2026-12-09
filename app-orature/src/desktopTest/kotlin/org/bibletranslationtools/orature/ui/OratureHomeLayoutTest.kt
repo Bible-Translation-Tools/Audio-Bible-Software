@@ -51,13 +51,13 @@ class OratureHomeLayoutTest {
         mode = ProjectMode.NARRATION,
         resourceSlug = "ulb",
         modifiedTs = null,
-        books = listOf("gen" to "Genesis", "exo" to "Exodus", "lev" to "Leviticus", "num" to "Numbers")
+        books = listOf("gen" to "Genesis", "exo" to "Exodus", "lev" to "Leviticus", "num" to "Numbers", "mat" to "Matthew")
             .mapIndexed { i, (slug, title) ->
                 OratureBookUiModel(
                     id = i + 1,
                     slug = slug,
                     title = title,
-                    anthology = Anthology.OLD_TESTAMENT,
+                    anthology = if (slug == "mat") Anthology.NEW_TESTAMENT else Anthology.OLD_TESTAMENT,
                     progress = if (i < booksStarted) 1.0 / (i + 1) else 0.0,
                     sort = i + 1,
                     hasSourceAudio = i < 3,
@@ -140,6 +140,32 @@ class OratureHomeLayoutTest {
             onNodeWithText("Genesis").assertIsDisplayed()
             onNodeWithContentDescription("Go Back").assertDoesNotExist()
             snapshot("home-desktop")
+        }
+
+    @Test
+    fun `a book's options and the filter open as sheets, and a testament chip narrows the list`() =
+        runDesktopComposeUiTest(width = 390, height = 844) {
+            showHome()
+            onNodeWithText("Tagalog").performClick()
+            onNodeWithText("OLD TESTAMENT • 4").assertIsDisplayed()
+
+            onAllNodesWithContentDescription("Options")[1].performClick()
+            onNodeWithText("100% recorded").assertIsDisplayed()
+            onNodeWithText("Delete Book").assertIsDisplayed()
+            snapshot("home-phone-book-sheet")
+            onNodeWithText("Open Book").performClick()
+            onNodeWithText("Delete Book").assertDoesNotExist()
+
+            onNodeWithContentDescription("Filter").performClick()
+            snapshot("home-phone-filter")
+            onNodeWithText("Not Started").performClick()
+            onNodeWithText("Apply Filter").performClick()
+            onNodeWithText("Genesis").assertDoesNotExist()
+            onNodeWithText("Numbers").assertIsDisplayed()
+
+            onNodeWithText("New Testament").performClick()
+            onNodeWithText("Numbers").assertDoesNotExist()
+            onNodeWithText("NEW TESTAMENT • 1").assertIsDisplayed()
         }
 
     @Test
