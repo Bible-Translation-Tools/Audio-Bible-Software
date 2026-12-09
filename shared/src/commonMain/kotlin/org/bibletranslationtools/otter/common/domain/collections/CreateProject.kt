@@ -23,7 +23,9 @@ import io.reactivex.Completable
 import io.reactivex.Single
 import io.reactivex.rxkotlin.flatMapIterable
 import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.rx2.rxCompletable
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository
 import org.bibletranslationtools.otter.common.data.primitives.Collection
@@ -143,7 +145,8 @@ class CreateProject(
             }
             .subscribeOn(Schedulers.io())
             .concatWith(
-                translationCreation.create(sourceLanguage, targetLanguage).ignoreElement()
+                // Unconfined: the insert starts on this Rx thread, as it did when create returned a Single.
+                rxCompletable(Dispatchers.Unconfined) { translationCreation.create(sourceLanguage, targetLanguage) }
             )
     }
 
