@@ -190,7 +190,7 @@ class InitializeProjects(
 
     private suspend fun importProject(project: File) {
         // As in the Rx version, a project that fails to import does not stop the others.
-        runCatching { rcImporterFactory.makeImporter().importSuspend(project, callback) }
+        runCatching { rcImporterFactory.makeImporter().import(project, callback) }
             .onSuccess { log.info("${project.name} import result: $it") }
             .onFailure { log.error("Error importing ${project.name}.", it) }
     }

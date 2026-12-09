@@ -51,7 +51,7 @@ class InitializeProjectsTest {
         coEvery { getProjectsSuspend() } returns emptyList()
     }
     private val importer = mockk<RCImporter> {
-        coEvery { importSuspend(any(), any(), any()) } returns ImportResult.SUCCESS
+        coEvery { import(any(), any(), any()) } returns ImportResult.SUCCESS
     }
     private val initializer = InitializeProjects(
         metadataRepo,
@@ -85,7 +85,7 @@ class InitializeProjectsTest {
 
         initializer.exec {}
 
-        coVerify(exactly = 0) { importer.importSuspend(any(), any(), any()) }
+        coVerify(exactly = 0) { importer.import(any(), any(), any()) }
         verify(exactly = 0) { installed.install(any()) }
     }
 
@@ -95,12 +95,12 @@ class InitializeProjectsTest {
         installedVersion(initializer.version)
         val failing = projectFolder("en_ulb_gen")
         val other = projectFolder("en_ulb_exo")
-        coEvery { importer.importSuspend(failing, any(), any()) } throws IllegalStateException("corrupt")
+        coEvery { importer.import(failing, any(), any()) } throws IllegalStateException("corrupt")
 
         initializer.exec {}
 
-        coVerify(exactly = 1) { importer.importSuspend(failing, any(), any()) }
-        coVerify(exactly = 1) { importer.importSuspend(other, any(), any()) }
+        coVerify(exactly = 1) { importer.import(failing, any(), any()) }
+        coVerify(exactly = 1) { importer.import(other, any(), any()) }
     }
 
     /** The Rx version read this Completable with blockingGet(), which hid the failure. */

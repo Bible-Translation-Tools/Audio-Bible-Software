@@ -50,7 +50,7 @@ class ExistingSourceImporter(
 
     private val logger = LoggerFactory.getLogger(this.javaClass)
 
-    override fun import(
+    override fun importRx(
         file: File,
         callback: ProjectImporterCallback?,
         options: ImportOptions?

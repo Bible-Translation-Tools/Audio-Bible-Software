@@ -38,7 +38,7 @@ class InitializeSourcesTest {
         every { getInstalledVersion(any()) } returns null
     }
     private val importer = mockk<RCImporter> {
-        coEvery { importSuspend(any(), any(), any()) } returns ImportResult.SUCCESS
+        coEvery { import(any(), any(), any()) } returns ImportResult.SUCCESS
     }
     private val initializer = InitializeSources(
         directories,
@@ -55,7 +55,7 @@ class InitializeSourcesTest {
     @Test
     fun `imports the source files that are not installed yet and records the version`() = runTest {
         File(dir, "notes.txt").writeText("not a source")
-        coEvery { importer.importSuspend(any(), any(), any()) } coAnswers {
+        coEvery { importer.import(any(), any(), any()) } coAnswers {
             secondArg<ProjectImporterCallback?>()?.onNotifyProgress("loadingSomething", "en_ulb")
             ImportResult.SUCCESS
         }
@@ -63,8 +63,8 @@ class InitializeSourcesTest {
 
         initializer.exec { progress += it }
 
-        coVerify(exactly = 1) { importer.importSuspend(any(), any(), any()) }
-        coVerify(exactly = 1) { importer.importSuspend(newSource, any(), any()) }
+        coVerify(exactly = 1) { importer.import(any(), any(), any()) }
+        coVerify(exactly = 1) { importer.import(newSource, any(), any()) }
         assertEquals(
             listOf(
                 ProgressStatus(titleKey = "initializingSources"),
@@ -81,7 +81,7 @@ class InitializeSourcesTest {
 
         initializer.exec {}
 
-        coVerify(exactly = 0) { importer.importSuspend(any(), any(), any()) }
+        coVerify(exactly = 0) { importer.import(any(), any(), any()) }
         verify(exactly = 0) { installed.install(any()) }
     }
 
@@ -89,11 +89,11 @@ class InitializeSourcesTest {
     @Test
     fun `a source that fails to import does not stop the others or the version stamp`() = runTest {
         val other = File(dir, "fr_ulb.orature").apply { writeText("other") }
-        coEvery { importer.importSuspend(newSource, any(), any()) } throws IllegalStateException("corrupt")
+        coEvery { importer.import(newSource, any(), any()) } throws IllegalStateException("corrupt")
 
         initializer.exec {}
 
-        coVerify(exactly = 1) { importer.importSuspend(other, any(), any()) }
+        coVerify(exactly = 1) { importer.import(other, any(), any()) }
         verify(exactly = 1) { installed.install(initializer) }
     }
 }
