@@ -280,6 +280,8 @@ class OngoingProjectImporter(
                     importSources(fileReader)
                     importSources(fileReader, RcConstants.OWN_SOURCE_DIR)
                 } catch (e: ImportException) {
+                    // Unreachable today: the source importers turn an ImportException into a
+                    // result. (Through blockingGet it once arrived wrapped, and failed the import.)
                     logger.error("Error importing source of resumable project", e)
                 }
                 // Merging into a project already here keeps it on its edition. Otherwise the
@@ -869,6 +871,8 @@ class OngoingProjectImporter(
                 val fingerprint = editionFingerprinter.fingerprint(file)
                 backupEditions.findInstalled(dublinCore.language.identifier, dublinCore.identifier, fingerprint)
                     ?.let { return it }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logger.error("Could not identify the embedded source $path", e)
             } finally {
