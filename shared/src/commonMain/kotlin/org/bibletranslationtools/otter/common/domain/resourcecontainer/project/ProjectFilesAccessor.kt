@@ -18,11 +18,11 @@
  */
 package org.bibletranslationtools.otter.common.domain.resourcecontainer.project
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import io.reactivex.exceptions.OnErrorNotImplementedException
 import io.reactivex.plugins.RxJavaPlugins
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.io.zip.IFileReader
 import org.bibletranslationtools.otter.common.api.io.zip.IFileWriter
@@ -339,9 +339,8 @@ class ProjectFilesAccessor(
     }
 
     /**
-     * Writes the book's selected.txt on the IO dispatcher; see [writeSelectedTakesFile].
-     * Cancelling it stops the write while the selected takes are read. Not called by either app
-     * today; kept for the screens still being ported.
+     * Writes the book's selected.txt on the IO dispatcher; see [writeSelectedTakesFile]. Not called
+     * by either app today; kept for the screens still being ported.
      */
     suspend fun updateSelectedTakesFile(workbook: Workbook) {
         withContext(Dispatchers.IO) {
@@ -378,7 +377,10 @@ class ProjectFilesAccessor(
      * Writes each selected take's path with [write], in order. Keeps the outcomes of the Rx stream
      * this replaced: a failure to read the takes or to form a path is logged as [errorMessage]. That,
      * or a failed write (not logged), goes to the global Rx error handler, and the call returns
-     * normally, leaving what was written so far.
+     * normally, leaving what was written so far. As in Rx, any Throwable reading the takes counts as
+     * a failure, and so does any but a fatal JVM error forming or writing a path. Once started it
+     * runs to the end, as the blocking stream did: cancelled partway, it would leave selected.txt
+     * cut short.
      */
     private suspend fun writeSelectedTakePaths(
         errorMessage: String,
@@ -386,10 +388,8 @@ class ProjectFilesAccessor(
         write: (String) -> Unit
     ) {
         val takes = try {
-            selectedTakes()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+            withContext(NonCancellable) { selectedTakes() }
+        } catch (e: Throwable) {
             log.error(errorMessage, e)
             RxJavaPlugins.onError(OnErrorNotImplementedException(e))
             return
@@ -397,14 +397,16 @@ class ProjectFilesAccessor(
         for (take in takes) {
             val path = try {
                 relativeTakePath(take)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                if (e is VirtualMachineError || e is ThreadDeath || e is LinkageError) throw e
                 log.error(errorMessage, e)
                 RxJavaPlugins.onError(OnErrorNotImplementedException(e))
                 return
             }
             try {
                 write(path)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                if (e is VirtualMachineError || e is ThreadDeath || e is LinkageError) throw e
                 RxJavaPlugins.onError(OnErrorNotImplementedException(e))
                 return
             }
@@ -765,8 +767,8 @@ class ProjectFilesAccessor(
         return newSourceFile
     }
 
-    fun selectedChapterFilePaths(workbook: Workbook, isBook: Boolean): Set<String> {
-        return runBlocking { fetchSelectedTakes(workbook, isBook, true) }
+    suspend fun selectedChapterFilePaths(workbook: Workbook, isBook: Boolean): Set<String> {
+        return fetchSelectedTakes(workbook, isBook, true)
             .mapTo(hashSetOf<String>()) { relativeTakePath(it) }
     }
 

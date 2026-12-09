@@ -150,6 +150,7 @@ class NewSourceImporter(
         // A versification problem must not fail the import. Importing the parsed text alone is
         // what the app did before gap-filling existed, so it is a known-good fallback.
         val plan = runCatching { structurePlanner.plan(container, tree) }
+            .onFailure { if (it is CancellationException) throw it }
             .getOrElse {
                 logger.error(
                     "Could not plan the structure for ${file.name}; importing the source text as parsed",
@@ -160,6 +161,7 @@ class NewSourceImporter(
         // Taken from the parsed text, not the gap-filled tree: the fingerprint describes the
         // edition's own content, independent of what the app adds to make it recordable.
         val fingerprint = runCatching { fingerprinter.fingerprint(container, tree, plan.match?.code) }
+            .onFailure { if (it is CancellationException) throw it }
             .onFailure { logger.error("Could not fingerprint ${file.name}; importing without one", it) }
             .getOrNull()
 

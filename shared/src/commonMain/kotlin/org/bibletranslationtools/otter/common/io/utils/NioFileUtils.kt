@@ -88,7 +88,9 @@ internal fun Path.copyFileTo(dest: Path): String {
     try {
         toFile.createParentDirectories()
         Files.copy(fromFile, toFile, StandardCopyOption.REPLACE_EXISTING)
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
+        // As Rx did, a fatal JVM error still propagates.
+        if (e is VirtualMachineError || e is ThreadDeath || e is LinkageError) throw e
         RxJavaPlugins.onError(OnErrorNotImplementedException(e))
     }
     return toFile.toString()

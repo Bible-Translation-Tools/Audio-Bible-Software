@@ -1,5 +1,6 @@
 package org.bibletranslationtools.otter.common.initialization
 
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.config.Initializable
@@ -36,6 +37,7 @@ class BackfillEditionFingerprints(
                     fingerprintRepository.save(id, fingerprint)
                     fingerprint
                 }
+                    .onFailure { if (it is CancellationException) throw it }
                     .onSuccess { logger.info("Fingerprinted source ${source.identifier} v${source.version} (${it.detectedVersification})") }
                     .onFailure { logger.error("Could not fingerprint source ${source.identifier} at ${source.path}", it) }
             }

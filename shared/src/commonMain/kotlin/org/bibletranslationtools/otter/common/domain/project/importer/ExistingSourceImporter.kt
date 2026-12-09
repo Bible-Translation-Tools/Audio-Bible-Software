@@ -80,6 +80,7 @@ class ExistingSourceImporter(
         if (installedEditions.editionsOf(languageSlug, dublinCore.identifier).isEmpty()) return@withContext null
 
         val fingerprint = runCatching { fingerprinter.fingerprint(file) }
+            .onFailure { if (it is CancellationException) throw it }
             .onFailure { logger.error("Could not fingerprint ${file.name}", it) }
             .getOrNull() ?: return@withContext null
         installedEditions.findSameEdition(languageSlug, dublinCore.identifier, dublinCore.creator, fingerprint)
