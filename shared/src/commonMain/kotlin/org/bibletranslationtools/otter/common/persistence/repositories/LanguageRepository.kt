@@ -19,10 +19,8 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
-import io.reactivex.Completable
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
-import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.workbook.Translation
@@ -44,232 +42,118 @@ class LanguageRepository(
     private val languageDao = database.languageDao
     private val translationDao = database.translationDao
 
-    private fun insertRx(language: Language): Single<Int> {
-        return Single
-            .fromCallable {
-                languageDao.insert(mapper.mapToEntity(language))
-            }
-            .doOnError { e ->
-                logger.error("Error in insert for language: $language", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
+    override suspend fun insert(language: Language): Int =
+        databaseWriter.loggedWrite(logger, { "Error in insert for language: $language" }) {
+            languageDao.insert(mapper.mapToEntity(language))
+        }
 
-    private fun insertAllRx(languages: List<Language>): Single<List<Int>> {
-        return Single
-            .fromCallable {
-                languageDao.insertAll(languages.map(mapper::mapToEntity))
-            }
-            .doOnError { e ->
-                logger.error("Error in insertAll", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
+    override suspend fun insertAll(languages: List<Language>): List<Int> =
+        databaseWriter.loggedWrite(logger, { "Error in insertAll" }) {
+            languageDao.insertAll(languages.map(mapper::mapToEntity))
+        }
 
-    private fun upsertAllRx(languages: List<Language>): Completable {
-        return Completable.fromCallable {
+    override suspend fun upsertAll(languages: List<Language>) =
+        databaseWriter.loggedWrite(logger, { "Error in updateAll" }) {
             languageDao.updateAll(languages.map(mapper::mapToEntity))
         }
-            .doOnError { e ->
-                logger.error("Error in updateAll", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
 
-    private fun updateRegionsRx(languages: List<Language>): Completable {
-        return Completable
-            .fromCallable {
-                languageDao.updateRegions(languages.map(mapper::mapToEntity))
-            }
-            .doOnError { e ->
-                logger.error("Error in updateRegions", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
+    override suspend fun updateRegions(languages: List<Language>) =
+        databaseWriter.loggedWrite(logger, { "Error in updateRegions" }) {
+            languageDao.updateRegions(languages.map(mapper::mapToEntity))
+        }
 
-    private fun getAllRx(): Single<List<Language>> {
-        return Single
-            .fromCallable {
-                languageDao
-                    .fetchAll()
-                    .map { mapper.mapFromEntity(it) }
-            }
-            .doOnError { e ->
-                logger.error("Error in getAll", e)
-            }
-            .subscribeOn(Schedulers.io())
+    override suspend fun getAll(): List<Language> = logger.loggedRead({ "Error in getAll" }) {
+        languageDao
+            .fetchAll()
+            .map { mapper.mapFromEntity(it) }
     }
 
     /**
      * Gets the list of Gateway (Source) languages
      */
-    private fun getGatewayRx(): Single<List<Language>> {
-        return Single
-            .fromCallable {
-                languageDao
-                    .fetchGateway()
-                    .map { mapper.mapFromEntity(it) }
-            }
-            .doOnError { e ->
-                logger.error("Error in getGateway", e)
-            }
-            .subscribeOn(Schedulers.io())
+    override suspend fun getGateway(): List<Language> = logger.loggedRead({ "Error in getGateway" }) {
+        languageDao
+            .fetchGateway()
+            .map { mapper.mapFromEntity(it) }
     }
 
-    private fun getAvailableGatewaySourcesRx(): Single<List<Language>> {
-        return Single
-            .fromCallable {
-                val availableSourceGLs = listEmbeddedSourceLanguages()
-                languageDao.fetchGateway()
-                    .filter { it.slug in availableSourceGLs }
-                    .map { mapper.mapFromEntity(it) }
-            }
-            .doOnError { e ->
-                logger.error("Error in getAvailableGatewaySources", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
+    override suspend fun getAvailableGatewaySources(): List<Language> =
+        logger.loggedRead({ "Error in getAvailableGatewaySources" }) {
+            val availableSourceGLs = listEmbeddedSourceLanguages()
+            languageDao.fetchGateway()
+                .filter { it.slug in availableSourceGLs }
+                .map { mapper.mapFromEntity(it) }
+        }
 
     /**
      * Gets the list of Target (Heart) languages
      */
-    private fun getTargetsRx(): Single<List<Language>> {
-        return Single
-            .fromCallable {
-                languageDao
-                    .fetchTargets()
-                    .map { mapper.mapFromEntity(it) }
-            }
-            .doOnError { e ->
-                logger.error("Error in getTargets", e)
-            }
-            .subscribeOn(Schedulers.io())
+    override suspend fun getTargets(): List<Language> = logger.loggedRead({ "Error in getTargets" }) {
+        languageDao
+            .fetchTargets()
+            .map { mapper.mapFromEntity(it) }
     }
 
-    private fun getBySlugRx(slug: String): Single<Language> {
-        return Single
-            .fromCallable {
-                val language = languageDao.fetchBySlug(slug)
-                    ?: throw NullPointerException("Could not find language with slug $slug.")
-                mapper.mapFromEntity(language)
-            }
-            .doOnError { e ->
-                logger.error("Error in getBySlug for slug: $slug", e)
-            }
-            .subscribeOn(Schedulers.io())
+    override suspend fun getBySlug(slug: String): Language = logger.loggedRead({ "Error in getBySlug for slug: $slug" }) {
+        val language = languageDao.fetchBySlug(slug)
+            ?: throw NullPointerException("Could not find language with slug $slug.")
+        mapper.mapFromEntity(language)
     }
 
-    private fun updateRx(obj: Language): Completable {
-        return Completable
-            .fromAction {
-                languageDao.update(mapper.mapToEntity(obj))
-            }
-            .doOnError { e ->
-                logger.error("Error in update for language: $obj", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    private fun deleteRx(obj: Language): Completable {
-        return Completable
-            .fromAction {
-                languageDao.delete(mapper.mapToEntity(obj))
-            }
-            .doOnError { e ->
-                logger.error("Error in delete for language: $obj", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    private fun getTranslationRx(sourceLanguage: Language, targetLanguage: Language): Single<Translation> {
-        return Single
-            .fromCallable {
-                val translation = translationDao
-                    .fetch(sourceLanguage.id, targetLanguage.id)
-                    ?: throw NullPointerException("Translation not found")
-
-                translationMapper.mapFromEntity(translation, sourceLanguage, targetLanguage)
-            }
-            .doOnError {
-                logger.error(
-                    "Could not get translation for these languages: ${sourceLanguage.slug} -> ${targetLanguage.slug}.",
-                    it
-                )
-            }
-    }
-
-    private fun getAllTranslationsRx(): Single<List<Translation>> {
-        return Single.fromCallable {
-            translationDao.fetchAll()
-                .map {
-                    val source = mapper
-                        .mapFromEntity(languageDao.fetchById(it.sourceFk)!!)
-                    val target = mapper
-                        .mapFromEntity(languageDao.fetchById(it.targetFk)!!)
-                    translationMapper.mapFromEntity(it, source, target)
-                }
+    override suspend fun update(obj: Language) =
+        databaseWriter.loggedWrite(logger, { "Error in update for language: $obj" }) {
+            languageDao.update(mapper.mapToEntity(obj))
         }
-    }
 
-    private fun insertTranslationRx(translation: Translation): Single<Int> {
-        return Single
-            .fromCallable {
-                val existing = translationDao.fetch(translation.source.id, translation.target.id)
-                if (existing != null) {
-                    existing.modifiedTs = translation.modifiedTs?.toString()
-                    translationDao.update(existing)
-                    existing.id
-                } else {
-                    translationDao.insert(translationMapper.mapToEntity(translation))
-                }
-            }
-            .doOnError { e ->
-                logger.error("Error in insert for translation: $translation", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    private fun updateTranslationRx(translation: Translation): Completable {
-        return Completable.fromCallable {
-            translationDao.update(translationMapper.mapToEntity(translation))
+    override suspend fun delete(obj: Language) =
+        databaseWriter.loggedWrite(logger, { "Error in delete for language: $obj" }) {
+            languageDao.delete(mapper.mapToEntity(obj))
         }
-            .doOnError { e ->
-                logger.error("Error in update translation: $translation", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    private fun deleteTranslationRx(translation: Translation): Completable {
-        return Completable
-            .fromAction {
-                translationDao.delete(translationMapper.mapToEntity(translation))
-            }
-            .doOnError { e ->
-                logger.error("Error in delete translation: $translation", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    override suspend fun getAll(): List<Language> = getAllRx().await()
-    override suspend fun update(obj: Language) = updateRx(obj).await()
-    override suspend fun delete(obj: Language) = deleteRx(obj).await()
-
-    override suspend fun insert(language: Language): Int = insertRx(language).await()
-    override suspend fun insertAll(languages: List<Language>): List<Int> = insertAllRx(languages).await()
-    override suspend fun upsertAll(languages: List<Language>) = upsertAllRx(languages).await()
-    override suspend fun updateRegions(languages: List<Language>) = updateRegionsRx(languages).await()
-    override suspend fun getBySlug(slug: String): Language = getBySlugRx(slug).await()
-    override suspend fun getGateway(): List<Language> = getGatewayRx().await()
-    override suspend fun getAvailableGatewaySources(): List<Language> = getAvailableGatewaySourcesRx().await()
-    override suspend fun getTargets(): List<Language> = getTargetsRx().await()
 
     override suspend fun getTranslation(sourceLanguage: Language, targetLanguage: Language): Translation =
-        getTranslationRx(sourceLanguage, targetLanguage).await()
+        logger.loggedRead(
+            { "Could not get translation for these languages: ${sourceLanguage.slug} -> ${targetLanguage.slug}." }
+        ) {
+            val translation = translationDao
+                .fetch(sourceLanguage.id, targetLanguage.id)
+                ?: throw NullPointerException("Translation not found")
 
-    override suspend fun getAllTranslations(): List<Translation> = getAllTranslationsRx().await()
-    override suspend fun insertTranslation(translation: Translation): Int = insertTranslationRx(translation).await()
-    override suspend fun updateTranslation(translation: Translation) = updateTranslationRx(translation).await()
-    override suspend fun deleteTranslation(translation: Translation) = deleteTranslationRx(translation).await()
+            translationMapper.mapFromEntity(translation, sourceLanguage, targetLanguage)
+        }
+
+    // Not logged, as before.
+    override suspend fun getAllTranslations(): List<Translation> = withContext(Dispatchers.IO) {
+        translationDao.fetchAll()
+            .map {
+                val source = mapper
+                    .mapFromEntity(languageDao.fetchById(it.sourceFk)!!)
+                val target = mapper
+                    .mapFromEntity(languageDao.fetchById(it.targetFk)!!)
+                translationMapper.mapFromEntity(it, source, target)
+            }
+    }
+
+    override suspend fun insertTranslation(translation: Translation): Int =
+        databaseWriter.loggedWrite(logger, { "Error in insert for translation: $translation" }) {
+            val existing = translationDao.fetch(translation.source.id, translation.target.id)
+            if (existing != null) {
+                existing.modifiedTs = translation.modifiedTs?.toString()
+                translationDao.update(existing)
+                existing.id
+            } else {
+                translationDao.insert(translationMapper.mapToEntity(translation))
+            }
+        }
+
+    override suspend fun updateTranslation(translation: Translation) =
+        databaseWriter.loggedWrite(logger, { "Error in update translation: $translation" }) {
+            translationDao.update(translationMapper.mapToEntity(translation))
+        }
+
+    override suspend fun deleteTranslation(translation: Translation) =
+        databaseWriter.loggedWrite(logger, { "Error in delete translation: $translation" }) {
+            translationDao.delete(translationMapper.mapToEntity(translation))
+        }
 
     /**
      * Returns a list of source languages (slug) that ship with a bundled resource container.
