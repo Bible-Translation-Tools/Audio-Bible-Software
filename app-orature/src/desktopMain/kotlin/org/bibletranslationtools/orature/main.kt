@@ -16,6 +16,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import java.awt.Dimension
 import java.awt.Taskbar
 import java.awt.Toolkit
 import kotlinx.coroutines.awaitCancellation
@@ -162,6 +163,8 @@ fun main() {
                 icon = painterResource("icons/ic_launcher.png"),
                 state = windowState
             ) {
+                // Small enough to reach the compact (phone) layout by resizing, not smaller.
+                window.minimumSize = Dimension(360, 480)
                 // The splash already ran InitializeApp; the main window starts straight at Home.
                 OratureApp(startWithSplash = false)
                 if (closing) {

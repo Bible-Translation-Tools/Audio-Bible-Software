@@ -5,10 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -126,7 +126,7 @@ fun OratureResourcesDrawer(
         )
     }
 
-    Surface(modifier = modifier.width(550.dp).fillMaxHeight(), color = MaterialTheme.colorScheme.surface) {
+    Surface(modifier = modifier.widthIn(max = 550.dp).fillMaxWidth().fillMaxHeight(), color = MaterialTheme.colorScheme.surface) {
         Column(
             modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(40.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)

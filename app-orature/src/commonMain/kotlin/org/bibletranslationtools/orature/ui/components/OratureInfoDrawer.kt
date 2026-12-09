@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -83,7 +84,7 @@ fun OratureInfoDrawer(
     var reportTimeStamp by remember { mutableStateOf<String?>(null) }
 
     Surface(
-        modifier = modifier.width(550.dp).fillMaxHeight(),
+        modifier = modifier.widthIn(max = 550.dp).fillMaxWidth().fillMaxHeight(),
         // No tonalElevation: Compose Material3 blends primary color into the surface at elevation
         // ("tonal elevation"), which tints white toward blue-gray. JVM's dialog-background is a flat
         // -wa-foreground (pure white in light theme) with no such tint.
