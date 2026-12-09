@@ -106,7 +106,19 @@ class ResourceContainerRepository(
             logger.error("Error in importResourceContainer for rc: $rc, language: $languageSlug", e)
             e.castOrFindImportException()?.result ?: ImportResult.LOAD_RC_ERROR
         } finally {
+            closeKeepingResult(rc)
+        }
+    }
+
+    /**
+     * Closes [rc] without letting a failure replace the call's result. Rx's doFinally sent such a
+     * failure to the global error handler instead; it is logged here.
+     */
+    private fun closeKeepingResult(rc: ResourceContainer) {
+        try {
             rc.close()
+        } catch (e: Throwable) {
+            logger.error("Error closing resource container: $rc", e)
         }
     }
 
@@ -206,7 +218,7 @@ class ResourceContainerRepository(
             }
         }
     } finally {
-        resourceContainer.close()
+        closeKeepingResult(resourceContainer)
     }
 
     /**
