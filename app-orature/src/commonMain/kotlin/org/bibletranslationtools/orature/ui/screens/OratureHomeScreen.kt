@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -51,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -66,7 +69,6 @@ import org.bibletranslationtools.orature.resources.exportFailed
 import org.bibletranslationtools.orature.resources.exportSuccessful
 import org.bibletranslationtools.orature.resources.goBack
 import org.bibletranslationtools.orature.resources.ic_import
-import org.bibletranslationtools.orature.resources.ic_plus
 import org.bibletranslationtools.orature.resources.`import`
 import org.bibletranslationtools.orature.resources.modifyContributors
 import org.bibletranslationtools.orature.resources.newProject
@@ -95,7 +97,6 @@ import org.bibletranslationtools.orature.ui.viewmodels.WizardStep
 import org.bibletranslationtools.shared.ui.platform.PlatformBackHandler
 import org.bibletranslationtools.shared.ui.platform.canOpenInFileManager
 import org.bibletranslationtools.shared.ui.platform.openInFileManager
-import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -341,7 +342,8 @@ private fun OratureProjectsPane(
                 modifier = Modifier.weight(1f)
             )
             HeaderAction(
-                icon = Res.drawable.ic_import,
+                // Lucide "import": the one Figma icon with no Material counterpart.
+                icon = painterResource(Res.drawable.ic_import),
                 label = stringResource(Res.string.`import`),
                 containerColor = OratureColors.Foreground,
                 contentColor = OratureColors.Primary,
@@ -350,7 +352,7 @@ private fun OratureProjectsPane(
             )
             if (showNewProject) {
                 HeaderAction(
-                    icon = Res.drawable.ic_plus,
+                    icon = rememberVectorPainter(Icons.Rounded.Add),
                     label = stringResource(Res.string.newProject),
                     containerColor = OratureColors.Primary,
                     contentColor = OratureColors.OnPrimary,
@@ -400,7 +402,7 @@ private fun OratureProjectsPane(
 /** A 44dp square icon button in the Projects header (Figma: Header-Import / Header-New-Project). */
 @Composable
 private fun HeaderAction(
-    icon: DrawableResource,
+    icon: Painter,
     label: String,
     containerColor: Color,
     contentColor: Color,
@@ -417,7 +419,7 @@ private fun HeaderAction(
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(painterResource(icon), contentDescription = label, tint = contentColor)
+        Icon(icon, contentDescription = label, tint = contentColor)
     }
 }
 

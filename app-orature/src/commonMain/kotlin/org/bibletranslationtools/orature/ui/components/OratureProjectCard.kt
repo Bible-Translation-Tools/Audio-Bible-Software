@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -21,14 +26,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.orature.resources.Res
@@ -36,10 +39,6 @@ import org.bibletranslationtools.orature.resources.booksStarted
 import org.bibletranslationtools.orature.resources.dialect
 import org.bibletranslationtools.orature.resources.edition
 import org.bibletranslationtools.orature.resources.editionUpdateAvailable
-import org.bibletranslationtools.orature.resources.ic_account_voice
-import org.bibletranslationtools.orature.resources.ic_arrow_right
-import org.bibletranslationtools.orature.resources.ic_info_outline
-import org.bibletranslationtools.orature.resources.ic_source_audio
 import org.bibletranslationtools.orature.resources.info
 import org.bibletranslationtools.orature.resources.languageWithCode
 import org.bibletranslationtools.orature.resources.mixedEditions
@@ -56,8 +55,6 @@ import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.viewmodels.OratureGroupEdition
 import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectGroupUiModel
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
-import org.jetbrains.compose.resources.DrawableResource
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 private val CardShape = RoundedCornerShape(12.dp)
@@ -115,7 +112,7 @@ fun OratureProjectGroupCard(
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
-                    painter = painterResource(Res.drawable.ic_info_outline),
+                    imageVector = Icons.Outlined.Info,
                     contentDescription = stringResource(Res.string.info),
                     tint = OratureColors.RegularText,
                     modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onInfoClick)
@@ -137,19 +134,17 @@ fun OratureProjectGroupCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             LanguageBlock(
-                stringResource(Res.string.source), group.sourceLanguageName, Res.drawable.ic_source_audio,
+                stringResource(Res.string.source), group.sourceLanguageName, Icons.Filled.Hearing,
                 Modifier.weight(1f, fill = false)
             )
             Icon(
-                painter = painterResource(Res.drawable.ic_arrow_right),
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                 contentDescription = null,
                 tint = OratureColors.RegularText80,
-                modifier = Modifier
-                    .padding(horizontal = 8.dp)
-                    .scale(scaleX = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f, scaleY = 1f)
+                modifier = Modifier.padding(horizontal = 8.dp)
             )
             LanguageBlock(
-                stringResource(Res.string.target), group.targetLanguageName, Res.drawable.ic_account_voice,
+                stringResource(Res.string.target), group.targetLanguageName, Icons.Rounded.RecordVoiceOver,
                 Modifier.weight(1f, fill = false)
             )
         }
@@ -168,11 +163,11 @@ fun OratureProjectGroupCard(
 }
 
 @Composable
-private fun LanguageBlock(label: String, languageName: String, icon: DrawableResource, modifier: Modifier = Modifier) {
+private fun LanguageBlock(label: String, languageName: String, icon: ImageVector, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text(label, fontSize = 14.sp, lineHeight = 28.sp, color = OratureColors.RegularText80)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(icon), contentDescription = null, tint = OratureColors.RegularText, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = OratureColors.RegularText, modifier = Modifier.size(20.dp))
             Text(
                 text = languageName,
                 fontSize = 20.sp,
