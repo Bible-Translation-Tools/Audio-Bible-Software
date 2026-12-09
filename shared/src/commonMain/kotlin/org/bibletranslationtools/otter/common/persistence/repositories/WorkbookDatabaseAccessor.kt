@@ -18,6 +18,9 @@
  */
 package org.bibletranslationtools.otter.common.persistence.repositories
 
+import org.bibletranslationtools.otter.common.data.primitives.ContentType
+import org.slf4j.LoggerFactory
+import org.bibletranslationtools.otter.common.api.persistence.repositories.ModelTake
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IContentRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ILanguageRepository
@@ -41,9 +44,44 @@ class WorkbookDatabaseAccessor(
     private val languageRepo: ILanguageRepository
 ) : IWorkbookDatabaseAccessors {
 
+    private val logger = LoggerFactory.getLogger(this::class.java)
+
+    /**
+     * Deletes [chapterCollection]'s takes of [typeFilter], then purges deleted takes and the
+     * collection's content of that type. Returns the takes it deleted. Not called by either app
+     * today; kept for the screens still being ported.
+     */
+    override suspend fun clearContentForCollection(
+        chapterCollection: Collection,
+        typeFilter: ContentType
+    ): List<ModelTake> {
+        val takes = takeRepo.getByCollection(chapterCollection, true)
+            .filter { take -> takeRepo.getContentType(take) == typeFilter }
+        takes.forEach { takeRepo.delete(it) }
+        takeRepo.deleteExpiredTakes()
+        contentRepo.deleteForCollection(chapterCollection, typeFilter)
+        return takes
+    }
+
+    /**
+     * Inserts [chunks] into [collection], then links them to its source collection's content when
+     * that has any. Not called by either app today; kept for the screens still being ported.
+     */
+    override suspend fun addContentForCollection(collection: Collection, chunks: List<Content>) {
+        val contents = contentRepo.insertForCollection(chunks, collection)
+        val sourceContents = collectionRepo.getSource(collection)
+            ?.let { source -> contentRepo.getByCollection(source) }
+        if (!sourceContents.isNullOrEmpty()) {
+            contentRepo.linkDerivedToSource(contents, sourceContents)
+        }
+    }
+
     override suspend fun getChildren(collection: Collection) = collectionRepo.getChildren(collection)
 
     override suspend fun getCollectionMetaContent(collection: Collection) = contentRepo.getCollectionMetaContent(collection)
+    override suspend fun getContentByCollection(collection: Collection) = contentRepo.getByCollection(collection)
+
+    override suspend fun updateContent(content: Content) = contentRepo.update(content)
 
     override suspend fun getResources(content: Content, metadata: ResourceMetadata) =
         resourceRepo.getResources(content, metadata)
@@ -60,8 +98,15 @@ class WorkbookDatabaseAccessor(
     override fun getSubtreeResourceMetadata(collection: Collection) =
         resourceRepo.getSubtreeResourceMetadata(collection)
 
+    override suspend fun insertTakeForContent(take: ModelTake, content: Content) = takeRepo.insertForContent(take, content)
+    override suspend fun getTakeByContent(content: Content) = takeRepo.getByContent(content, includeDeleted = true)
+    override suspend fun updateTake(take: ModelTake) = takeRepo.update(take)
+
     override suspend fun getSoftDeletedTakes(metadata: ResourceMetadata, projectSlug: String) =
         takeRepo.getSoftDeletedTakes(collectionRepo.getProjectBySlugAndMetadata(projectSlug, metadata))
+
+    override suspend fun getDerivedProject(sourceCollection: Collection): Collection? =
+        collectionRepo.getDerivedProject(sourceCollection)
 
     override suspend fun getDerivedProjects(): List<Collection> = collectionRepo.getDerivedProjects()
 

@@ -18,6 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.domain.project.importer
 
+import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionOrder
 import java.util.UUID
 import org.bibletranslationtools.otter.common.api.io.zip.IFileReader
 import org.slf4j.LoggerFactory
@@ -847,6 +848,42 @@ class OngoingProjectImporter(
             collectionRepository.getSourceProjects()
                 .firstOrNull { it.resourceContainer?.id == found.id && it.slug == manifestProject.identifier }
         }
+        if (sourceCollection == null) {
+            logger.error("Failed to find source that matches requested import.")
+            throw ImportException(ImportResult.FAILED)
+        }
+        return sourceCollection
+    }
+
+    /**
+     * The installed source edition [resourceContainer]'s manifest names: the newest one matching its
+     * sources and book. Fails with [ImportException] when none is installed. Not called by either app
+     * today; kept for the screens still being ported.
+     */
+    suspend fun getSourceMetadata(resourceContainer: File): ResourceMetadata? {
+        val manifest: Manifest = ResourceContainer.load(resourceContainer).use { it.manifest }
+        val manifestSources = manifest.dublinCore.source.toSet()
+        val manifestProject = manifest.projects.single()
+        val sourceCollection = findSourceCollection(manifestSources, manifestProject)
+        return sourceCollection.resourceContainer
+    }
+
+    private suspend fun findSourceCollection(manifestSources: Set<Source>, manifestProject: Project): Collection {
+        val allSourceProjects = collectionRepository.getSourceProjects()
+        val sourceCollection: Collection? = allSourceProjects
+            .asSequence()
+            .filter { sourceProject ->
+                sourceProject.resourceContainer
+                    ?.run { Source(identifier, language.slug, version) }
+                    ?.let { it in manifestSources }
+                    ?: false
+            }
+            .filter {
+                it.slug == manifestProject.identifier
+            }
+            .sortedWith(EditionOrder.newestFirstBy { it.resourceContainer })
+            .firstOrNull()
+
         if (sourceCollection == null) {
             logger.error("Failed to find source that matches requested import.")
             throw ImportException(ImportResult.FAILED)
