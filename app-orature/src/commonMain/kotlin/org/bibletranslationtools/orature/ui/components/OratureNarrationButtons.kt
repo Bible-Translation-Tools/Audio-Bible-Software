@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.orature.ui.OratureColors
 
-/** The narration button variants from Orature's control.css (`btn--primary` / `btn--secondary`). */
-enum class NarrationButtonStyle { PRIMARY, SECONDARY }
+/** The action button variants: filled brand, outlined, and the amber "add" of the marker editor. */
+enum class NarrationButtonStyle { PRIMARY, SECONDARY, ACCENT }
 
 private val ButtonShape = RoundedCornerShape(16.dp)
 
@@ -51,15 +51,15 @@ fun NarrationButton(
     }
 
     when (style) {
-        NarrationButtonStyle.PRIMARY -> Button(
+        NarrationButtonStyle.PRIMARY, NarrationButtonStyle.ACCENT -> Button(
             onClick = onClick,
             enabled = enabled,
             modifier = modifier.height(48.dp),
             shape = ButtonShape,
             contentPadding = PaddingValues(horizontal = 8.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = OratureColors.Primary,
-                contentColor = OratureColors.OnPrimary,
+                containerColor = if (style == NarrationButtonStyle.ACCENT) OratureColors.Accent else OratureColors.Primary,
+                contentColor = if (style == NarrationButtonStyle.ACCENT) OratureColors.OnAccent else OratureColors.OnPrimary,
                 disabledContainerColor = OratureColors.SurfaceSecondary,
                 disabledContentColor = OratureColors.Disabled
             ),

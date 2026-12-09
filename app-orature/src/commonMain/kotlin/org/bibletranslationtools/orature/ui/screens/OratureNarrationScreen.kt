@@ -33,11 +33,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +71,7 @@ import org.bibletranslationtools.orature.ui.components.OratureSheet
 import org.bibletranslationtools.orature.ui.components.OratureSheetAction
 import org.bibletranslationtools.orature.ui.components.OratureSheetTitle
 import org.bibletranslationtools.orature.ui.components.OratureTeleprompter
+import org.bibletranslationtools.orature.ui.components.OratureTimeBadge
 import org.bibletranslationtools.orature.ui.components.TeleprompterActions
 import org.bibletranslationtools.orature.ui.components.isCompactWidth
 import org.bibletranslationtools.orature.ui.viewmodels.OratureNarrationUiState
@@ -215,7 +214,7 @@ fun OratureNarrationScreen(
                     onImportVerse = importVerse,
                     background = OratureColors.CardInset
                 )
-                TimeBadge(
+                OratureTimeBadge(
                     positionProvider = viewModel::currentAudioPosition,
                     sampleRate = viewModel.waveformSampleRate(),
                     // Clear of the volume bar at the workspace's end edge.
@@ -399,19 +398,4 @@ fun OratureNarrationContent(
             )
         }
     }
-}
-
-/** Figma: the "0:01" pill on the waveform — where the playhead is in the chapter. */
-@Composable
-private fun TimeBadge(positionProvider: () -> Int, sampleRate: Int, modifier: Modifier = Modifier) {
-    var seconds by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) withFrameNanos { seconds = positionProvider() / sampleRate.coerceAtLeast(1) } }
-    Text(
-        text = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}",
-        fontSize = 14.sp,
-        lineHeight = 14.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = OratureColors.RegularText,
-        modifier = modifier.background(OratureColors.Foreground, CircleShape).padding(horizontal = 8.dp, vertical = 4.dp)
-    )
 }

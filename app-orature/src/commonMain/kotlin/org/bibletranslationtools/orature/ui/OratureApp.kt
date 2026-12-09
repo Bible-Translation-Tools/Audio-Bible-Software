@@ -90,7 +90,8 @@ object OratureColors {
     val BorderLight get() = pick(0x1A1A1A1A, 0x1AFFFFFF)         // -wa-border-light
     val BtnIconBorderColor get() = pick(0x33001533, 0x33FFFFFF)  // -wa-btn-icon-border-color
     val StatusComplete get() = pick(0xFF82A93F, 0xFF2EC144)      // -wa-status-complete
-    val Accent get() = pick(0xFFFFB100, 0xFFF39422)             // -wa-accent
+    val Accent get() = pick(0xFFFDB400, 0xFFF39422)             // -wa-accent; light value from Figma
+    val OnAccent get() = pick(0xFF0F2F4C, 0xFF001533)
 
     // Waveform rendering (JVM common/data/ColorTheme.kt: WAV_COLOR_* / WAV_BACKGROUND_COLOR_*).
     val WaveformLine get() = pick(0xFF66768B, 0xFF808080)        // WAV_COLOR_LIGHT / WAV_COLOR_DARK

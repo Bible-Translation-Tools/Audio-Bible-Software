@@ -538,5 +538,8 @@
     <string name="applyFilter">Apply Filter</string>
     <string name="narrating">Narrating</string>
     <string name="ofTotal">of %1$d</string>
+    <string name="markerTitle">%1$s Marker</string>
+    <string name="atTime">At %1$s</string>
+    <string name="deleteMarker">Delete Marker</string>
     <string name="percentRecorded">%1$d% recorded</string>
 </resources>
