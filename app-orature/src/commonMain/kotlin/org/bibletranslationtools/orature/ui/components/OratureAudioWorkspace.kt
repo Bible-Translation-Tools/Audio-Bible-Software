@@ -107,7 +107,7 @@ private fun pixelsToFrames(pixels: Float, widthPx: Float, framesOnScreen: Int = 
 /**
  * The narration audio workspace (JVM: `AudioWorkspaceView`): the `AudioScene` composite of the
  * recorded chapter audio + live mic take, drawn as a scrolling waveform with the playhead near
- * center, draggable verse markers, a center-out volume bar, and a real scrollbar. Dragging the
+ * center, draggable verse markers and a center-out volume bar. There is no scrollbar: dragging the
  * waveform background scrubs (seek); dragging a marker's grab-area moves that verse boundary.
  * Everything reads the ViewModel's per-frame snapshot each display frame.
  */
@@ -119,7 +119,6 @@ fun OratureAudioWorkspace(
     markerInfos: List<OratureMarkerInfo>,
     volumeProvider: () -> Float,
     positionProvider: () -> Int,
-    totalFramesProvider: () -> Int,
     // Frame-stable PLAYBACK renderer (shared engine). When [isRecordingView] is false the waveform is
     // drawn from the peak cache via fillWindow at the smooth [clock] position; when true it falls
     // back to the live AudioScene [waveformProvider] buffer above.
@@ -148,8 +147,8 @@ fun OratureAudioWorkspace(
     // subscribes that block to per-frame updates so markers reposition as the waveform scrolls.
     val frameClock: () -> Long = { frameTick }
 
-    // Audio time always flows left→right, so keep the waveform, markers, and scrollbar LTR even when
-    // the UI language is right-to-left (otherwise marker offsets / scrollbar mirror — the flipped
+    // Audio time always flows left→right, so keep the waveform and markers LTR even when
+    // the UI language is right-to-left (otherwise marker offsets mirror — the flipped
     // markers bug). The Canvas already draws in absolute coords; this fixes the Compose-layout parts.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Column(modifier = modifier.fillMaxSize().background(background)) {
@@ -181,13 +180,6 @@ fun OratureAudioWorkspace(
             )
             VolumeBar(volumeProvider = volumeProvider, frameTick = frameTick)
         }
-        OratureWaveformScrollbar(
-            positionProvider = positionProvider,
-            totalFramesProvider = totalFramesProvider,
-            enabled = scrollEnabled,
-            onSeekToFrame = onSeekToFrame,
-            frameClock = frameClock
-        )
     }
     }
 }
@@ -540,7 +532,3 @@ private fun VolumeBar(volumeProvider: () -> Float, frameTick: Long) {
         drawRect(color = color, topLeft = Offset(0f, half - fillHalf), size = Size(size.width, fillHalf * 2f))
     }
 }
-
-/**
- * The narration audio scrollbar is the shared [OratureWaveformScrollbar].
- */
