@@ -18,6 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.domain.resourcecontainer.project
 
+import kotlinx.coroutines.runInterruptible
 import io.reactivex.Observable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -334,6 +335,17 @@ class ProjectFilesAccessor(
                     ifs.copyTo(ofs)
                 }
             }
+        }
+    }
+
+    /**
+     * Writes the book's selected.txt on the IO dispatcher; see [writeSelectedTakesFile].
+     * Cancelling it interrupts the write, as disposing the Completable it was did. Not called by
+     * either app today; kept for the screens still being ported.
+     */
+    suspend fun updateSelectedTakesFile(workbook: Workbook) {
+        runInterruptible(Dispatchers.IO) {
+            writeSelectedTakesFile(workbook, true)
         }
     }
 
