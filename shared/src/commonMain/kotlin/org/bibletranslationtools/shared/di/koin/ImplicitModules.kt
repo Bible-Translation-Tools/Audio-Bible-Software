@@ -1,5 +1,6 @@
 package org.bibletranslationtools.shared.di.koin
 
+import org.bibletranslationtools.otter.common.domain.narration.PcmTakeTransformer
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeBookEdition
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeProjectEdition
 import org.bibletranslationtools.otter.common.initialization.RefreshBundledSources
@@ -159,6 +160,7 @@ val implicitCommonModule = module {
     factoryOf(::ProjectCompletionStatus)
 
     // Narration
+    factoryOf(::PcmTakeTransformer)
     factoryOf(::AudioFileUtils)
     factoryOf(::SplitAudioOnCues)
     // Explicit for the same reason as OpenWorkbook above: it takes a defaulted ioDispatcher.

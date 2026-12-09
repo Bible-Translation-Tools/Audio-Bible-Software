@@ -39,6 +39,15 @@ class SplitAudioOnCues(private val directoryProvider: ITempFileProvider) {
         return splitAudio(file, cues)
     }
 
+    /**
+     * [execute], for a coroutine. It runs on the caller's dispatcher, as the Single it was ran on
+     * its subscriber's thread. Not called by either app today; kept for the screens still being
+     * ported.
+     */
+    suspend fun executeAsync(file: File, initialMarker: AudioMarker): VerseSegments {
+        return execute(file, initialMarker)
+    }
+
     private fun splitAudio(file: File, cues: List<AudioMarker>): VerseSegments {
         val chunks = mutableMapOf<AudioMarker, File>()
         val sourceAudio = AudioFile(file)
