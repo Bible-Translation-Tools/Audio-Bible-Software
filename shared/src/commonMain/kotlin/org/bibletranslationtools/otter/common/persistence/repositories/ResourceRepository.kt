@@ -78,6 +78,16 @@ class ResourceRepository(
             .map(this::mapToResourceMetadata)
     }
 
+    override fun getLinkedResourceMetadata(metadata: ResourceMetadata): List<ResourceMetadata> =
+        try {
+            resourceMetadataDao
+                .fetchLinks(metadata.id)
+                .map(this::mapToResourceMetadata)
+        } catch (e: Throwable) {
+            logger.error("Error in getLinked for metadata: $metadata", e)
+            throw e
+        }
+
     override fun getSubtreeResourceMetadata(collection: Collection): List<ResourceMetadata> {
         return resourceMetadataDao
             .subtreeResourceMetadata(collection.id)

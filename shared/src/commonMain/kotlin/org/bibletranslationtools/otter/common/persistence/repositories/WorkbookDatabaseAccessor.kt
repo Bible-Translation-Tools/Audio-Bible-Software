@@ -30,7 +30,6 @@ import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.data.workbook.Translation
-import org.bibletranslationtools.otter.common.utils.portSingle
 
 class WorkbookDatabaseAccessor(
     private val collectionRepo: ICollectionRepository,
@@ -54,8 +53,8 @@ class WorkbookDatabaseAccessor(
     override fun getResourceMetadata(content: Content) = resourceRepo.getResourceMetadata(content)
     override fun getResourceMetadata(collection: Collection) = resourceRepo.getResourceMetadata(collection)
 
-    override fun getLinkedResourceMetadata(metadata: ResourceMetadata) =
-        portSingle { resourceMetadataRepo.getLinked(metadata) }.blockingGet()
+    // Blocking, like the other metadata lookups: a workbook's book is built by blocking code.
+    override fun getLinkedResourceMetadata(metadata: ResourceMetadata) = resourceRepo.getLinkedResourceMetadata(metadata)
 
     override fun getSubtreeResourceMetadata(collection: Collection) =
         resourceRepo.getSubtreeResourceMetadata(collection)

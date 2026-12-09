@@ -29,6 +29,8 @@ interface IResourceRepository : IRepository<Content> {
     fun getSubtreeResourceMetadata(collection: Collection): List<ResourceMetadata>
     fun getResourceMetadata(content: Content): List<ResourceMetadata>
     fun getResourceMetadata(collection: Collection): List<ResourceMetadata>
+    /** The containers linked to [metadata]; blocking, like the lookups above. */
+    fun getLinkedResourceMetadata(metadata: ResourceMetadata): List<ResourceMetadata>
     suspend fun linkToContent(resource: Content, content: Content, dublinCoreFk: Int)
     suspend fun linkToCollection(resource: Content, collection: Collection, dublinCoreFk: Int)
 
