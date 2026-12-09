@@ -1,5 +1,6 @@
 package org.bibletranslationtools.otter.common.domain.resourcecontainer
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IEditionUpgradeRepository
@@ -32,11 +33,12 @@ class EditionLifecycle(
     /** Removes [edition] and its files if nothing uses it; true when it was removed. */
     suspend fun removeIfUnused(edition: ResourceMetadata): Boolean {
         if (isInUse(edition)) return false
-        val result = withContext(Dispatchers.IO) {
-            runCatching { deleteResourceContainer.deleteSync(edition.path) }
-                .onFailure { logger.error("Could not remove edition ${edition.path}", it) }
-                .getOrNull()
-        }
+        val result = runCatching { deleteResourceContainer.delete(edition.path) }
+            .onFailure {
+                if (it is CancellationException) throw it
+                logger.error("Could not remove edition ${edition.path}", it)
+            }
+            .getOrNull()
         if (result == DeleteResult.SUCCESS) {
             logger.info("Removed edition ${edition.language.slug}_${edition.identifier} v${edition.version} at ${edition.path}")
         }

@@ -127,7 +127,7 @@ object RecorderUiTestHarness {
             )
         }
         // Single-book create does not insert a Translation row; workbook open needs it.
-        createTranslation.create(sourceLang, target).blockingGet()
+        kotlinx.coroutines.runBlocking { createTranslation.create(sourceLang, target) }
         kotlinx.coroutines.runBlocking {
             appPreferences.setActiveWorkbook(gen.id, targetBook.id)
         }

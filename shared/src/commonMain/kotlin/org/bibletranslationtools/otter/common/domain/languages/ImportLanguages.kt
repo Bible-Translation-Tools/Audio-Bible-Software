@@ -40,7 +40,7 @@ class ImportLanguages(
 
     private val logger = LoggerFactory.getLogger(ImportLanguages::class.java)
 
-    fun import(inputStream: InputStream): Completable {
+    private fun importRx(inputStream: InputStream): Completable {
         return Completable
             .fromCallable {
                 val languages = mapLanguages(inputStream)
@@ -52,14 +52,14 @@ class ImportLanguages(
             .subscribeOn(Schedulers.io())
     }
 
-    /** Suspending [import]. It runs the Rx one until the language repository is ported. */
-    suspend fun importSuspend(inputStream: InputStream) {
-        withContext(Dispatchers.IO) { import(inputStream).await() }
+    /** Reads the languages in [inputStream] and saves them. */
+    suspend fun import(inputStream: InputStream) {
+        withContext(Dispatchers.IO) { importRx(inputStream).await() }
     }
 
-    /** Suspending [updateRegions]. It runs the Rx one until the language repository is ported. */
-    suspend fun updateRegionsSuspend(inputStream: InputStream) {
-        withContext(Dispatchers.IO) { updateRegions(inputStream).await() }
+    /** Reads the languages in [inputStream] and updates the regions of those already saved. */
+    suspend fun updateRegions(inputStream: InputStream) {
+        withContext(Dispatchers.IO) { updateRegionsRx(inputStream).await() }
     }
 
     /** Fetches the language names at [url] and saves them. */
@@ -78,7 +78,7 @@ class ImportLanguages(
             .subscribeOn(Schedulers.io())
     }
 
-    fun updateRegions(inputStream: InputStream): Completable {
+    private fun updateRegionsRx(inputStream: InputStream): Completable {
         return Completable
             .fromCallable {
                 val languages = mapLanguages(inputStream)

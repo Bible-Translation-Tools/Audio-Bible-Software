@@ -267,7 +267,7 @@ class IntegrationEnvironment private constructor(
 
     /** Deletes the source edition stored at [path], as the app would. */
     fun deleteSource(path: String): DeleteResult =
-        koin.get<DeleteResourceContainer>().deleteSync(File(path))
+        runBlocking { koin.get<DeleteResourceContainer>().delete(File(path)) }
 
     /** Runs the startup step that re-imports bundled sources whose zip changed. */
     fun refreshBundledSources() {
@@ -833,7 +833,7 @@ class IntegrationEnvironment private constructor(
          */
         private fun IntegrationEnvironment.importLanguages() {
             langNamesFile().inputStream().use { stream ->
-                koin.get<ImportLanguages>().import(stream).blockingAwait()
+                runBlocking { koin.get<ImportLanguages>().import(stream) }
             }
         }
 
