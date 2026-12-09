@@ -513,4 +513,12 @@
     <string name="closeStillSavingMessage">Orature is still saving your project. If you quit now, your last change may be lost.</string>
     <string name="closeKeepWaiting">Keep waiting</string>
     <string name="closeQuitAnyway">Quit anyway</string>
+    <string name="projectCardSubtitle">%1$s • %2$s</string>
+    <string name="source">Source</string>
+    <string name="target">Target</string>
+    <string name="projectOfMode">%1$s project</string>
+    <string name="languageWithCode">%1$s (%2$s)</string>
+    <string name="resource">Resource</string>
+    <string name="edition">Edition</string>
+    <string name="booksStarted">Books started</string>
 </resources>

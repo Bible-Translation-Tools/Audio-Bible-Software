@@ -1,9 +1,13 @@
 package org.bibletranslationtools.orature.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -11,10 +15,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -22,19 +29,32 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
+import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.bookDeleted
@@ -44,7 +64,12 @@ import org.bibletranslationtools.orature.resources.createProjectMessageTitle
 import org.bibletranslationtools.orature.resources.deleteProject
 import org.bibletranslationtools.orature.resources.exportFailed
 import org.bibletranslationtools.orature.resources.exportSuccessful
+import org.bibletranslationtools.orature.resources.goBack
+import org.bibletranslationtools.orature.resources.ic_import
+import org.bibletranslationtools.orature.resources.ic_plus
+import org.bibletranslationtools.orature.resources.`import`
 import org.bibletranslationtools.orature.resources.modifyContributors
+import org.bibletranslationtools.orature.resources.newProject
 import org.bibletranslationtools.orature.resources.projectDeleted
 import org.bibletranslationtools.orature.resources.projectGroupTitle
 import org.bibletranslationtools.orature.resources.projects
@@ -54,10 +79,10 @@ import org.bibletranslationtools.orature.resources.updateEdition
 import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.components.OratureBookTable
 import org.bibletranslationtools.orature.ui.components.OratureEditionChangeDialog
-import org.bibletranslationtools.orature.ui.components.OratureImportButton
-import org.bibletranslationtools.orature.ui.components.OratureNewProjectCard
 import org.bibletranslationtools.orature.ui.components.OratureProjectGroupCard
+import org.bibletranslationtools.orature.ui.components.OratureProjectInfoSheet
 import org.bibletranslationtools.orature.ui.components.OratureProjectWizardSection
+import org.bibletranslationtools.orature.ui.components.isCompactWidth
 import org.bibletranslationtools.orature.ui.components.projectModeLabel
 import org.bibletranslationtools.orature.ui.viewmodels.OratureBookUiModel
 import org.bibletranslationtools.orature.ui.viewmodels.OratureEditionChangeTarget
@@ -66,14 +91,18 @@ import org.bibletranslationtools.orature.ui.viewmodels.OratureHomeViewModel
 import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectGroupKey
 import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectGroupUiModel
 import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectWizardViewModel
+import org.bibletranslationtools.orature.ui.viewmodels.WizardStep
+import org.bibletranslationtools.shared.ui.platform.PlatformBackHandler
 import org.bibletranslationtools.shared.ui.platform.canOpenInFileManager
 import org.bibletranslationtools.shared.ui.platform.openInFileManager
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Orature's real home: a persistent nav rail, a 320dp Projects pane of project-group
- * cards on the left, and the BookSection (header + book table) filling the rest — matching
- * HomePage2's borderpane(left = projects, center = BookSection).
+ * Orature's home: the Projects list and the selected project's books (or the new-project wizard).
+ * A wide window shows them side by side, like HomePage2's borderpane(left = projects, center =
+ * BookSection); a phone-width one shows Projects first and opens the books over it.
  */
 @Composable
 fun OratureHomeScreen(
@@ -89,6 +118,7 @@ fun OratureHomeScreen(
     var centerMode by remember { mutableStateOf(CenterPaneMode.BOOK_TABLE) }
     // The project-import modal (JVM: ImportProjectDialog), opened from the home import button.
     var showImport by remember { mutableStateOf(false) }
+    val compact = isCompactWidth()
 
     // When the wizard finishes creating (or matching) a project, close it, return to the
     // book table, and reselect the created group — mirrors Orature's onNavigateBack
@@ -144,7 +174,8 @@ fun OratureHomeScreen(
 
     if (showImport) {
         org.bibletranslationtools.orature.ui.components.OratureImportProjectDialog(
-            onDismiss = { showImport = false }
+            onDismiss = { showImport = false },
+            showDropArea = !compact
         )
     }
 }
@@ -152,6 +183,7 @@ fun OratureHomeScreen(
 /** What occupies the home center region: the book table, or the project-creation wizard. */
 enum class CenterPaneMode { BOOK_TABLE, WIZARD }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun OratureHomeContent(
     uiState: OratureHomeUiState,
@@ -193,86 +225,148 @@ fun OratureHomeContent(
         )
     }
 
-    // The nav rail + Settings/Info drawers now live in the persistent OratureRootShell
-    // (present on every screen); the home content is just the projects pane + center section.
-    Row(modifier = Modifier.fillMaxSize()) {
-        OratureProjectsPane(
-            uiState = uiState,
-            // JVM: the new-project card is hidden while the wizard is docked.
-            showNewProjectCard = centerMode == CenterPaneMode.BOOK_TABLE,
-            onSelectGroup = onSelectGroup,
-            onNewProjectClick = onNewProjectClick,
-            onImportClick = onImportClick,
-            onUpdateEdition = { group ->
-                onSelectGroup(group.key)
-                openGroupEdition(group)
-            },
-            modifier = Modifier.width(320.dp).fillMaxHeight()
-        )
+    // List-detail: Projects, then the selected project's books (or the new-project wizard). A
+    // phone-width window shows one at a time with back; a wide one shows them side by side, flush.
+    val navigator = rememberListDetailPaneScaffoldNavigator<Any>(
+        scaffoldDirective = calculatePaneScaffoldDirective(currentWindowAdaptiveInfo())
+            .copy(horizontalPartitionSpacerSize = 0.dp)
+    )
+    val singlePane = navigator.scaffoldDirective.maxHorizontalPartitions == 1
+    val scope = rememberCoroutineScope()
+    val showDetail = { scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail) } }
+    val backToList = { scope.launch { navigator.navigateBack() } }
 
-        // Center region swaps between the book table and the wizard (JVM: mainSectionProperty).
-        when (centerMode) {
-            CenterPaneMode.BOOK_TABLE -> OratureBookSection(
-                uiState = uiState,
-                onBookSearchQueryChange = onBookSearchQueryChange,
-                onBookClick = onBookClick,
-                onScheduleGroupDelete = onScheduleGroupDelete,
-                onUndoGroupDelete = onUndoGroupDelete,
-                onDeleteBook = onDeleteBook,
-                onChangeGroupEdition = openGroupEdition,
-                onChangeBookEdition = openBookEdition,
-                modifier = Modifier.weight(1f).fillMaxHeight()
-            )
-            CenterPaneMode.WIZARD -> OratureProjectWizardSection(
-                state = wizardState,
-                onModeSelected = onWizardModeSelected,
-                onBack = onWizardBack,
-                onLanguageSelected = onWizardLanguageSelected,
-                onResourceVersionSelected = onWizardResourceVersionSelected,
-                onEditionSelected = onWizardEditionSelected,
-                onSourceSearchQueryChange = onWizardSourceSearchChange,
-                onTargetSearchQueryChange = onWizardTargetSearchChange,
-                modifier = Modifier.weight(1f).fillMaxHeight()
-            )
-        }
+    val wizardBack = {
+        // Back on the first step cancels the wizard: on a phone, return to Projects.
+        val cancels = wizardState.step == WizardStep.SELECT_TYPE
+        onWizardBack()
+        if (cancels) backToList()
     }
+    // System back from the books returns to Projects, and from the wizard steps back through it
+    // (the scaffold itself does not handle back).
+    PlatformBackHandler(enabled = navigator.canNavigateBack()) {
+        if (centerMode == CenterPaneMode.WIZARD) wizardBack() else backToList()
+    }
+
+    ListDetailPaneScaffold(
+        directive = navigator.scaffoldDirective,
+        scaffoldState = navigator.scaffoldState,
+        listPane = {
+            AnimatedPane {
+                OratureProjectsPane(
+                    uiState = uiState,
+                    // The projects sit on a white pane beside the books, on the page alone.
+                    onPane = !singlePane,
+                    // JVM: creating a project is not offered while the wizard is docked.
+                    showNewProject = centerMode == CenterPaneMode.BOOK_TABLE,
+                    onSelectGroup = { key ->
+                        onSelectGroup(key)
+                        showDetail()
+                    },
+                    onNewProjectClick = {
+                        onNewProjectClick()
+                        showDetail()
+                    },
+                    onImportClick = onImportClick,
+                    onUpdateEdition = { group ->
+                        onSelectGroup(group.key)
+                        openGroupEdition(group)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        },
+        detailPane = {
+            AnimatedPane {
+                // Swaps between the book table and the wizard (JVM: mainSectionProperty).
+                when (centerMode) {
+                    CenterPaneMode.BOOK_TABLE -> OratureBookSection(
+                        uiState = uiState,
+                        onBack = if (singlePane) ({ backToList() }) else null,
+                        onBookSearchQueryChange = onBookSearchQueryChange,
+                        onBookClick = onBookClick,
+                        onScheduleGroupDelete = onScheduleGroupDelete,
+                        onUndoGroupDelete = onUndoGroupDelete,
+                        onDeleteBook = onDeleteBook,
+                        onChangeGroupEdition = openGroupEdition,
+                        onChangeBookEdition = openBookEdition,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    CenterPaneMode.WIZARD -> OratureProjectWizardSection(
+                        state = wizardState,
+                        onModeSelected = onWizardModeSelected,
+                        onBack = wizardBack,
+                        onLanguageSelected = onWizardLanguageSelected,
+                        onResourceVersionSelected = onWizardResourceVersionSelected,
+                        onEditionSelected = onWizardEditionSelected,
+                        onSourceSearchQueryChange = onWizardSourceSearchChange,
+                        onTargetSearchQueryChange = onWizardTargetSearchChange,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+    )
 }
 
+/** Figma: Projects — the title with Import and New Project, then the project cards. */
 @Composable
 private fun OratureProjectsPane(
     uiState: OratureHomeUiState,
-    showNewProjectCard: Boolean,
+    onPane: Boolean,
+    showNewProject: Boolean,
     onSelectGroup: (OratureProjectGroupKey) -> Unit,
     onNewProjectClick: () -> Unit,
     onImportClick: () -> Unit,
     onUpdateEdition: (OratureProjectGroupUiModel) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.background(MaterialTheme.colorScheme.surface).padding(16.dp)
-    ) {
-        Text(
-            text = stringResource(Res.string.projects),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+    // The project whose info sheet is open, or null.
+    var infoFor by remember { mutableStateOf<OratureProjectGroupKey?>(null) }
+    uiState.projectGroups.find { it.key == infoFor }?.let { group ->
+        OratureProjectInfoSheet(group, onDismiss = { infoFor = null })
+    }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        if (showNewProjectCard) {
-            OratureNewProjectCard(onClick = onNewProjectClick)
-            Spacer(modifier = Modifier.height(12.dp))
+    Column(modifier = modifier.background(if (onPane) OratureColors.Foreground else OratureColors.Background)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(Res.string.projects),
+                fontSize = 37.44.sp,
+                lineHeight = 43.sp,
+                fontWeight = FontWeight.Bold,
+                color = OratureColors.RegularText,
+                modifier = Modifier.weight(1f)
+            )
+            HeaderAction(
+                icon = Res.drawable.ic_import,
+                label = stringResource(Res.string.`import`),
+                containerColor = OratureColors.Foreground,
+                contentColor = OratureColors.Primary,
+                border = BorderStroke(1.dp, OratureColors.PrimaryLight),
+                onClick = onImportClick
+            )
+            if (showNewProject) {
+                HeaderAction(
+                    icon = Res.drawable.ic_plus,
+                    label = stringResource(Res.string.newProject),
+                    containerColor = OratureColors.Primary,
+                    contentColor = OratureColors.OnPrimary,
+                    onClick = onNewProjectClick
+                )
+            }
         }
 
         when {
             uiState.isLoading -> {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
             }
             uiState.isEmptyGroups -> {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = stringResource(Res.string.createProjectMessageTitle),
                         style = MaterialTheme.typography.bodySmall,
@@ -282,8 +376,9 @@ private fun OratureProjectsPane(
             }
             else -> {
                 LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp)
                 ) {
                     // LazyColumn keys must be Bundle-storable on Android, so use a stable String
                     // rather than the OratureProjectGroupKey data class (crashes SaveableStateHolder).
@@ -292,22 +387,45 @@ private fun OratureProjectsPane(
                             group = group,
                             isSelected = group.key == uiState.selectedGroupKey,
                             onClick = { onSelectGroup(group.key) },
+                            onInfoClick = { infoFor = group.key },
                             onUpdateEdition = { onUpdateEdition(group) }
                         )
                     }
                 }
             }
         }
+    }
+}
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OratureImportButton(onClick = onImportClick)
+/** A 44dp square icon button in the Projects header (Figma: Header-Import / Header-New-Project). */
+@Composable
+private fun HeaderAction(
+    icon: DrawableResource,
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    border: BorderStroke? = null
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(shape)
+            .background(containerColor)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(painterResource(icon), contentDescription = label, tint = contentColor)
     }
 }
 
 @Composable
 private fun OratureBookSection(
     uiState: OratureHomeUiState,
+    // Set when this is the only pane showing: there is then no Projects pane beside it to go to.
+    onBack: (() -> Unit)?,
     onBookSearchQueryChange: (String) -> Unit,
     onBookClick: (OratureBookUiModel) -> Unit,
     onScheduleGroupDelete: (OratureProjectGroupKey) -> Unit,
@@ -347,6 +465,15 @@ private fun OratureBookSection(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(Res.string.goBack),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
             Box {
                 org.bibletranslationtools.orature.ui.components.OratureSectionOptionButton(
                     active = menuExpanded,
@@ -426,7 +553,7 @@ private fun OratureBookSection(
             org.bibletranslationtools.orature.ui.components.OratureSearchBar(
                 value = uiState.bookSearchQuery,
                 onValueChange = onBookSearchQueryChange,
-                modifier = Modifier.width(280.dp)
+                modifier = Modifier.widthIn(max = 280.dp).weight(1f)
             )
         }
 

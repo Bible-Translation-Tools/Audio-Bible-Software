@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -80,9 +79,10 @@ import kotlin.math.roundToInt
  * conflict prompt, and success/error. On success the home project list refreshes (via
  * [OratureImportViewModel] → OratureImportEvents). The drop area (JVM dashed
  * `app-drawer__drag-drop-area`) accepts dragged files on desktop; Choose File is the Android path.
+ * With [showDropArea] false there is no drop dialog: the file picker opens at once.
  */
 @Composable
-fun OratureImportProjectDialog(onDismiss: () -> Unit) {
+fun OratureImportProjectDialog(onDismiss: () -> Unit, showDropArea: Boolean = true) {
     val importVm = viewModel { OratureImportViewModel() }
     val importState by importVm.importState.collectAsState()
 
@@ -94,7 +94,12 @@ fun OratureImportProjectDialog(onDismiss: () -> Unit) {
     val picker = rememberFilePickerLauncher(
         type = importPickerType(),
         mode = FileKitMode.Single
-    ) { file -> file?.let(importVm::importFile) }
+    ) { file ->
+        // Without the drop area there is nothing to come back to when the picker is cancelled.
+        if (file != null) importVm.importFile(file) else if (!showDropArea) onDismiss()
+    }
+    // A phone has nothing to drag from: go straight to the file picker (Figma: "Choose a file").
+    if (!showDropArea) LaunchedEffect(Unit) { picker.launch() }
 
     val inProgress = importState is OratureImportState.InProgress
 
@@ -128,9 +133,9 @@ fun OratureImportProjectDialog(onDismiss: () -> Unit) {
         ImportProgressDialog(percent = p.percent, stepKey = p.stepKey)
     }
 
-    if (!inProgress) Dialog(onDismissRequest = { onDismiss() }) {
+    if (showDropArea && !inProgress) Dialog(onDismissRequest = { onDismiss() }) {
         Surface(
-            modifier = Modifier.width(560.dp),
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             // No tonalElevation — see OratureInfoDrawer for why (avoids the M3 blue-gray tint on white).
             color = MaterialTheme.colorScheme.surface

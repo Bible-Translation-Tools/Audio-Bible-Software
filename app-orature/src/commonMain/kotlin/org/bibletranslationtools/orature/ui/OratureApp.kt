@@ -74,6 +74,7 @@ object OratureColors {
     val Foreground get() = pick(0xFFFFFFFF, 0xFF343434)           // -wa-foreground / surface-primary
     val SurfaceSecondary get() = pick(0xFFF2F2F2, 0xFF1F1F1F)     // -wa-surface-secondary
     val SurfaceTertiary get() = pick(0xFFE6E6E6, 0xFF4D4D4D)      // surfaces + standard borders/dividers
+    val CardInset get() = pick(0xFFEBF2F8, 0xFF1F1F1F)             // Figma: tinted box inside a card
     val CardPlaceholderBackground get() = pick(0xFFF2F3F5, 0xFF3A3A3A)
     val CardGraphic get() = pick(0xFFE5E8EB, 0xFF4D4D4D)          // creation-card placeholder bars
     val TableHeaderBackground get() = pick(0xFFDCE0E5, 0xFF4D4D4D) // -wa-table-header-background
@@ -166,7 +167,7 @@ fun OratureTheme(content: @Composable () -> Unit) {
 // Material's type scale in Noto Sans (the Figma font). Scripts Noto Sans lacks (Arabic, Burmese,
 // Telugu, Chinese) fall back to the platform font.
 @Composable
-private fun oratureTypography(): Typography {
+internal fun oratureTypography(): Typography {
     val notoSans = FontFamily(
         Font(Res.font.noto_sans_regular, FontWeight.Normal),
         Font(Res.font.noto_sans_medium, FontWeight.Medium),
