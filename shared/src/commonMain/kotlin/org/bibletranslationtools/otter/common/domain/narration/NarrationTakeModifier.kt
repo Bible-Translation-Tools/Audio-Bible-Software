@@ -1,5 +1,9 @@
 package org.bibletranslationtools.otter.common.domain.narration
 
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.BufferOverflow
 import io.reactivex.exceptions.OnErrorNotImplementedException
 import io.reactivex.plugins.RxJavaPlugins
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -51,6 +55,18 @@ internal object NarrationTakeModifier {
     // The most recent marker update, waiting for the bounce in progress to finish before it runs
     private var waitingMarkerUpdate: Pair<File, List<AudioMarker>>? = null
 
+    private val statusUpdates = MutableSharedFlow<TaskRunnerStatus>(
+        extraBufferCapacity = STATUS_BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    /**
+     * Each status change, as it happens. Like the published Observable it was, it holds no current
+     * value: a collector sees only the changes made after it starts. Nothing collects it today; kept
+     * for the screens still being ported.
+     */
+    val status: SharedFlow<TaskRunnerStatus> = statusUpdates.asSharedFlow()
+
     private var isBouncingAudio = false
 
     /**
@@ -84,9 +100,40 @@ internal object NarrationTakeModifier {
         currentAudioBounceTask = bounceAudioTask(takeFile, reader, markers)
     }
 
+    /**
+     * [modifyAudioData], waiting for the bounce it starts: it returns when that bounce finishes, fails
+     * or is cancelled by a later audio change. A failure still goes to the global Rx error handler,
+     * not to the caller. Returns at once if there is no take. Cancelling the caller leaves the bounce
+     * running, as disposing the Completable it was did. Not called by either app today; kept for the
+     * screens still being ported.
+     *
+     * @param take the take to modify
+     * @param reader the reader to retrieve new audio data
+     * @param markers the markers that correspond to the new audio data
+     */
+    suspend fun modifyAudioDataTask(take: Take?, reader: AudioFileReader, markers: List<AudioMarker>) {
+        if (take == null) {
+            logger.info("Tried to modify audio data without an existing take")
+            return
+        }
+
+        val bounce = synchronized(this) {
+            updateStatus(TaskRunnerStatus.MODIFYING_AUDIO)
+
+            // Prevents waiting marker update task from executing after ongoing audio bounce tasks are canceled.
+            cancelMarkerUpdateTask()
+
+            cancelPreviousAudioBounceTask()
+
+            bounceAudioTask(take.file, reader, markers).also { currentAudioBounceTask = it }
+        }
+        bounce.join()
+    }
+
     private fun updateStatus(status: TaskRunnerStatus) {
         isBouncingAudio =
             (status == TaskRunnerStatus.MODIFYING_AUDIO)
+        statusUpdates.tryEmit(status)
     }
 
     private fun cancelMarkerUpdateTask() {
@@ -184,3 +231,6 @@ internal object NarrationTakeModifier {
         }
     }
 }
+
+/** Status changes a slow collector of [NarrationTakeModifier.status] can fall behind by before the oldest are dropped. */
+private const val STATUS_BUFFER = 64
