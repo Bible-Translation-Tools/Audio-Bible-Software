@@ -20,8 +20,10 @@ package org.bibletranslationtools.otter.common.domain.project.exporter.resourcec
 
 import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.rx2.rxCompletable
 import org.apache.commons.io.FileUtils
 import org.bibletranslationtools.otter.common.api.io.zip.IFileWriter
 import org.slf4j.LoggerFactory
@@ -119,8 +121,11 @@ class BackupProjectExporter(
                     }
                     projectAccessor.writeChunksFile(fileWriter, options?.chapters)
                     projectAccessor.copyProjectModeFile(fileWriter)
-                    projectAccessor.writeTakeCheckingStatus(fileWriter, workbook) { path ->
-                        takesFilter(path, takeFilenamePattern, options)
+                    // On the io dispatcher and blocking, as when this returned an rxCompletable.
+                    rxCompletable(Dispatchers.IO) {
+                        projectAccessor.writeTakeCheckingStatus(fileWriter, workbook) { path ->
+                            takesFilter(path, takeFilenamePattern, options)
+                        }
                     }.blockingAwait()
                 }
 

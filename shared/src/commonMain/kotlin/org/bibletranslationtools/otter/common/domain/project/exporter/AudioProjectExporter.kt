@@ -22,6 +22,7 @@ import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.rx2.rxCompletable
 import kotlinx.coroutines.rx2.rxSingle
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
@@ -96,7 +97,8 @@ class AudioProjectExporter(
                 chapter.audio.getSelectedTake()!!.let {
                     val outputFile = outputProjectDir.resolve("chapter-${chapter.sort}.mp3")
                     val metadata = AudioExporter.ExportMetadata(license, contributors)
-                    audioExporter.exportMp3(it.file, outputFile, metadata)
+                    // Unconfined: each export starts at once and runs on the io dispatcher, in parallel as before.
+                    rxCompletable(Dispatchers.Unconfined) { audioExporter.exportMp3(it.file, outputFile, metadata) }
                 }
             }
             .toSingle {

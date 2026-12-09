@@ -20,6 +20,9 @@ package org.bibletranslationtools.otter.common.domain.audio
 
 import io.reactivex.Completable
 import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioCue
 import org.bibletranslationtools.otter.common.data.primitives.Contributor
@@ -39,7 +42,15 @@ class AudioExporter(
      * @param wavAudio the input wav file
      * @param outputPath either a directory or a complete file path
      */
-    fun exportMp3(
+    suspend fun exportMp3(
+        wavAudio: File,
+        outputPath: File,
+        metadata: ExportMetadata
+    ) {
+        withContext(Dispatchers.IO) { exportMp3Rx(wavAudio, outputPath, metadata).await() }
+    }
+
+    private fun exportMp3Rx(
         wavAudio: File,
         outputPath: File,
         metadata: ExportMetadata
@@ -50,7 +61,7 @@ class AudioExporter(
             outputPath
         }
 
-        return audioConverter.wavToMp3(wavAudio, mp3File)
+        return Completable.fromAction { audioConverter.wavToMp3(wavAudio, mp3File) }
             .subscribeOn(Schedulers.io())
             .andThen(updateMetadata(mp3File, metadata))
     }

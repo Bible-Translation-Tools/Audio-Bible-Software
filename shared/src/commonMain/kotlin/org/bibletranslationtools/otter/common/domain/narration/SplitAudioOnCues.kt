@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.domain.narration
 
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.audio.AudioFile
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.data.audio.AudioMarker
@@ -38,18 +37,6 @@ class SplitAudioOnCues(private val directoryProvider: ITempFileProvider) {
                 listOf(initialMarker)
             }
         return splitAudio(file, cues)
-    }
-
-    fun executeAsync(file: File, initialMarker: AudioMarker): Single<VerseSegments> {
-        return Single.fromCallable {
-            execute(file, initialMarker)
-        }
-    }
-
-    fun execute(file: File, cues: List<AudioMarker>): Single<VerseSegments> {
-        return Single.fromCallable {
-            splitAudio(file, cues)
-        }
     }
 
     private fun splitAudio(file: File, cues: List<AudioMarker>): VerseSegments {

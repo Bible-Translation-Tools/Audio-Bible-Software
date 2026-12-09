@@ -18,13 +18,11 @@
  */
 package org.bibletranslationtools.otter.common.domain.resourcecontainer.project
 
-import io.reactivex.Completable
 import io.reactivex.Observable
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.rx2.rxCompletable
 import kotlinx.coroutines.rx2.rxSingle
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.io.zip.IFileReader
 import org.bibletranslationtools.otter.common.api.io.zip.IFileWriter
 import org.slf4j.LoggerFactory
@@ -339,14 +337,6 @@ class ProjectFilesAccessor(
         }
     }
 
-    fun updateSelectedTakesFile(workbook: Workbook): Completable {
-        return Completable
-            .fromCallable {
-                writeSelectedTakesFile(workbook, true)
-            }
-            .subscribeOn(Schedulers.io())
-    }
-
     fun writeSelectedTakesFile(workbook: Workbook, isBook: Boolean) {
         val selectedTakes = projectDir.resolve(RcConstants.SELECTED_TAKES_FILE)
         selectedTakes.outputStream().use { stream ->
@@ -403,12 +393,12 @@ class ProjectFilesAccessor(
         }
     }
 
-    fun writeTakeCheckingStatus(
+    suspend fun writeTakeCheckingStatus(
         fileWriter: IFileWriter,
         workbook: Workbook,
         takeFilter: (String) -> Boolean = { true }
-    ): Completable {
-        return rxCompletable(Dispatchers.IO) {
+    ) {
+        withContext(Dispatchers.IO) {
             val takeCheckingMap: TakeCheckingStatusMap = fetchTakes(workbook)
                 .filter { takeFilter(it.name) }
                 .associate { take ->
@@ -445,7 +435,7 @@ class ProjectFilesAccessor(
         manifestProject: Project,
         filter: (String) -> Boolean = { true },
         destination: File
-    ): Observable<StagedTake> {
+    ): List<StagedTake> {
         val audioDirsInRc = listOf(RcConstants.TAKE_DIR, manifestProject.path)
             .filter(fileReader::exists)
             .map { File(it).normalize().path }
@@ -457,6 +447,8 @@ class ProjectFilesAccessor(
                     isAudioFile(it) && filter(it)
                 }.map { StagedTake(root, File(it)) }
             }
+            .toList()
+            .blockingGet()
     }
 
     fun copyTakeFiles(
@@ -482,7 +474,7 @@ class ProjectFilesAccessor(
     fun copyInProgressNarrationFiles(
         fileReader: IFileReader,
         manifestProject: Project
-    ): Observable<String> {
+    ): List<String> {
         return Observable.just(RcConstants.TAKE_DIR, manifestProject.path)
             .filter(fileReader::exists)
             .flatMap { audioDirInRc ->
@@ -491,6 +483,8 @@ class ProjectFilesAccessor(
                     isInProgressNarrationFile(it)
                 }
             }
+            .toList()
+            .blockingGet()
     }
 
     fun copyInProgressNarrationFiles(
