@@ -29,6 +29,7 @@ class ImportProjectUseCaseTest {
         burritoFactoryProvider = mockk(relaxed = true),
         rcFactoryProvider = mockk(relaxed = true),
         tsFactoryProvider = mockk(relaxed = true),
+        rcImporter = mockk(relaxed = true),
         fileIO = mockk(relaxed = true),
         tempFiles = mockk(relaxed = true),
         bundledContent = mockk(relaxed = true),
