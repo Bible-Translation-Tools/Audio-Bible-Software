@@ -26,6 +26,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -152,7 +154,9 @@ class Narration(
 
     /** Loads the chapter: its selected take when narration has no audio yet, then the saved verses. */
     suspend fun initialize() = withContext(Dispatchers.IO) {
-        restoreFromExistingChapterAudio()
+        // Cancelling the caller interrupts the restore and skips the rest, as disposing the Rx chain did.
+        runInterruptible { restoreFromExistingChapterAudio() }
+        ensureActive()
         chapterRepresentation.loadFromSerializedVerses()
         resetUncommittedFramesOnUpdatedVerses()
         loadChapterIntoPlayer()

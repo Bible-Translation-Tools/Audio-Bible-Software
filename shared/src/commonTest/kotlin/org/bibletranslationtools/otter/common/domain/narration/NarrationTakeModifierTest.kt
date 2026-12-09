@@ -2,6 +2,7 @@ package org.bibletranslationtools.otter.common.domain.narration
 
 import io.mockk.every
 import io.mockk.spyk
+import io.reactivex.functions.Consumer
 import io.reactivex.plugins.RxJavaPlugins
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -13,7 +14,6 @@ import org.bibletranslationtools.otter.common.data.audio.OratureCueType
 import org.bibletranslationtools.otter.common.data.audio.VerseMarker
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.Take
-import org.bibletranslationtools.otter.common.device.AudioFileReader
 import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
 import java.io.File
 import java.time.LocalDate
@@ -30,11 +30,12 @@ import kotlin.test.assertTrue
 class NarrationTakeModifierTest {
 
     private val frames = 44_100
+    private val previousErrorHandler: Consumer<in Throwable>? = RxJavaPlugins.getErrorHandler()
 
     @AfterTest
     fun leaveIdle() {
         NarrationTakeModifier.modifyAudioData(null, spyk(source().reader()), emptyList())
-        RxJavaPlugins.setErrorHandler(null)
+        RxJavaPlugins.setErrorHandler(previousErrorHandler)
     }
 
     private fun source(): AudioFile {
@@ -73,6 +74,8 @@ class NarrationTakeModifierTest {
 
         NarrationTakeModifier.modifyAudioData(take, reader, bounced)
         NarrationTakeModifier.modifyMetadata(take, moved)
+        delay(500)
+        assertEquals(emptyList(), verses(take), "nothing is written while the bounce waits")
         bounceMayStart.countDown()
 
         // The bounce writes only verse 1; verse 2 is there only if the update ran after it.

@@ -2,7 +2,6 @@ package org.bibletranslationtools.otter.common.domain.narration
 
 import io.reactivex.exceptions.OnErrorNotImplementedException
 import io.reactivex.plugins.RxJavaPlugins
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,6 +102,7 @@ internal object NarrationTakeModifier {
     private fun cancelPreviousAudioBounceTask() {
         if (currentAudioBounceTask != null) {
             audioBouncer.interrupt()
+            currentAudioBounceTask?.let { if (it.isActive) logger.info("Canceling audio bounce task") }
             currentAudioBounceTask?.cancel()
         }
     }
@@ -128,8 +128,6 @@ internal object NarrationTakeModifier {
                 currentMarkerUpdateTask = updateMarkersTask(waiting.first, waiting.second)
             }
         }
-    }.also { job ->
-        job.invokeOnCompletion { cause -> if (cause is CancellationException) logger.info("Canceling audio bounce task") }
     }
 
 
@@ -176,9 +174,13 @@ internal object NarrationTakeModifier {
             writeTakeMarkers.execute(file, markers, WriteTakeMarkers.NARRATION_CUE_TYPES)
         }
 
-        if (!isActive) return@launch
-        logger.info("Finished updating markers")
-        // Emits IDLE because this is only reached if no new update marker or bounce audio tasks are received
-        updateStatus(TaskRunnerStatus.IDLE)
+        // Checked under the lock the cancelling requests take, so a cancelled write can't mark a
+        // bounce that has since started as finished.
+        synchronized(this@NarrationTakeModifier) {
+            if (!isActive) return@launch
+            logger.info("Finished updating markers")
+            // Emits IDLE because this is only reached if no new update marker or bounce audio tasks are received
+            updateStatus(TaskRunnerStatus.IDLE)
+        }
     }
 }
