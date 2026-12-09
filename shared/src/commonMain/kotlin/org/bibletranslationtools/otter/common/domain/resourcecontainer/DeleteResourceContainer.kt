@@ -20,6 +20,7 @@ package org.bibletranslationtools.otter.common.domain.resourcecontainer
 
 import io.reactivex.Single
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
@@ -68,8 +69,12 @@ class DeleteResourceContainer(
         }
     }
 
-    /** Removes the source edition stored at [rcFile]; see [deleteRx]. */
-    suspend fun delete(rcFile: File): DeleteResult = withContext(Dispatchers.IO) {
+    /**
+     * Removes the source edition stored at [rcFile]; see [deleteRx]. Once started it runs to the
+     * end, as it did when callers blocked on it: cancelled between the database delete and the file
+     * delete, it would leave the edition's files behind with no rows.
+     */
+    suspend fun delete(rcFile: File): DeleteResult = withContext(Dispatchers.IO + NonCancellable) {
         // The container is closed before its files are deleted, as it was when this returned a Single.
         val deletion = ResourceContainer.load(rcFile).use { deleteRx(it) }
         deletion.await()
