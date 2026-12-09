@@ -20,17 +20,12 @@ package org.bibletranslationtools.otter.common.domain.project
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.rx2.rxSingle
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.InstalledSourceEditions
 import org.bibletranslationtools.otter.common.domain.project.importer.EditionFingerprinter
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
 import kotlinx.serialization.Serializable
 
-import io.reactivex.Completable
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import org.bibletranslationtools.otter.common.api.io.IBundledContentSource
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Language
@@ -49,6 +44,7 @@ import org.bibletranslationtools.otter.common.api.persistence.IFileIOFactory
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import java.io.File
 import java.lang.IllegalArgumentException
+import kotlin.coroutines.cancellation.CancellationException
 
 // Packaged resource paths, resolved through IBundledContentSource. They are relative to the
 // resources root with no leading prefix; how that root is packaged (today: Compose
@@ -84,72 +80,58 @@ class ImportProjectUseCase(
         callback: ProjectImporterCallback? = null,
         options: ImportOptions? = null
     ): ImportResult = withContext(Dispatchers.IO) {
-        importRx(file, callback, options).await()
+        importOrResult(file, callback, options)
     }
 
-    private fun importRx(
+    private suspend fun importOrResult(
         file: File,
         callback: ProjectImporterCallback?,
         options: ImportOptions?
-    ): Single<ImportResult> {
-        return Single
-            .fromCallable {
-                val format = try {
-                    ProjectFormatIdentifier.getProjectFormat(file)
-                } catch (e: IllegalArgumentException) {
-                    logger.info("No project-format identifier matched $file; treating as unsupported.", e)
-                    throw ImportException(ImportResult.UNSUPPORTED_CONTENT)
-                }
-                getImporter(format)
+    ): ImportResult {
+        return try {
+            val format = try {
+                ProjectFormatIdentifier.getProjectFormat(file)
+            } catch (e: IllegalArgumentException) {
+                logger.info("No project-format identifier matched $file; treating as unsupported.", e)
+                throw ImportException(ImportResult.UNSUPPORTED_CONTENT)
             }
-            .flatMap { importer ->
-                // Unconfined: the importer starts on this Rx thread, as it did when it returned a Single.
-                rxSingle(Dispatchers.Unconfined) { importer.import(file, callback, options) }
+            getImporter(format).import(file, callback, options)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (error: Throwable) {
+            // An importer (or the format/importer selection above) can carry a specific
+            // ImportResult via ImportException — surface that rather than a blanket FAILED.
+            val carried = error.castOrFindImportException()?.result
+            if (carried != null) {
+                logger.warn("Could not import project file: $file (result=$carried)", error)
+                carried
+            } else {
+                logger.error(
+                    "Failed to import project file: $file. See exception detail below.",
+                    error
+                )
+                ImportResult.FAILED
             }
-            .onErrorReturn { error ->
-                // An importer (or the format/importer selection above) can carry a specific
-                // ImportResult via ImportException — surface that rather than a blanket FAILED.
-                val carried = error.castOrFindImportException()?.result
-                if (carried != null) {
-                    logger.warn("Could not import project file: $file (result=$carried)", error)
-                    carried
-                } else {
-                    logger.error(
-                        "Failed to import project file: $file. See exception detail below.",
-                        error
-                    )
-                    ImportResult.FAILED
-                }
-            }
+        }
     }
 
     /** Installs the bundled source for [language]. The import's own result is not checked. */
     suspend fun sideloadSource(language: Language) {
-        sideloadSourceRx(language).await()
-    }
-
-    private fun sideloadSourceRx(language: Language): Completable {
-        return Single
-            .fromCallable {
+        withContext(Dispatchers.IO) {
+            val sourceFile = try {
                 getEmbeddedSource(language)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("Failed to get embedded source file for ${language.slug}", e)
+                throw e
             }
-            .subscribeOn(Schedulers.io())
-            .doOnError {
-                logger.error(
-                    "Failed to get embedded source file for ${language.slug}",
-                    it
-                )
+            val result = importOrResult(sourceFile, null, null)
+            // So RefreshBundledSources doesn't import this same zip again at the next launch.
+            if (result == ImportResult.SUCCESS || result == ImportResult.ALREADY_EXISTS) {
+                glSourceCatalog.sources.find { it.languageCode == language.slug }?.name?.let(bundledStamps::markImported)
             }
-            .flatMap { sourceFile ->
-                importRx(sourceFile, null, null)
-            }
-            .doOnSuccess { result ->
-                // So RefreshBundledSources doesn't import this same zip again at the next launch.
-                if (result == ImportResult.SUCCESS || result == ImportResult.ALREADY_EXISTS) {
-                    glSourceCatalog.sources.find { it.languageCode == language.slug }?.name?.let(bundledStamps::markImported)
-                }
-            }
-            .ignoreElement()
+        }
     }
 
     private fun getEmbeddedSource(language: Language): File {

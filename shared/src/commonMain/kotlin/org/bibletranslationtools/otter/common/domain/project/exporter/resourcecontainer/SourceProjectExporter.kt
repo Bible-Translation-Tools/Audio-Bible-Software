@@ -18,13 +18,8 @@
  */
 package org.bibletranslationtools.otter.common.domain.project.exporter.resourcecontainer
 
-import io.reactivex.Completable
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.rx2.rxCompletable
-import kotlinx.coroutines.rx2.rxSingle
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.io.zip.IFileWriter
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
@@ -52,6 +47,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.*
 import java.util.regex.Pattern
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.inputStream
 import kotlin.io.path.outputStream
@@ -75,14 +71,7 @@ class SourceProjectExporter(
         workbook: Workbook,
         callback: ProjectExporterCallback?,
         options: ExportOptions?
-    ): ExportResult = exportRx(outputDirectory, workbook, callback, options).await()
-
-    private fun exportRx(
-        outputDirectory: File,
-        workbook: Workbook,
-        callback: ProjectExporterCallback?,
-        options: ExportOptions?
-    ): Single<ExportResult> {
+    ): ExportResult {
         val resourceMetadata = workbook.target.resourceMetadata
         val projectSourceMetadata = workbook.source.linkedResources
             .firstOrNull { it.identifier == resourceMetadata.identifier }
@@ -99,12 +88,17 @@ class SourceProjectExporter(
         setContributorInfo(contributors, targetZip)
         callback?.onNotifyProgress(10.0, messageKey = "compilingChapters")
 
-        return compileCompletedChapters(workbook, projectSourceMetadata, projectAccessor)
-            .onErrorComplete()
-            .doOnComplete { callback?.onNotifyProgress(50.0, messageKey = "exportingTakes") }
-            .andThen(
-                export(targetZip, workbook, contributors, callback, options)
-            )
+        // Today this throws: compileCompletedChapters is a TODO() that fails as it is called, before
+        // the error handling below. Kept as it is by the coroutine migration.
+        try {
+            compileCompletedChapters(workbook, projectSourceMetadata, projectAccessor)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A failed compile is ignored, as onErrorComplete() ignored it.
+        }
+        callback?.onNotifyProgress(50.0, messageKey = "exportingTakes")
+        return export(targetZip, workbook, contributors, callback, options)
     }
 
     override suspend fun estimateExportSize(workbook: Workbook, chapterFilter: List<Int>): Long {
@@ -120,87 +114,82 @@ class SourceProjectExporter(
             }
     }
 
-    private fun export(
+    private suspend fun export(
         exportFile: File,
         workbook: Workbook,
         contributors: List<Contributor>,
         callback: ProjectExporterCallback?,
         options: ExportOptions?
-    ): Single<ExportResult> {
+    ): ExportResult {
         val fileWriter = fileIO.newFileWriter(exportFile)
 
-        return exportSelectedTakes(
-            workbook,
-            fileWriter,
-            contributors,
-            options?.chapters
-        ).map { takes ->
-            callback?.onNotifyProgress(80.0, "finishingUp")
+        return withContext(Dispatchers.IO) {
+            try {
+                val takes = exportSelectedTakes(
+                    workbook,
+                    fileWriter,
+                    contributors,
+                    options?.chapters
+                )
+                callback?.onNotifyProgress(80.0, "finishingUp")
 
-            fileWriter.close() // must close before changing file extension or NoSuchFileException
-            buildSourceProjectMetadata(
-                exportFile,
-                workbook.source.resourceMetadata.path,
-                workbook,
-                takes
-            )
-            // change extension app-specific format
-            val exportedFile = restoreFileExtension(exportFile, OratureFileFormat.ORATURE.extension)
-            callback?.onNotifySuccess(workbook.target.toCollection(), exportedFile)
-            ExportResult.SUCCESS
-        }
-
-            .doOnError {
-                logger.error("Error while exporting project as source.", it)
+                fileWriter.close() // must close before changing file extension or NoSuchFileException
+                buildSourceProjectMetadata(
+                    exportFile,
+                    workbook.source.resourceMetadata.path,
+                    workbook,
+                    takes
+                )
+                // change extension app-specific format
+                val exportedFile = restoreFileExtension(exportFile, OratureFileFormat.ORATURE.extension)
+                callback?.onNotifySuccess(workbook.target.toCollection(), exportedFile)
+                ExportResult.SUCCESS
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logger.error("Error while exporting project as source.", e)
                 fileWriter.close()
+                ExportResult.FAILURE
             }
-            .onErrorReturnItem(ExportResult.FAILURE)
-            .subscribeOn(Schedulers.io())
+        }
     }
 
-    private fun exportSelectedTakes(
+    private suspend fun exportSelectedTakes(
         workbook: Workbook,
         fileWriter: IFileWriter,
         contributors: List<Contributor>,
         chapterFilter: List<Int>? = null
-    ): Single<Map<Int, List<File>>> {
+    ): Map<Int, List<File>> {
         val tempExportDir = tempFiles.tempDirectory
             .resolve("export${Date().time}")
             .apply { mkdirs() }
         val license = License.get(workbook.target.resourceMetadata.license)
-        return rxSingle(Dispatchers.IO) { workbook.target.chapters() }
-            .flattenAsObservable { it }
-            .filter { chapterFilter?.contains(it.sort) ?: true }
-            .map { Pair(it.audio.getSelectedTake(), it.sort) }
-            .filter { (take, _) -> take != null }
-            .map { (take, sort) ->
-                val exportPath = tempExportDir.resolve(
-                    templateAudioFileName(
-                        workbook.target.language.slug,
-                        workbook.target.resourceMetadata.identifier,
-                        workbook.target.slug,
-                        sort.toString(),
-                        AudioFileFormat.MP3.extension
+        return try {
+            // One take at a time, in chapter order, as before.
+            workbook.target.chapters()
+                .filter { chapterFilter?.contains(it.sort) ?: true }
+                .forEach { chapter ->
+                    val take = chapter.audio.getSelectedTake() ?: return@forEach
+                    val exportPath = tempExportDir.resolve(
+                        templateAudioFileName(
+                            workbook.target.language.slug,
+                            workbook.target.resourceMetadata.identifier,
+                            workbook.target.slug,
+                            chapter.sort.toString(),
+                            AudioFileFormat.MP3.extension
+                        )
                     )
-                )
-                Pair(take, exportPath)
-            }
-            .map { (take, exportPath) ->
-                exportTake(take!!, exportPath, license, contributors).blockingAwait()
-                take
-            }
-            .collectInto(mutableListOf<Take>()) { takes, take ->
-                takes.add(take)
-            }
-            .map {
-                // include the .cue files associated with takes within the same directory
-                fileWriter.copyDirectory(tempExportDir, RcConstants.SOURCE_MEDIA_DIR)
-                gatherAudioFilesByChapter(tempExportDir)
-            }
-            .subscribeOn(Schedulers.io())
-            .doOnError {
-                logger.error("Error while copying takes to export file", it)
-            }
+                    exportTake(take, exportPath, license, contributors)
+                }
+            // include the .cue files associated with takes within the same directory
+            fileWriter.copyDirectory(tempExportDir, RcConstants.SOURCE_MEDIA_DIR)
+            gatherAudioFilesByChapter(tempExportDir)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error("Error while copying takes to export file", e)
+            throw e
+        }
     }
 
     private fun gatherAudioFilesByChapter(dir: File): Map<Int, List<File>> {
@@ -219,21 +208,19 @@ class SourceProjectExporter(
         return map
     }
 
-    private fun exportTake(
+    private suspend fun exportTake(
         take: Take,
         exportPath: File,
         license: License?,
         contributors: List<Contributor>
-    ): Completable {
+    ) {
         // update markers for newly copied takes
         val cues = OratureAudioFile(take.file).getCues()
-        return if (cues.isEmpty()) {
-            Completable.complete()
-        } else {
+        if (cues.isNotEmpty()) {
             val metadata = AudioExporter.ExportMetadata(
                 license, contributors, cues
             )
-            rxCompletable(Dispatchers.IO) { audioExporter.exportMp3(take.file, exportPath, metadata) }
+            audioExporter.exportMp3(take.file, exportPath, metadata)
         }
     }
 

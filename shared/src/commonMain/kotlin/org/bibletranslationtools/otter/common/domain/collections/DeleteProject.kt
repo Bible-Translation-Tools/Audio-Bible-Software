@@ -18,20 +18,20 @@
  */
 package org.bibletranslationtools.otter.common.domain.collections
 
-import io.reactivex.Completable
-import io.reactivex.Observable
-import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.IProjectDirectories
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
+import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDescriptorRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
-import kotlinx.coroutines.rx2.await
-import org.bibletranslationtools.otter.common.utils.portCompletable
-import org.bibletranslationtools.otter.common.utils.portSingle
+import kotlin.coroutines.cancellation.CancellationException
 
 class DeleteProject(
     private val collectionRepository: ICollectionRepository,
@@ -42,14 +42,14 @@ class DeleteProject(
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    private fun delete(workbook: Workbook, deleteFiles: Boolean): Completable {
+    private suspend fun delete(workbook: Workbook, deleteFiles: Boolean) {
         // Order matters here, files won't remove anything from the database
         // delete resources will only remove take entries, but needs derived RCs and links intact
         // delete project may remove derived RCs and links, and thus needs to be last
         val targetProject = workbook.target.toCollection()
-        return deleteFiles(workbook, deleteFiles)
-            .andThen(portCompletable { collectionRepository.deleteResources(targetProject, deleteFiles) })
-            .andThen(portCompletable { collectionRepository.deleteProject(targetProject, deleteFiles) })
+        deleteFiles(workbook, deleteFiles)
+        collectionRepository.deleteResources(targetProject, deleteFiles)
+        collectionRepository.deleteProject(targetProject, deleteFiles)
     }
 
     /**
@@ -57,27 +57,23 @@ class DeleteProject(
      * to its initial state by deleting and re-inserting the project to its group.
      */
     suspend fun delete(workbookDescriptor: WorkbookDescriptor) {
-        deleteRx(workbookDescriptor).await()
-    }
-
-    private fun deleteRx(workbookDescriptor: WorkbookDescriptor): Completable {
-        return Observable
-            .fromCallable {
-                workbookRepository.get(
+        // Read before anything is deleted, so a source without its metadata fails first.
+        val sourceMetadata = workbookDescriptor.sourceCollection.resourceContainer!!
+        withContext(Dispatchers.IO) {
+            try {
+                val workbook = workbookRepository.get(
                     workbookDescriptor.sourceCollection,
                     workbookDescriptor.targetCollection
                 )
-            }
-            .flatMapCompletable { workbook ->
                 delete(workbook, deleteFiles = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("Error while deleting workbook.", e)
+                throw e
             }
-            .doOnError {
-                logger.error("Error while deleting workbook.", it)
-            }
-            .andThen(
-                recreateWorkbookDescriptor(workbookDescriptor)
-            )
-            .subscribeOn(Schedulers.io())
+            recreateWorkbookDescriptor(workbookDescriptor, sourceMetadata)
+        }
     }
 
     /**
@@ -85,62 +81,64 @@ class DeleteProject(
      * editions they used stay installed (O1-Q5).
      */
     suspend fun deleteProjects(list: List<WorkbookDescriptor>) {
-        deleteProjectsRx(list).await()
-    }
-
-    private fun deleteProjectsRx(list: List<WorkbookDescriptor>): Completable {
-        return Completable
-            .fromAction {
+        // One run at a time, across instances, as on Rx's single scheduler: two at once would
+        // touch the same files and database rows.
+        deleteProjectsLock.withLock {
+            withContext(Dispatchers.IO) {
                 list.map { workbookRepository.get(it.sourceCollection, it.targetCollection) }
                     .forEach {
-                        delete(it, true).blockingAwait() // avoid concurrent accesses to the same file
+                        delete(it, true) // one at a time: avoid concurrent accesses to the same file
                     }
+                workbookDescriptorRepo.delete(list)
             }
-            .andThen(portCompletable { workbookDescriptorRepo.delete(list) })
-            .subscribeOn(Schedulers.single()) // sequential execution of delete to avoid db transaction error
+        }
     }
 
-    private fun recreateWorkbookDescriptor(workbookDescriptor: WorkbookDescriptor): Completable {
-        val sourceMetadata = workbookDescriptor.sourceCollection.resourceContainer!!
-        return portSingle { collectionRepository
-            .deriveProject(
+    private suspend fun recreateWorkbookDescriptor(
+        workbookDescriptor: WorkbookDescriptor,
+        sourceMetadata: ResourceMetadata
+    ) {
+        try {
+            collectionRepository.deriveProject(
                 listOf(sourceMetadata),
                 workbookDescriptor.sourceCollection,
                 workbookDescriptor.targetLanguage,
                 workbookDescriptor.mode != ProjectMode.TRANSLATION,
                 workbookDescriptor.mode
-            ) }
-            .doOnError {
-                logger.error("Error while recreating workbook descriptor.", it)
-            }
-            .ignoreElement()
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Error while recreating workbook descriptor.", e)
+            throw e
+        }
     }
 
-    private fun deleteFiles(workbook: Workbook, deleteFiles: Boolean): Completable {
-        return if (deleteFiles) {
-            Completable.fromCallable {
-                val source = workbook.source
-                val target = workbook.target
+    private fun deleteFiles(workbook: Workbook, deleteFiles: Boolean) {
+        if (deleteFiles) {
+            val source = workbook.source
+            val target = workbook.target
 
+            directoryProvider.getProjectDirectory(
+                source = source.resourceMetadata,
+                target = target.resourceMetadata,
+                bookSlug = target.slug
+            )
+                .deleteRecursively()
+
+            // delete linked resources project files
+            target.linkedResources.forEach {
                 directoryProvider.getProjectDirectory(
                     source = source.resourceMetadata,
-                    target = target.resourceMetadata,
+                    target = it,
                     bookSlug = target.slug
                 )
                     .deleteRecursively()
-
-                // delete linked resources project files
-                target.linkedResources.forEach {
-                    directoryProvider.getProjectDirectory(
-                        source = source.resourceMetadata,
-                        target = it,
-                        bookSlug = target.slug
-                    )
-                        .deleteRecursively()
-                }
             }
-        } else {
-            Completable.complete()
         }
+    }
+
+    private companion object {
+        val deleteProjectsLock = Mutex()
     }
 }
