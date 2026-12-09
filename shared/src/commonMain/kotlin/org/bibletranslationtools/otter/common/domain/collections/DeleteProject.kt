@@ -68,7 +68,7 @@ class DeleteProject(
                 delete(workbook, deleteFiles = true)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 logger.error("Error while deleting workbook.", e)
                 throw e
             }
@@ -108,7 +108,7 @@ class DeleteProject(
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             logger.error("Error while recreating workbook descriptor.", e)
             throw e
         }

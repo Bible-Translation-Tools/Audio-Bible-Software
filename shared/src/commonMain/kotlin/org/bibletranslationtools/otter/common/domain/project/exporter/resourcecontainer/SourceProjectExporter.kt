@@ -88,13 +88,14 @@ class SourceProjectExporter(
         setContributorInfo(contributors, targetZip)
         callback?.onNotifyProgress(10.0, messageKey = "compilingChapters")
 
-        // Today this throws: compileCompletedChapters is a TODO() that fails as it is called, before
-        // the error handling below. Kept as it is by the coroutine migration.
+        // Today this throws: compileCompletedChapters is a TODO(), and the NotImplementedError it
+        // throws as it is called escaped the Rx chain's onErrorComplete(). The catch below takes
+        // Exception, not Throwable, so that Error still escapes; widening it would change that.
         try {
             compileCompletedChapters(workbook, projectSourceMetadata, projectAccessor)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // A failed compile is ignored, as onErrorComplete() ignored it.
         }
         callback?.onNotifyProgress(50.0, messageKey = "exportingTakes")

@@ -8,6 +8,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.bibletranslationtools.otter.common.api.persistence.IProjectDirectories
@@ -20,11 +21,11 @@ import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import java.nio.file.Files
-import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * What [DeleteProject] does, pinned when its bodies moved from Rx to coroutines: the order of
@@ -58,6 +59,11 @@ class DeleteProjectTest {
         collectionRepository, directories, workbookRepository, descriptorRepository
     )
 
+    @AfterTest
+    fun cleanUp() {
+        projectDir.deleteRecursively()
+    }
+
     @Test
     fun `resetting a project deletes its files, takes and project, then derives it again`() = runBlocking {
         deleteProject.delete(descriptor)
@@ -83,7 +89,7 @@ class DeleteProjectTest {
         every { sourceCollection.resourceContainer } returns null
 
         assertFailsWith<NullPointerException> { runBlocking { deleteProject.delete(descriptor) } }
-        assert(projectDir.exists())
+        assertTrue(projectDir.exists(), "nothing was deleted")
         coVerify(exactly = 0) { collectionRepository.deleteResources(any(), any()) }
     }
 
@@ -99,28 +105,27 @@ class DeleteProjectTest {
 
     @Test
     fun `two group deletes run one after the other, even from different instances`() = runBlocking {
-        val inside = AtomicInteger()
-        var most = 0
-        val firstStarted = CompletableDeferred<Unit>()
+        val firstEntered = CompletableDeferred<Unit>()
+        val secondEntered = CompletableDeferred<Unit>()
         val releaseFirst = CompletableDeferred<Unit>()
         coEvery { collectionRepository.deleteResources(any(), any()) } coAnswers {
-            most = maxOf(most, inside.incrementAndGet())
-            if (firstStarted.complete(Unit)) releaseFirst.await()
-            inside.decrementAndGet()
+            if (firstEntered.complete(Unit)) releaseFirst.await() else secondEntered.complete(Unit)
         }
         val other = DeleteProject(collectionRepository, directories, workbookRepository, descriptorRepository)
 
         withTimeout(10_000) {
             val first = async(Dispatchers.Default) { deleteProject.deleteProjects(listOf(descriptor)) }
-            firstStarted.await()
+            firstEntered.await()
             val second = async(Dispatchers.Default) { other.deleteProjects(listOf(descriptor)) }
-            // Give the second a chance to start, if it could.
-            Thread.sleep(200)
+            // Without the lock, the second reaches its delete at once; give it ample time to.
+            delay(500)
+            assertFalse(secondEntered.isCompleted, "the second group delete waited for the first")
+            assertTrue(second.isActive, "the second group delete is still waiting")
             releaseFirst.complete(Unit)
             first.await()
             second.await()
         }
-        assertEquals(1, most, "at most one group delete was inside at a time")
+        assertTrue(secondEntered.isCompleted, "the second group delete ran once the first was done")
         coVerify(exactly = 2) { descriptorRepository.delete(any()) }
     }
 }

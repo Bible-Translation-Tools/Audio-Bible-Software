@@ -70,7 +70,7 @@ class AudioExporter(
             oratureAudioFile.update()
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             logger.error("Error while updating output file metadata.", e)
             throw e
         }

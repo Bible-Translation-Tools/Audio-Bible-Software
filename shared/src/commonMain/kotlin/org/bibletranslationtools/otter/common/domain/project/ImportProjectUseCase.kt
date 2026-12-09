@@ -122,7 +122,7 @@ class ImportProjectUseCase(
                 getEmbeddedSource(language)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 logger.error("Failed to get embedded source file for ${language.slug}", e)
                 throw e
             }

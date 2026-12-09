@@ -58,7 +58,7 @@ class ImportLanguages(
                     languageRepo.updateRegions(languages)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 }
             }
         }
@@ -79,7 +79,7 @@ class ImportLanguages(
             block()
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             logger.error(message, e)
             throw e
         }

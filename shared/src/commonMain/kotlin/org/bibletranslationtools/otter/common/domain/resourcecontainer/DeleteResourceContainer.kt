@@ -56,7 +56,7 @@ class DeleteResourceContainer(
         val stored = resourceContainer.file
         val result = try {
             resourceContainerRepository.removeResourceContainer(resourceContainer)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             logger.error("Error when trying to delete rc: $stored.")
             throw e
         }
