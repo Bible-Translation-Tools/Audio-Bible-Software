@@ -19,7 +19,6 @@
 package org.bibletranslationtools.otter.common.domain.project.importer
 
 import java.util.UUID
-import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionOrder
 import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Single
@@ -780,29 +779,6 @@ class OngoingProjectImporter(
         }.blockingAwait()
 
         return project
-    }
-
-    private fun findSourceCollection(manifestSources: Set<Source>, manifestProject: Project): Collection {
-        val allSourceProjects = collectionRepository.getSourceProjects().blockingGet()
-        val sourceCollection: Collection? = allSourceProjects
-            .asSequence()
-            .filter { sourceProject ->
-                sourceProject.resourceContainer
-                    ?.run { Source(identifier, language.slug, version) }
-                    ?.let { it in manifestSources }
-                    ?: false
-            }
-            .filter {
-                it.slug == manifestProject.identifier
-            }
-            .sortedWith(EditionOrder.newestFirstBy { it.resourceContainer })
-            .firstOrNull()
-
-        if (sourceCollection == null) {
-            logger.error("Failed to find source that matches requested import.")
-            throw ImportException(ImportResult.FAILED)
-        }
-        return sourceCollection
     }
 
     private fun hasInProgressMarker(resourceContainer: File): Boolean {
