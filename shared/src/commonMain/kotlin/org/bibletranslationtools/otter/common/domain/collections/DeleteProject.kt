@@ -32,6 +32,7 @@ import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDescriptorRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.delay
 
 class DeleteProject(
     private val collectionRepository: ICollectionRepository,
@@ -92,6 +93,23 @@ class DeleteProject(
                 workbookDescriptorRepo.delete(list)
             }
         }
+    }
+
+    /**
+     * Waits [timeoutMillis], calls [onBeforeDeleteCallback], then deletes [books] as [deleteProjects]
+     * does. The callback runs on [Dispatchers.Default], as it ran on Rx's computation scheduler after
+     * the timer. Not called by either app today; kept for the screens still being ported.
+     */
+    suspend fun deleteProjectsWithTimer(
+        books: List<WorkbookDescriptor>,
+        timeoutMillis: Int,
+        onBeforeDeleteCallback: () -> Unit = {}
+    ) {
+        withContext(Dispatchers.Default) {
+            delay(timeoutMillis.toLong())
+            onBeforeDeleteCallback()
+        }
+        deleteProjects(books)
     }
 
     private suspend fun recreateWorkbookDescriptor(

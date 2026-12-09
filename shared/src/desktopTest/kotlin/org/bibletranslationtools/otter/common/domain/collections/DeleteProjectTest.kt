@@ -23,6 +23,7 @@ import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -127,5 +128,22 @@ class DeleteProjectTest {
         }
         assertTrue(secondEntered.isCompleted, "the second group delete ran once the first was done")
         coVerify(exactly = 2) { descriptorRepository.delete(any()) }
+    }
+
+    @Test
+    fun `a timed delete waits, calls back, then deletes the projects`() = runBlocking {
+        val events = mutableListOf<String>()
+        coEvery { descriptorRepository.delete(listOf(descriptor)) } answers { events += "deleted" }
+        val start = System.nanoTime()
+
+        deleteProject.deleteProjectsWithTimer(listOf(descriptor), timeoutMillis = 200) {
+            events += "callback after ${(System.nanoTime() - start) / 1_000_000 >= 200}"
+        }
+
+        assertEquals(listOf("callback after true", "deleted"), events)
+        coVerifyOrder {
+            collectionRepository.deleteProject(targetCollection, true)
+            descriptorRepository.delete(listOf(descriptor))
+        }
     }
 }
