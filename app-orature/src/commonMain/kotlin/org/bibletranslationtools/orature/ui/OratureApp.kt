@@ -1,5 +1,7 @@
 package org.bibletranslationtools.orature.ui
 
+import org.bibletranslationtools.orature.ui.components.OratureBusyGuard
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -30,6 +32,7 @@ import org.bibletranslationtools.orature.crash.OratureCrashReporter
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.applicationCloseBlocked
 import org.bibletranslationtools.orature.resources.openBook
+import org.bibletranslationtools.orature.resources.pleaseWait
 import org.bibletranslationtools.orature.ui.navigation.OratureNarrationRoute
 import org.bibletranslationtools.orature.ui.navigation.OratureNavigation
 import org.bibletranslationtools.orature.ui.navigation.OratureTranslationRoute
@@ -180,6 +183,14 @@ fun OratureApp(startWithSplash: Boolean = true) {
         }
     }
 
+    // The window refused to close because an operation that shows progress is still running.
+    val busyLock = remember { getKoin().get<BusyLock>() }
+    LaunchedEffect(busyLock) {
+        busyLock.closeBlockedEvents.collect {
+            snackbarHostState.showSnackbar(getString(Res.string.pleaseWait))
+        }
+    }
+
     // Import result messages (JVM: SnackbarHandler.showNotification at the app root) — success/failure
     // are snackbars here, not dialogs. A successful project import offers an "Open Book" action that
     // navigates to the imported book (JVM: the notification's Open Book action).
@@ -248,6 +259,8 @@ fun OratureApp(startWithSplash: Boolean = true) {
                     hostState = snackbarHostState,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
+
+                OratureBusyGuard()
             }
 
             // Global crash overlay (JVM: OtterExceptionHandler -> ExceptionDialog). Sits above

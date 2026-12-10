@@ -1,5 +1,6 @@
 package org.bibletranslationtools.recorder2
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -65,8 +66,11 @@ fun main() {
         selector.getOutputDevices(defaultSpec).firstOrNull()?.let { selector.selectOutputDevice(it) }
         selector.getInputDevices(defaultSpec).firstOrNull()?.let { selector.selectInputDevice(it) }
 
+        val busyLock = koin.get<BusyLock>()
         Window(
-            onCloseRequest = ::exitApplication,
+            // While an operation that shows progress runs, the window stays open: its progress
+            // dialog is in front, and the operation must finish first.
+            onCloseRequest = { if (!busyLock.isBusy) exitApplication() },
             title = "BTT-Recorder2",
             icon = painterResource("icons/ic_launcher.png")
         ) {

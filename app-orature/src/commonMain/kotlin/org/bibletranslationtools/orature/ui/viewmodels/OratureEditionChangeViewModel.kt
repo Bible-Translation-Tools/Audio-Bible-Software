@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +48,8 @@ sealed interface OratureEditionChangeState {
 class OratureEditionChangeViewModel(
     private val target: OratureEditionChangeTarget,
     private val upgradeProjectEdition: UpgradeProjectEdition,
-    private val workbookDataStore: OratureWorkbookDataStore
+    private val workbookDataStore: OratureWorkbookDataStore,
+    private val busyLock: BusyLock = BusyLock()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<OratureEditionChangeState>(OratureEditionChangeState.Loading)
@@ -92,7 +94,7 @@ class OratureEditionChangeViewModel(
     fun apply() {
         val previewing = _state.value as? OratureEditionChangeState.Previewing ?: return
         _state.value = OratureEditionChangeState.Applying(previewing.choice, 0, previewing.plan.books.size)
-        launchLogged {
+        launchHolding(busyLock) {
             _state.value = attempt("changing the edition") {
                 // A workbook still open for these books holds their chapters under the old edition:
                 // close it first, so it saves what it has and the next open reads the new structure.

@@ -114,7 +114,7 @@ fun OratureEditionChangeDialog(
     // A fresh flow each time the dialog opens; the saved id keeps it across a configuration change.
     val opening = rememberSaveable { Random.nextLong() }
     val vm = viewModel(key = "edition-change-$opening") {
-        OratureEditionChangeViewModel(target, getKoin().get<UpgradeProjectEdition>(), getKoin().get())
+        OratureEditionChangeViewModel(target, getKoin().get<UpgradeProjectEdition>(), getKoin().get(), getKoin().get())
     }
     val state by vm.state.collectAsState()
     val busy = state is OratureEditionChangeState.Loading ||

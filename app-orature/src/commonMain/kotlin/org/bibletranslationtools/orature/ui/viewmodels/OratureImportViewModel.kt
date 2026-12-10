@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import org.bibletranslationtools.orature.resources.importMergedMessage
 import org.bibletranslationtools.orature.resources.importMergedWithExistingMessage
 import org.bibletranslationtools.orature.resources.importFailedInvalidContent
@@ -63,6 +64,7 @@ class OratureImportViewModel : ViewModel(), KoinComponent {
     private val logger = LoggerFactory.getLogger(OratureImportViewModel::class.java)
 
     private val importProjectUseCase: ImportProjectUseCase by inject()
+    private val busyLock: BusyLock by inject()
     private val directoryProvider: ITempFileProvider by inject()
     private val importEvents: OratureImportEvents by inject()
 
@@ -96,7 +98,7 @@ class OratureImportViewModel : ViewModel(), KoinComponent {
         successBookMode = null
         mergedTakes = null
         _importState.value = OratureImportState.InProgress()
-        launchLogged {
+        launchHolding(busyLock) {
             var staged: File? = null
             try {
                 logger.info("Importing ${platformFile.name}")

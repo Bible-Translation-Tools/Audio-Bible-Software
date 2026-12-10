@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.ViewModel
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
@@ -76,6 +77,7 @@ fun ProjectGroup.booksByType(): Map<String, List<WorkbookDescriptor>> =
 class ProjectManagementViewModel : ViewModel(), KoinComponent {
 
     private val collectionRepository: ICollectionRepository by inject()
+    private val busyLock: BusyLock by inject()
     private val contentRepository: IContentRepository by inject()
     private val takeRepository: ITakeRepository by inject()
     private val workbookRepository: IWorkbookRepository by inject()
@@ -256,7 +258,7 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
     fun importProject(platformFile: PlatformFile) {
         if (_importState.value is ProjectImportState.InProgress) return
         _importState.value = ProjectImportState.InProgress
-        launchLogged {
+        launchHolding(busyLock) {
             var staged: File? = null
             try {
                 val result = withContext(Dispatchers.IO) {

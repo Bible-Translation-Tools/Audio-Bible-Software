@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui
 
+import org.bibletranslationtools.bttrecorder2.ui.components.BusyGuard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -78,6 +79,7 @@ fun App() {
             Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
                 Navigation(navController)
             }
+            BusyGuard()
         }
     }
 }
