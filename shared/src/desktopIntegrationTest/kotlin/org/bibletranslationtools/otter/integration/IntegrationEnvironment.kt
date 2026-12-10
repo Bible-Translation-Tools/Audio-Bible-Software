@@ -847,7 +847,7 @@ class IntegrationEnvironment private constructor(
             return file
         }
 
-        private fun rcResourceFile(rcFile: String): File {
+        fun rcResourceFile(rcFile: String): File {
             val url = IntegrationEnvironment::class.java.classLoader
                 .getResource("resource-containers/$rcFile")
             assertNotNull(
