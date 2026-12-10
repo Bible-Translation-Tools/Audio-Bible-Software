@@ -1,6 +1,5 @@
 package org.bibletranslationtools.otter.integration
 
-import io.reactivex.plugins.RxJavaPlugins
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -30,6 +29,7 @@ import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
 import org.bibletranslationtools.otter.common.domain.narration.AudioFileUtils
 import org.bibletranslationtools.otter.common.domain.narration.Narration
 import org.bibletranslationtools.otter.common.domain.narration.SplitAudioOnCues
+import org.bibletranslationtools.otter.common.utils.UnhandledErrors
 import java.io.File
 import java.time.LocalDate
 import kotlin.test.AfterTest
@@ -203,11 +203,12 @@ class NarrationEngineTest {
 
     /**
      * Runs [action] in a coroutine that is already cancelled, as when the user has left the screen,
-     * and returns what it threw and what reached RxJava's global error handler meanwhile.
+     * and returns what it threw and what reached [UnhandledErrors] meanwhile.
      */
     private fun runAfterLeaving(action: suspend () -> Unit): Pair<Throwable?, List<Throwable>> = runBlocking {
         val unhandled = mutableListOf<Throwable>()
-        RxJavaPlugins.setErrorHandler { synchronized(unhandled) { unhandled += it } }
+        val previous = UnhandledErrors.handler
+        UnhandledErrors.handler = { synchronized(unhandled) { unhandled += it } }
         try {
             var thrown: Throwable? = null
             launch {
@@ -220,12 +221,12 @@ class NarrationEngineTest {
             }.join()
             thrown to synchronized(unhandled) { unhandled.toList() }
         } finally {
-            RxJavaPlugins.setErrorHandler(null)
+            UnhandledErrors.handler = previous
         }
     }
 
     @Test
-    fun `an import that fails after the user left reaches the caller, not the global error handler`() {
+    fun `an import that fails after the user left reaches the caller, not the unhandled-error hook`() {
         val narration = narration()
         runBlocking { narration.initialize() }
         val unsupported = File.createTempFile("chapter", ".xyz", env.koinGet<ITempFileProvider>().tempDirectory)
@@ -238,7 +239,7 @@ class NarrationEngineTest {
     }
 
     @Test
-    fun `a verse edit that fails after the user left reaches the caller, not the global error handler`() {
+    fun `a verse edit that fails after the user left reaches the caller, not the unhandled-error hook`() {
         val narration = narration()
         runBlocking { narration.initialize() }
         val missing = File(env.koinGet<ITempFileProvider>().tempDirectory, "missing-verse.wav")
