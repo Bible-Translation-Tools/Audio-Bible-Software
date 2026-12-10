@@ -143,7 +143,13 @@ class JvmAudioSink(
     }
 
     override fun open(spec: AudioSpec) {
-        val line = lineProvider() ?: throw IllegalStateException("No SourceDataLine available")
+        // Failures to find or open the device are reported as [AudioDeviceUnavailableException], so
+        // the app can tell the user and offer another device. The JDK's own exception stays the cause.
+        val line = try {
+            lineProvider()
+        } catch (e: Exception) {
+            throw AudioDeviceUnavailableException("Unable to get a SourceDataLine", e)
+        } ?: throw AudioDeviceUnavailableException("No SourceDataLine available")
 
         val format = AudioFormat(
             spec.sampleRate.toFloat(),
@@ -171,7 +177,11 @@ class JvmAudioSink(
                 line.flush()
                 line.close()
             }
-            line.open(format, bufferBytesFor(spec))
+            try {
+                line.open(format, bufferBytesFor(spec))
+            } catch (e: Exception) {
+                throw AudioDeviceUnavailableException("Unable to open SourceDataLine with format $format", e)
+            }
         }
 
         currentLine = line

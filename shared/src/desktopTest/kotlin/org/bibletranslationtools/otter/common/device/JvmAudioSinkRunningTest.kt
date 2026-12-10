@@ -113,7 +113,9 @@ class JvmAudioSinkRunningTest {
  */
 internal class FakeSourceDataLine(
     private val availableOverride: Int? = null,
-    private val bufferBytes: Int = 8_192
+    private val bufferBytes: Int = 8_192,
+    /** Thrown by every open, for a device that will not open. */
+    private val openFailure: Exception? = null
 ) : SourceDataLine {
     var running = false
 
@@ -145,6 +147,7 @@ internal class FakeSourceDataLine(
     override fun open() = openWith(AudioFormat(44_100f, 16, 1, true, false))
 
     private fun openWith(format: AudioFormat) {
+        openFailure?.let { throw it }
         open = true
         openedFormat = format
         opens++
