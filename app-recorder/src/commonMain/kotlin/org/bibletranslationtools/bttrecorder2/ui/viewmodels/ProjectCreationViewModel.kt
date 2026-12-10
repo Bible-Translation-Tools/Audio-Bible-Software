@@ -269,7 +269,9 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
         launchLogged {
             _uiState.update { it.copy(isLoading = true) }
             try {
-                withContext(Dispatchers.IO) {
+                // Runs to the end even if the user leaves the wizard meanwhile, as it did when it
+                // blocked; cancelled, a later failure of the write would have no one to go to.
+                withContext(Dispatchers.IO + NonCancellable) {
                     createProject.create(
                         sourceProject = source,
                         targetLanguage = targetLang,
