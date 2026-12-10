@@ -19,6 +19,7 @@
 package org.bibletranslationtools.otter.common.domain.project.importer
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository
@@ -86,11 +87,17 @@ class ExistingSourceImporter(
         installedEditions.findSameEdition(languageSlug, dublinCore.identifier, dublinCore.creator, fingerprint)
     }
 
+    /**
+     * Runs to the end once started, as it did when it blocked: the merge can't be stopped partway,
+     * and cancelled after it, the edition's row would not be updated to match its merged media.
+     */
     private suspend fun mergeIntoInstalledEdition(file: File, installed: ResourceMetadata): ImportResult =
         try {
-            MediaMerge.merge(ResourceContainer.load(file), ResourceContainer.load(installed.path))
-            ResourceContainer.load(file).use { incoming ->
-                resourceMetadataRepository.update(installed, incoming)
+            withContext(NonCancellable) {
+                MediaMerge.merge(ResourceContainer.load(file), ResourceContainer.load(installed.path))
+                ResourceContainer.load(file).use { incoming ->
+                    resourceMetadataRepository.update(installed, incoming)
+                }
             }
             ImportResult.SUCCESS
         } catch (e: CancellationException) {

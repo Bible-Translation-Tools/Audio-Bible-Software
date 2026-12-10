@@ -215,29 +215,35 @@ class Narration(
     }
 
 
-    /** Places the verses marked in [chapterAudioFile], as an undoable change. Runs on the calling thread. */
+    /**
+     * Places the verses marked in [chapterAudioFile], as an undoable change. Runs on the calling
+     * thread. Once started it finishes even if the caller is cancelled, and a failure still reaches
+     * the caller: stopped between its steps, the scratch audio and the verses would disagree.
+     */
     suspend fun importChapterAudioFile(chapterAudioFile: File) {
-        if (!chapterAudioFile.exists()) {
-            logger.error("Tried to import a chapter file that does not exists.")
-            return
+        withContext(NonCancellable) {
+            if (!chapterAudioFile.exists()) {
+                logger.error("Tried to import a chapter file that does not exists.")
+                return@withContext
+            }
+
+            var newSegments = splitAudioOnCues.execute(chapterAudioFile, firstVerse)
+
+            // Removes marker with duplicate label
+            newSegments = newSegments
+                .entries
+                .distinctBy { it.key.formattedLabel }
+                .associate { it.toPair() }
+
+            // Only uses markers that correspond to the current chapter
+            val totalVerseLabels = totalVerses.map { it.formattedLabel }
+            newSegments = newSegments.filterKeys { it.formattedLabel in totalVerseLabels }
+
+
+            val verseNodes = createVersesFromVerseSegments(newSegments)
+            appendVerseSegmentsToScratchAudio(newSegments)
+            onChapterAudioImported(verseNodes)
         }
-
-        var newSegments = splitAudioOnCues.execute(chapterAudioFile, firstVerse)
-
-        // Removes marker with duplicate label
-        newSegments = newSegments
-            .entries
-            .distinctBy { it.key.formattedLabel }
-            .associate { it.toPair() }
-
-        // Only uses markers that correspond to the current chapter
-        val totalVerseLabels = totalVerses.map { it.formattedLabel }
-        newSegments = newSegments.filterKeys { it.formattedLabel in totalVerseLabels }
-
-
-        val verseNodes = createVersesFromVerseSegments(newSegments)
-        appendVerseSegmentsToScratchAudio(newSegments)
-        onChapterAudioImported(verseNodes)
     }
 
     fun getPlayer(): IAudioPlayer {
@@ -352,31 +358,37 @@ class Narration(
         NarrationTakeModifier.modifyMetadata(takeToModify, activeVerses)
     }
 
-    /** Replaces verse [verseIndex]'s audio with [editedFile], as an undoable change. Runs on the calling thread. */
+    /**
+     * Replaces verse [verseIndex]'s audio with [editedFile], as an undoable change. Runs on the
+     * calling thread. Once started it finishes even if the caller is cancelled, and a failure still
+     * reaches the caller: stopped between its steps, the scratch audio and the verses would disagree.
+     */
     suspend fun onEditVerse(verseIndex: Int, editedFile: File) {
-        val scratchAudio = chapterRepresentation.scratchAudio
-        val start = if (scratchAudio.totalFrames == 0) 0 else scratchAudio.totalFrames
-        audioFileUtils.appendFile(chapterRepresentation.scratchAudio, editedFile)
-        val verseAudio = AudioFile(editedFile)
-        val end = max(start + verseAudio.totalFrames, 0)
+        withContext(NonCancellable) {
+            val scratchAudio = chapterRepresentation.scratchAudio
+            val start = if (scratchAudio.totalFrames == 0) 0 else scratchAudio.totalFrames
+            audioFileUtils.appendFile(chapterRepresentation.scratchAudio, editedFile)
+            val verseAudio = AudioFile(editedFile)
+            val end = max(start + verseAudio.totalFrames, 0)
 
-        /* When a new verse recorded with an EXTERNAL plugin comes back empty,
-        {start} could be greater than {end} by 1, which is invalid and may cause a crash.
-        */
-        if (start < end) {
-            val frameSize = chapterRepresentation.frameSizeInBytes
-            val action = EditVerseAction(verseIndex, start * frameSize, end * frameSize)
-            execute(action)
+            /* When a new verse recorded with an EXTERNAL plugin comes back empty,
+            {start} could be greater than {end} by 1, which is invalid and may cause a crash.
+            */
+            if (start < end) {
+                val frameSize = chapterRepresentation.frameSizeInBytes
+                val action = EditVerseAction(verseIndex, start * frameSize, end * frameSize)
+                execute(action)
+            }
+
+            NarrationTakeModifier.modifyAudioData(
+                takeToModify,
+                chapterRepresentation.getAudioFileReader(),
+                activeVerses
+            )
+
+            audioLoaded = false
+            loadSectionIntoPlayer(totalVerses[verseIndex])
         }
-
-        NarrationTakeModifier.modifyAudioData(
-            takeToModify,
-            chapterRepresentation.getAudioFileReader(),
-            activeVerses
-        )
-
-        audioLoaded = false
-        loadSectionIntoPlayer(totalVerses[verseIndex])
     }
 
     fun onResetAll() {
