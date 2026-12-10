@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.DescribeSourceEditions
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.SourceEditionSummary
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionOrder
@@ -74,6 +75,7 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
     private val languageRepository: ILanguageRepository by inject()
     private val collectionRepository: ICollectionRepository by inject()
     private val createProject: CreateProject by inject()
+    private val busyLock: BusyLock by inject()
     private val importer: ImportProjectUseCase by inject()
     private val describeSourceEditions: DescribeSourceEditions by inject()
 
@@ -175,7 +177,7 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
      * stopped partway, it would leave the source uninstalled and its unpacked files behind.
      */
     fun selectAvailableSource(language: Language) {
-        launchLogged {
+        launchHolding(busyLock) {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val metadata = withContext(Dispatchers.IO) {
@@ -266,7 +268,7 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
             ProjectMode.DIALECT
         }
 
-        launchLogged {
+        launchHolding(busyLock) {
             _uiState.update { it.copy(isLoading = true) }
             try {
                 // Runs to the end even if the user leaves the wizard meanwhile, as it did when it

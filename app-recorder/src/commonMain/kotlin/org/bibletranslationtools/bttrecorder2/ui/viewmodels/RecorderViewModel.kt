@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.structure.ReferenceAlignment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -53,7 +54,9 @@ class RecorderViewModel(
     audioPlayerFactory: AudioPlayerConnectionFactory,
     referenceAlignment: ReferenceAlignment,
     /** The format to capture at. See [AudioConfig.spec] — this is the one place it is decided. */
-    private val audioConfig: AudioConfig = AudioConfig()
+    private val audioConfig: AudioConfig = AudioConfig(),
+    /** Held while a take is saved. Koin passes the app's; the default suits tests. */
+    private val busyLock: BusyLock = BusyLock()
 ) : ViewModel() {
 
     private val sourceAudioController = SourceAudioPlayerController(
@@ -509,7 +512,7 @@ class RecorderViewModel(
         val wb = workbook ?: return
         val target = currentTarget() ?: return
 
-        launchLogged(Dispatchers.IO) {
+        launchHolding(busyLock, Dispatchers.IO) {
             try {
                 // Built here rather than on navigation: naming reads the chapter and chunk counts.
                 val namer = WorkbookFileNamerBuilder.createFileNamer(

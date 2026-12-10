@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -43,6 +44,7 @@ class ProjectCreationViewModelLeavingTest {
 
     private val english = Language("en", "English", "English", "ltr", true, "")
     private val french = Language("fr", "Français", "French", "ltr", true, "")
+    private val busyLock = BusyLock()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -69,6 +71,7 @@ class ProjectCreationViewModelLeavingTest {
                 single<ICollectionRepository> { mockk(relaxed = true) }
                 single { createProject }
                 single { importer }
+                single { busyLock }
                 single { DescribeSourceEditions(metadata, fingerprints) }
             })
         }
@@ -91,11 +94,13 @@ class ProjectCreationViewModelLeavingTest {
 
         viewModel.selectAvailableSource(english)
         withTimeout(5_000) { started.await() }
+        assertTrue(busyLock.isBusy, "the app is locked while it runs")
         viewModel.viewModelScope.cancel()
         gate.complete(Unit)
 
         withTimeout(5_000) { finished.await() }
         assertTrue(finished.isCompleted)
+        withTimeout(5_000) { while (busyLock.isBusy) delay(10) }
     }
 
     @Test
@@ -127,10 +132,12 @@ class ProjectCreationViewModelLeavingTest {
 
         viewModel.selectBook(mockk<Collection>(relaxed = true))
         withTimeout(5_000) { started.await() }
+        assertTrue(busyLock.isBusy, "the app is locked while it runs")
         viewModel.viewModelScope.cancel()
         gate.complete(Unit)
 
         withTimeout(5_000) { finished.await() }
         assertTrue(finished.isCompleted)
+        withTimeout(5_000) { while (busyLock.isBusy) delay(10) }
     }
 }

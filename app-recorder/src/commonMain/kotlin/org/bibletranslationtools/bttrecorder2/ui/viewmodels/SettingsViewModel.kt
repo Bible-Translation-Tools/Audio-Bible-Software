@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,7 @@ data class SettingsUiState(
 class SettingsViewModel : ViewModel(), KoinComponent {
 
     private val appPreferences: IAppPreferences by inject()
+    private val busyLock: BusyLock by inject()
     private val deviceSelector: AudioDeviceSelector by inject()
     private val audioConfig: AudioConfig by inject()
     private val importLanguages: ImportLanguages by inject()
@@ -136,7 +138,7 @@ class SettingsViewModel : ViewModel(), KoinComponent {
     fun updateLanguageNames() {
         if (_uiState.value.langNamesUpdateState is LangNamesUpdateState.InProgress) return
         val url = _uiState.value.langNamesUrl.ifBlank { DEFAULT_LANG_NAMES_URL }
-        launchLogged(Dispatchers.IO) {
+        launchHolding(busyLock, Dispatchers.IO) {
             withContext(Dispatchers.Main) {
                 _uiState.update { it.copy(langNamesUpdateState = LangNamesUpdateState.InProgress) }
             }
