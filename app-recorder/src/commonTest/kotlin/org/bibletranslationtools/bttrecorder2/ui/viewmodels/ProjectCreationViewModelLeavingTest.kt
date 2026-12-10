@@ -55,11 +55,11 @@ class ProjectCreationViewModelLeavingTest {
 
     private fun startWith(importer: ImportProjectUseCase, createProject: CreateProject, vararg sources: ResourceMetadata) {
         val metadata = mockk<IResourceMetadataRepository> {
-            coEvery { getAllSourcesSuspend() } returns sources.toList()
+            coEvery { getAllSources() } returns sources.toList()
         }
         val languages = mockk<ILanguageRepository> {
-            coEvery { getAvailableGatewaySourcesSuspend() } returns listOf(english)
-            coEvery { getAllSuspend() } returns listOf(english, french)
+            coEvery { getAvailableGatewaySources() } returns listOf(english)
+            coEvery { getAll() } returns listOf(english, french)
         }
         val fingerprints = mockk<IEditionFingerprintRepository>(relaxed = true)
         startKoin {
