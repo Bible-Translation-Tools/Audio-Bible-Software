@@ -1,7 +1,11 @@
 package org.bibletranslationtools.otter.integration
 
+import io.reactivex.plugins.RxJavaPlugins
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -32,6 +36,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -194,6 +199,55 @@ class NarrationEngineTest {
         assertEquals(expectedLocations(markers), narration.locations())
         narration.redo()
         assertEquals(expectedLocations(markers, longer), narration.locations())
+    }
+
+    /**
+     * Runs [action] in a coroutine that is already cancelled, as when the user has left the screen,
+     * and returns what it threw and what reached RxJava's global error handler meanwhile.
+     */
+    private fun runAfterLeaving(action: suspend () -> Unit): Pair<Throwable?, List<Throwable>> = runBlocking {
+        val unhandled = mutableListOf<Throwable>()
+        RxJavaPlugins.setErrorHandler { synchronized(unhandled) { unhandled += it } }
+        try {
+            var thrown: Throwable? = null
+            launch {
+                cancel()
+                try {
+                    action()
+                } catch (e: Throwable) {
+                    thrown = e
+                }
+            }.join()
+            thrown to synchronized(unhandled) { unhandled.toList() }
+        } finally {
+            RxJavaPlugins.setErrorHandler(null)
+        }
+    }
+
+    @Test
+    fun `an import that fails after the user left reaches the caller, not the global error handler`() {
+        val narration = narration()
+        runBlocking { narration.initialize() }
+        val unsupported = File.createTempFile("chapter", ".xyz", env.koinGet<ITempFileProvider>().tempDirectory)
+            .apply { writeText("not audio") }
+
+        val (thrown, unhandled) = runAfterLeaving { narration.importChapterAudioFile(unsupported) }
+
+        assertEquals(emptyList(), unhandled)
+        assertTrue(thrown != null && thrown !is CancellationException, "the caller gets the failure: $thrown")
+    }
+
+    @Test
+    fun `a verse edit that fails after the user left reaches the caller, not the global error handler`() {
+        val narration = narration()
+        runBlocking { narration.initialize() }
+        val missing = File(env.koinGet<ITempFileProvider>().tempDirectory, "missing-verse.wav")
+        assertFalse(missing.exists())
+
+        val (thrown, unhandled) = runAfterLeaving { narration.onEditVerse(0, missing) }
+
+        assertEquals(emptyList(), unhandled)
+        assertTrue(thrown != null && thrown !is CancellationException, "the caller gets the failure: $thrown")
     }
 
     /** What the screen does when the chapter take comes back from an outside editor. */
