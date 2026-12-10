@@ -235,9 +235,13 @@ class Narration(
     }
 
 
-    /** Places the verses marked in [chapterAudioFile], as an undoable change. Runs on the calling thread. */
+    /**
+     * Places the verses marked in [chapterAudioFile], as an undoable change. Runs on the calling
+     * thread. Once started it finishes even if the caller is cancelled, and a failure still reaches
+     * the caller: cancelled, the error would have no one to go to.
+     */
     suspend fun importChapterAudioFile(chapterAudioFile: File) {
-        importChapterAudioFileRx(chapterAudioFile).await()
+        withContext(NonCancellable) { importChapterAudioFileRx(chapterAudioFile).await() }
     }
 
     private fun importChapterAudioFileRx(chapterAudioFile: File): Completable {
@@ -380,9 +384,13 @@ class Narration(
         NarrationTakeModifier.modifyMetadata(takeToModify, activeVerses)
     }
 
-    /** Replaces verse [verseIndex]'s audio with [editedFile], as an undoable change. Runs on the calling thread. */
+    /**
+     * Replaces verse [verseIndex]'s audio with [editedFile], as an undoable change. Runs on the
+     * calling thread. Once started it finishes even if the caller is cancelled, and a failure still
+     * reaches the caller: cancelled, the error would have no one to go to.
+     */
     suspend fun onEditVerse(verseIndex: Int, editedFile: File) {
-        onEditVerseRx(verseIndex, editedFile).await()
+        withContext(NonCancellable) { onEditVerseRx(verseIndex, editedFile).await() }
     }
 
     private fun onEditVerseRx(verseIndex: Int, editedFile: File): Completable {
