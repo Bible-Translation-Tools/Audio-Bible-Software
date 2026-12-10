@@ -6,6 +6,7 @@ import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionOr
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -169,14 +170,16 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
     /**
      * Selecting a not-yet-imported gateway source: sideload (import) its bundled zip, then
      * proceed as if the resulting source metadata had been picked. Mirrors Orature's wizard,
-     * where sources are imported on demand rather than all at app initialization.
+     * where sources are imported on demand rather than all at app initialization. The install
+     * runs to the end even if the user leaves the screen meanwhile, as it did when it blocked:
+     * stopped partway, it would leave the source uninstalled and its unpacked files behind.
      */
     fun selectAvailableSource(language: Language) {
         launchLogged {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val metadata = withContext(Dispatchers.IO) {
-                    importer.sideloadSource(language)
+                    withContext(NonCancellable) { importer.sideloadSource(language) }
                     resourceMetadataRepository.getAllSourcesSuspend()
                         .filter { it.language.slug == language.slug }
                         .let(EditionOrder::newest)
@@ -266,7 +269,9 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
         launchLogged {
             _uiState.update { it.copy(isLoading = true) }
             try {
-                withContext(Dispatchers.IO) {
+                // Runs to the end even if the user leaves the wizard meanwhile, as it did when it
+                // blocked; cancelled, a later failure of the write would have no one to go to.
+                withContext(Dispatchers.IO + NonCancellable) {
                     createProject.create(
                         sourceProject = source,
                         targetLanguage = targetLang,
