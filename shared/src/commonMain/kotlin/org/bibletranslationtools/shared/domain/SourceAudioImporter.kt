@@ -4,6 +4,8 @@ import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readBytes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.IProjectDirectories
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
@@ -162,7 +164,11 @@ class SourceAudioImporter(
                 override fun onError(filePath: String) = Unit
             }
 
-            val importResult: ImportResult = importProjectUseCase.import(stagedArchive, autoConfirm)
+            // Runs to the end even if the dialog that started it closes, as it did when it blocked;
+            // otherwise the finally below would delete the archive while the import still reads it.
+            val importResult: ImportResult = withContext(NonCancellable) {
+                importProjectUseCase.import(stagedArchive, autoConfirm)
+            }
 
             when (importResult) {
                 ImportResult.SUCCESS, ImportResult.ALREADY_EXISTS -> {
