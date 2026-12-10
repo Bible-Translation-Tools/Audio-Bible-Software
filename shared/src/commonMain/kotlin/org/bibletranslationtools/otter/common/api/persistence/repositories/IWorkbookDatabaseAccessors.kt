@@ -40,6 +40,7 @@ interface IWorkbookDatabaseAccessors {
     fun getResources(content: Content, metadata: ResourceMetadata): Observable<Content>
     fun getResources(collection: Collection, metadata: ResourceMetadata): Observable<Content>
     fun getResourceMetadata(content: Content): List<ResourceMetadata>
+    fun getResourceMetadata(contents: List<Content>): Map<Int, List<ResourceMetadata>>
     fun getResourceMetadata(collection: Collection): List<ResourceMetadata>
     fun getLinkedResourceMetadata(metadata: ResourceMetadata): List<ResourceMetadata>
     fun getSubtreeResourceMetadata(collection: Collection): List<ResourceMetadata>

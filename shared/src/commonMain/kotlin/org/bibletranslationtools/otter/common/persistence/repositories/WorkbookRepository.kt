@@ -299,8 +299,8 @@ class WorkbookRepository(
      * [chapterId]'s chunks. A text chunk is retired once [activeDraft] is another layout than its own,
      * or once [chunkChanges] has counted a change since it was built and the chunks were rebuilt:
      * its audio then refuses every change rather than write to a layout nobody sees, or beside the
-     * chunk's newer copy. Runs on [Dispatchers.IO] as a whole: each chunk's resource lookup is a
-     * blocking query.
+     * chunk's newer copy. Runs on [Dispatchers.IO] as a whole: the chunks' resource lookup is a
+     * blocking query, made once for the whole chapter rather than once per chunk.
      */
     private suspend fun constructChunks(
         chapterId: ChapterId,
@@ -311,6 +311,7 @@ class WorkbookRepository(
         val built = chunkChanges.get()
         val layout = store.loadChunks(chapterId)
         activeDraft.set(layout.draft)
+        val metadataByChunk = db.getResourceMetadata(layout.chunks.map { contentStub(it.id.contentRaw) })
         layout.chunks.map { record ->
             val retired = {
                 val active = activeDraft.get()
@@ -321,7 +322,7 @@ class WorkbookRepository(
                 sort = record.sort,
                 label = record.label,
                 audio = AssociatedAudio(record.id, record.audio, store, writer) { if (retired()) RejectReason.RETIRED else null },
-                resources = constructResourceGroups(record.id, writer),
+                resources = constructResourceGroups(record.id, metadataByChunk.getValue(record.id.contentRaw), writer),
                 textItem = record.textItem,
                 start = record.start,
                 end = record.end,
@@ -374,11 +375,12 @@ class WorkbookRepository(
 
     private fun constructResourceGroups(
         chunk: ChunkId,
+        resourceMetadataList: List<ResourceMetadata>,
         writer: WorkbookWriter
     ): List<ResourceGroup> {
         val content = contentStub(chunk.contentRaw)
         return constructResourceGroups(
-            resourceMetadataList = db.getResourceMetadata(content),
+            resourceMetadataList = resourceMetadataList,
             getResourceContents = { db.getResources(content, it) },
             writer = writer
         )

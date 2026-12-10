@@ -30,6 +30,9 @@ interface IResourceRepository : IRepository<Content> {
     fun getResources(content: Content, resourceMetadata: ResourceMetadata): Observable<Content>
     fun getSubtreeResourceMetadata(collection: Collection): List<ResourceMetadata>
     fun getResourceMetadata(content: Content): List<ResourceMetadata>
+
+    /** [getResourceMetadata] for each of [contents] at once, keyed by content id. */
+    fun getResourceMetadata(contents: List<Content>): Map<Int, List<ResourceMetadata>>
     fun getResourceMetadata(collection: Collection): List<ResourceMetadata>
     fun linkToContent(resource: Content, content: Content, dublinCoreFk: Int): Completable
     fun linkToCollection(resource: Content, collection: Collection, dublinCoreFk: Int): Completable

@@ -105,6 +105,7 @@ class WorkbookDatabaseAccessor(
         resourceRepo.getResources(collection, metadata)
 
     override fun getResourceMetadata(content: Content) = resourceRepo.getResourceMetadata(content)
+    override fun getResourceMetadata(contents: List<Content>) = resourceRepo.getResourceMetadata(contents)
     override fun getResourceMetadata(collection: Collection) = resourceRepo.getResourceMetadata(collection)
 
     override fun getLinkedResourceMetadata(metadata: ResourceMetadata) =
