@@ -45,6 +45,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.window.core.layout.WindowSizeClass
+import io.github.vinceglb.filekit.dialogs.FileKitMode
+import io.github.vinceglb.filekit.dialogs.FileKitType
+import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.path
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.chapter
@@ -137,17 +140,17 @@ fun OratureNarrationScreen(
     }
 
     // Audio-file picker for "Import" in the options sheet (JVM: NarrationOpenImportAudioDialogEvent).
-    val chapterAudioPicker = io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher(
-        type = io.github.vinceglb.filekit.dialogs.FileKitType.File(extensions = listOf("wav", "mp3")),
-        mode = io.github.vinceglb.filekit.dialogs.FileKitMode.Single
+    val chapterAudioPicker = rememberFilePickerLauncher(
+        type = FileKitType.File(extensions = listOf("wav", "mp3")),
+        mode = FileKitMode.Single
     ) { file -> file?.let { viewModel.onImportChapterAudio(it.path) } }
 
     // A verse's "Import" (row options or marker menu) opens a file picker; the chosen file is
     // spliced into whichever verse was pending when picked.
     var pendingImportVerseIndex by remember { mutableStateOf<Int?>(null) }
-    val verseAudioPicker = io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher(
-        type = io.github.vinceglb.filekit.dialogs.FileKitType.File(extensions = listOf("wav", "mp3")),
-        mode = io.github.vinceglb.filekit.dialogs.FileKitMode.Single
+    val verseAudioPicker = rememberFilePickerLauncher(
+        type = FileKitType.File(extensions = listOf("wav", "mp3")),
+        mode = FileKitMode.Single
     ) { file ->
         val index = pendingImportVerseIndex
         pendingImportVerseIndex = null

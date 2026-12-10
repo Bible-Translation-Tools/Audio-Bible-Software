@@ -169,7 +169,7 @@ fun OratureInfoDrawer(
                 OutlinedButton(
                     onClick = viewModel::browseLogs,
                     enabled = viewModel.canViewLogs,
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -219,7 +219,7 @@ fun OratureInfoDrawer(
                         }
                     },
                     enabled = errorDescription.isNotBlank(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))

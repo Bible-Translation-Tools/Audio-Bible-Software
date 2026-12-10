@@ -110,7 +110,7 @@ fun OratureAddPluginDialog(
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedButton(onClick = { picker.launch() }, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) { Text(stringResource(Res.string.browse)) }
+                    OutlinedButton(onClick = { picker.launch() }, shape = RoundedCornerShape(16.dp)) { Text(stringResource(Res.string.browse)) }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -126,7 +126,7 @@ fun OratureAddPluginDialog(
                     Button(
                         onClick = { onAdd(name, path, canEdit, canRecord, canMark); onDismiss() },
                         enabled = valid,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = OratureColors.Primary)
                     ) { Text(stringResource(Res.string.addApp)) }
                 }

@@ -36,6 +36,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
@@ -634,7 +635,7 @@ private fun OratureBookSection(
                     onScheduleGroupDelete(key)
                     scope.launch {
                         val r = snackbarHostState.showSnackbar(message = projectDeletedMsg, actionLabel = undoLabel)
-                        if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) onUndoGroupDelete(key)
+                        if (r == SnackbarResult.ActionPerformed) onUndoGroupDelete(key)
                     }
                 }
             )
@@ -660,7 +661,7 @@ private fun OratureBookSection(
                         message = if (success) exportSuccessMsg else exportFailMsg,
                         actionLabel = if (withLocation) showLocationLabel else null
                     )
-                    if (withLocation && result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    if (withLocation && result == SnackbarResult.ActionPerformed) {
                         openInFileManager(location)
                     }
                 }
@@ -680,7 +681,7 @@ private fun OratureBookSection(
                         message = if (success) exportSuccessMsg else exportFailMsg,
                         actionLabel = if (withLocation) showLocationLabel else null
                     )
-                    if (withLocation && result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    if (withLocation && result == SnackbarResult.ActionPerformed) {
                         openInFileManager(location)
                     }
                 }

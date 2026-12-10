@@ -405,7 +405,7 @@ private fun LanguageNamesSection(
                     onCheckForUpdates()
                 },
                 enabled = !inProgress,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(16.dp)
             ) {
                 if (inProgress) {
                     CircularProgressIndicator(
@@ -426,7 +426,7 @@ private fun LanguageNamesSection(
                         urlField = AppSettings.DEFAULT_LANG_NAMES_URL
                         onReset()
                     },
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Text(stringResource(Res.string.reset))
                 }
