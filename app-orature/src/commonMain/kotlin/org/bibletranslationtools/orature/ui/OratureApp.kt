@@ -46,7 +46,6 @@ import org.bibletranslationtools.orature.services.OratureSaveMessages
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.device.AudioConfig
 import org.bibletranslationtools.otter.common.device.AudioDeviceSelector
-import org.bibletranslationtools.otter.common.device.AudioSpec
 import org.bibletranslationtools.shared.preferences.AppSettings
 import org.bibletranslationtools.shared.preferences.IAppPreferences
 import org.bibletranslationtools.shared.preferences.ThemeMode
@@ -79,8 +78,6 @@ object OratureColors {
     val CardBorder get() = pick(0xFFE1ECF4, 0xFF4D4D4D)            // Figma: list cards and their dividers
     val ControlBorder get() = pick(0xFFD0DEE9, 0x33FFFFFF)         // Figma: icon buttons, fields, chips
     val TextTertiary get() = pick(0xFF999999, 0x99FFFFFF)          // Figma: on-surface/tertiary
-    val CardPlaceholderBackground get() = pick(0xFFF2F3F5, 0xFF3A3A3A)
-    val CardGraphic get() = pick(0xFFE5E8EB, 0xFF4D4D4D)          // creation-card placeholder bars
     val TableHeaderBackground get() = pick(0xFFDCE0E5, 0xFF4D4D4D) // -wa-table-header-background
     val OnPrimary get() = pick(0xFFFFFFFF, 0xFF001533)           // text on the primary fill
     val RegularText get() = pick(0xFF0F2F4C, 0xFFE6E6E6)         // -wa-regular-text
@@ -96,6 +93,10 @@ object OratureColors {
     // Waveform rendering (JVM common/data/ColorTheme.kt: WAV_COLOR_* / WAV_BACKGROUND_COLOR_*).
     val WaveformLine get() = pick(0xFF66768B, 0xFF808080)        // WAV_COLOR_LIGHT / WAV_COLOR_DARK
     val WaveformBackground get() = pick(0xFFFFFFFF, 0xFF343434)  // WAV_BACKGROUND_COLOR_LIGHT / _DARK
+    val WaveformCursor = Color(0xFFD32F2F)                       // playback position line
+
+    val SheetScrim = Color(0x8000265F)                           // Figma overlay: rgba(0, 38, 95, 0.5)
+    val DropBorder = Color(0x4D1A1A1A)                           // -wa-black-30: resting import drop area
 
     // Explicit dark values for the dark color scheme below (JVM dark-theme.css).
     val DarkPrimary = Color(0xFF88A9FF)

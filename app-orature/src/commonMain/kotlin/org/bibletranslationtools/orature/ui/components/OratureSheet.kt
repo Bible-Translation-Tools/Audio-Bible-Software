@@ -41,9 +41,6 @@ import org.bibletranslationtools.orature.ui.OratureColors
 fun isCompactWidth(): Boolean = !currentWindowAdaptiveInfo().windowSizeClass
     .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
-// Figma overlay: rgba(0, 38, 95, 0.5).
-private val SheetScrim = Color(0x8000265F)
-
 /**
  * A short list of details or actions over the current screen: a bottom sheet in a phone-width
  * window (the mobile design), a centered dialog in wider ones. Same [content] in both.
@@ -58,7 +55,7 @@ fun OratureSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> U
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             containerColor = OratureColors.Foreground,
-            scrimColor = SheetScrim,
+            scrimColor = OratureColors.SheetScrim,
             dragHandle = {
                 Box(
                     Modifier

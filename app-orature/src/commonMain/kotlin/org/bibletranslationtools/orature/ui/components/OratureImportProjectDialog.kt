@@ -173,7 +173,7 @@ fun OratureImportProjectDialog(onDismiss: () -> Unit, showDropArea: Boolean = tr
                             else Modifier
                         )
                         .dashedBorder(
-                            color = if (dragOver) OratureColors.Primary else DropBorderColor,
+                            color = if (dragOver) OratureColors.Primary else OratureColors.DropBorder,
                             width = 2.dp,
                             radius = 20.dp
                         )
@@ -269,9 +269,6 @@ internal fun importStepText(stepKey: String?): String = when (stepKey) {
     "converting_file" -> stringResource(Res.string.converting_file)
     else -> ""
 }
-
-// JVM -wa-black-30 (rgba(26,26,26,0.3)) — the resting dashed-border color of the drop area.
-private val DropBorderColor = Color(0x4D1A1A1A)
 
 /** A dashed rounded-rect border (JVM `-fx-border-style: segments(15, 15)`), drawn inset by half the
  *  stroke width so it isn't clipped at the edges. */

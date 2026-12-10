@@ -56,7 +56,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.viewmodels.OratureLangNamesUpdateState
 import org.bibletranslationtools.orature.ui.viewmodels.OratureSettingsViewModel
 import org.bibletranslationtools.shared.preferences.AppSettings
@@ -88,7 +87,6 @@ import org.bibletranslationtools.orature.resources.languagesImportSuccess
 import org.bibletranslationtools.orature.resources.light
 import org.bibletranslationtools.orature.resources.location
 import org.bibletranslationtools.orature.resources.navigation
-import org.bibletranslationtools.orature.resources.noAppsConfigured
 import org.bibletranslationtools.orature.resources.noDevicesFound
 import org.bibletranslationtools.orature.resources.playPauseSource
 import org.bibletranslationtools.orature.resources.playPauseTarget

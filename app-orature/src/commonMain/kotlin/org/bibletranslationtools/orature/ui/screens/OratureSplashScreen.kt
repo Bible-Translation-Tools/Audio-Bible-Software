@@ -70,7 +70,7 @@ fun OratureSplashScreen(viewModel: OratureSplashViewModel) {
                 progress = { viewModel.progress.toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(8.dp),
                 color = OratureColors.Primary,
-                trackColor = Color(0x33FFFFFF)
+                trackColor = Color.White.copy(alpha = 0.2f)
             )
             // JVM .splash__text-block: centered, 5px spacing.
             Column(

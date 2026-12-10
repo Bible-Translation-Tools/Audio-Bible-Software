@@ -22,11 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ArrowLeft
-import androidx.compose.material.icons.filled.ArrowRight
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -49,7 +46,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -80,9 +76,6 @@ import org.bibletranslationtools.shared.audio.engine.fillWindow
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-// Wave line + background are theme-aware (OratureColors.WaveformLine / WaveformBackground, from JVM
-// common/data/ColorTheme.kt: #66768B on #FFFFFF light, #808080 on #343434 dark).
-private val CursorColor = Color(0xFFD32F2F)
 // The volume-bar strip stays the dark navy in both themes.
 private val VolumeBarBg = Color(0xFF001533)
 private const val PCM_MAX = 32768f
@@ -318,7 +311,7 @@ private fun WaveformArea(
             drawLine(OratureColors.SurfaceTertiary, Offset(0f, midY), Offset(size.width, midY))
             // Playhead: the current position sits at the viewport center in every mode.
             val cursorX = size.width / 2f
-            drawLine(CursorColor, Offset(cursorX, 0f), Offset(cursorX, size.height))
+            drawLine(OratureColors.WaveformCursor, Offset(cursorX, 0f), Offset(cursorX, size.height))
         }
 
         // Verse markers overlaid as interactive nodes, each repositioned per frame as the wave scrolls.

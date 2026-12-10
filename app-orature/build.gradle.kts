@@ -56,7 +56,6 @@ kotlin {
 
                 implementation(compose.runtime)
                 implementation(compose.foundation)
-                implementation(compose.material)
                 implementation(compose.ui)
                 implementation(compose.materialIconsExtended)
                 implementation(compose.components.uiToolingPreview)

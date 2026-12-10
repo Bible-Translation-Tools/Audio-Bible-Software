@@ -35,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
@@ -63,9 +62,6 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private const val SECONDS_ON_SCREEN = 10
-// Wave line + background are theme-aware (OratureColors.WaveformLine / WaveformBackground, from JVM
-// common/data/ColorTheme.kt: #66768B on #FFFFFF light, #808080 on #343434 dark).
-private val CursorColor = Color(0xFFD32F2F)
 private const val PCM_MAX = 32768f
 
 /**
@@ -160,7 +156,7 @@ fun OratureSourceWaveform(
                 }
             }
             drawLine(OratureColors.SurfaceTertiary, Offset(0f, midY), Offset(size.width, midY))
-            drawLine(CursorColor, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height))
+            drawLine(OratureColors.WaveformCursor, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height))
         }
 
         // Marker nodes. Keyed by (id, location) so an edit (which re-sorts) recreates the node

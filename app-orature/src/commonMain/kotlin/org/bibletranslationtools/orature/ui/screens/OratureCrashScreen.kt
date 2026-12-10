@@ -78,7 +78,7 @@ fun OratureCrashScreen(info: OratureCrashInfo) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0x99000000))
+            .background(Color.Black.copy(alpha = 0.6f))
             // Modal scrim: consume every pointer event so the UI behind the crash dialog can't be
             // interacted with (the dialog card is a child, so its buttons/checkbox still work).
             .pointerInput(Unit) {
