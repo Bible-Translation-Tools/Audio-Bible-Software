@@ -19,6 +19,7 @@
 package org.bibletranslationtools.otter.common.domain.project.importer
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.collections.OtterTree
@@ -89,6 +90,26 @@ class NewSourceImporter(
             logger.error("Could not unpack ${file.name}", e)
             return ImportResult.LOAD_RC_ERROR
         }
+        return try {
+            importStaged(file, staged, callback)
+        } catch (e: CancellationException) {
+            // Nothing outside this import knows the staging folder; leaving it would leak the source.
+            staged.discard(ImportResult.ABORTED)
+            throw e
+        }
+    }
+
+    /**
+     * Imports what [stage] unpacked from [file]. Cancelling it before the source is placed throws,
+     * and the caller discards the staging folder. From placing on it runs to the end, as it did
+     * when it was a separate subscription: stopped there, it would leave an edition folder with no
+     * database row.
+     */
+    private suspend fun importStaged(
+        file: File,
+        staged: Staged,
+        callback: ProjectImporterCallback?
+    ): ImportResult {
         val fileToImport = staged.rcFile
 
         val container = try {
@@ -163,20 +184,20 @@ class NewSourceImporter(
             .onFailure { logger.error("Could not fingerprint ${file.name}; importing without one", it) }
             .getOrNull()
 
-        val placed = try {
-            place(staged, container, fingerprint)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logger.error("Could not move ${file.name} into its edition folder", e)
-            container.close()
-            return staged.discard(e.castOrFindImportException()?.result ?: ImportResult.IMPORT_ERROR)
-        }
+        return withContext(NonCancellable) {
+            val placed = try {
+                place(staged, container, fingerprint)
+            } catch (e: Exception) {
+                logger.error("Could not move ${file.name} into its edition folder", e)
+                container.close()
+                return@withContext staged.discard(e.castOrFindImportException()?.result ?: ImportResult.IMPORT_ERROR)
+            }
 
-        // Older editions are never removed automatically (O1-Q5): the new one goes beside them.
-        val result = importTree(placed, plan.tree, fingerprint)
-        notifyCallback(result, callback, file)
-        return result
+            // Older editions are never removed automatically (O1-Q5): the new one goes beside them.
+            val result = importTree(placed, plan.tree, fingerprint)
+            notifyCallback(result, callback, file)
+            result
+        }
     }
 
     private fun notifyCallback(
