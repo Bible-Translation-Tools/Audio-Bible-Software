@@ -18,7 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.domain.collections
 
-import io.reactivex.Single
+import kotlinx.coroutines.rx2.await
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ILanguageRepository
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.workbook.Translation
@@ -30,11 +30,11 @@ class CreateTranslation(
     /**
      * Create translation based on source and target languages
      */
-    fun create(
+    suspend fun create(
         sourceLanguage: Language,
         targetLanguage: Language
-    ): Single<Int> {
+    ): Int {
         val translation = Translation(sourceLanguage, targetLanguage, LocalDateTime.now())
-        return languageRepo.insertTranslation(translation)
+        return languageRepo.insertTranslation(translation).await()
     }
 }

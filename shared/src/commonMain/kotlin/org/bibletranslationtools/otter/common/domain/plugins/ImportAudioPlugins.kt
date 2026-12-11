@@ -18,23 +18,25 @@
  */
 package org.bibletranslationtools.otter.common.domain.plugins
 
-import io.reactivex.Completable
 import org.bibletranslationtools.otter.common.api.persistence.IAppDirectories
 import java.io.File
 
+/**
+ * Not called by either app today; kept for the screens still being ported.
+ */
 class ImportAudioPlugins(
     private val pluginRegistrar: IAudioPluginRegistrar,
     private val directoryProvider: IAppDirectories
 ) {
-    fun importAll(): Completable {
+    suspend fun importAll() {
         // Imports all the plugins from the workbookapp's plugin directory
-        return pluginRegistrar.importAll(directoryProvider.audioPluginDirectory)
+        pluginRegistrar.importAll(directoryProvider.audioPluginDirectory)
     }
 
-    fun importExternal(externalPluginFile: File): Completable {
+    suspend fun importExternal(externalPluginFile: File) {
         // Import the external file and copy it into the workbookapp's plugin directory
         val newFile = directoryProvider.audioPluginDirectory.resolve(externalPluginFile.name)
         externalPluginFile.copyTo(newFile, true)
-        return pluginRegistrar.import(newFile)
+        pluginRegistrar.import(newFile)
     }
 }

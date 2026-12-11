@@ -18,14 +18,16 @@
  */
 package org.bibletranslationtools.otter.common.domain.collections
 
-import io.reactivex.Completable
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 
+/**
+ * Not called by either app today; kept for the screens still being ported.
+ */
 class UpdateProject(
     private val collectionRepo: ICollectionRepository
 ) {
-    fun update(project: Collection): Completable {
-        return collectionRepo.update(project)
+    suspend fun update(project: Collection) {
+        collectionRepo.updateSuspend(project)
     }
 }

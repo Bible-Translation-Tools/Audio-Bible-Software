@@ -18,11 +18,13 @@
  */
 package org.bibletranslationtools.otter.common.domain.plugins
 
-import io.reactivex.Completable
 import java.io.File
 
+/**
+ * Not called by either app today; kept for the screens still being ported.
+ */
 interface IAudioPlugin {
     fun isNativePlugin(): Boolean
     // Launch the plugin
-    fun launch(audioFile: File, pluginParameters: PluginParameters): Completable
+    suspend fun launch(audioFile: File, pluginParameters: PluginParameters)
 }

@@ -25,7 +25,7 @@ enum class TaskRunnerStatus {
 
 
 // Manages audio and metadata modifications for chapter takes by fully executing the most relevant modification
-object NarrationTakeModifier {
+internal object NarrationTakeModifier {
 
     private val logger = LoggerFactory.getLogger(NarrationTakeModifier::class.java)
 

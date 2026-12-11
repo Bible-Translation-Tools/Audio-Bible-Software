@@ -18,20 +18,20 @@
  */
 package org.bibletranslationtools.otter.common.domain.collections
 
-import io.reactivex.Completable
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ILanguageRepository
 
+/**
+ * Not called by either app today; kept for the screens still being ported.
+ */
 class DeleteTranslation(
     private val languageRepo: ILanguageRepository
 ) {
-    fun delete(
+    suspend fun delete(
         sourceLanguage: Language,
         targetLanguage: Language
-    ): Completable {
-        return languageRepo.getTranslation(sourceLanguage, targetLanguage)
-            .flatMapCompletable {
-                languageRepo.deleteTranslation(it)
-            }
+    ) {
+        val translation = languageRepo.getTranslationSuspend(sourceLanguage, targetLanguage)
+        languageRepo.deleteTranslationSuspend(translation)
     }
 }

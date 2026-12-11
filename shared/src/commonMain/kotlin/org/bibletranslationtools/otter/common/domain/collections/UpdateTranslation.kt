@@ -18,14 +18,16 @@
  */
 package org.bibletranslationtools.otter.common.domain.collections
 
-import io.reactivex.Completable
 import org.bibletranslationtools.otter.common.data.workbook.Translation
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ILanguageRepository
 
+/**
+ * Not called by either app today; kept for the screens still being ported.
+ */
 class UpdateTranslation(
     private val languageRepo: ILanguageRepository
 ) {
-    fun update(translation: Translation): Completable {
-        return languageRepo.updateTranslation(translation)
+    suspend fun update(translation: Translation) {
+        languageRepo.updateTranslationSuspend(translation)
     }
 }
