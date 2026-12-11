@@ -98,7 +98,7 @@ class InitializeSources(
     }
 
     private suspend fun importFile(file: File) {
-        runCatching { rcImporterFactory.makeImporter().importSuspend(file, callback) }
+        runCatching { rcImporterFactory.makeImporter().import(file, callback) }
             .onSuccess { logger.info("${file.name} import result: $it") }
             .onFailure { logger.error("Error importing $file.", it) }
     }

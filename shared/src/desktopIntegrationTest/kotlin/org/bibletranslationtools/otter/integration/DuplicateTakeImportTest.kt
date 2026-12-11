@@ -1,5 +1,6 @@
 package org.bibletranslationtools.otter.integration
 
+import kotlinx.coroutines.runBlocking
 import io.reactivex.functions.Consumer
 import io.reactivex.plugins.RxJavaPlugins
 import org.bibletranslationtools.otter.common.data.primitives.Collection
@@ -81,7 +82,7 @@ class DuplicateTakeImportTest {
         environment.deleteAllProjects()
         val callback = TakeCounts()
 
-        assertEquals(ImportResult.SUCCESS, environment.importer.import(doubled, callback).blockingGet())
+        assertEquals(ImportResult.SUCCESS, runBlocking { environment.importer.import(doubled, callback) })
 
         val restored = environment.derivedProjects().single { it.slug == "act" }
         val takes = environment.takesOn(restored, 19, 41)
@@ -98,7 +99,7 @@ class DuplicateTakeImportTest {
         val doubled = withTakeInBothFolders(environment, backup)
         val callback = TakeCounts()
 
-        assertEquals(ImportResult.SUCCESS, environment.importer.import(doubled, callback).blockingGet())
+        assertEquals(ImportResult.SUCCESS, runBlocking { environment.importer.import(doubled, callback) })
 
         val takes = environment.takesOn(project, 19, 41)
         assertEquals(1, takes.size)
@@ -114,7 +115,7 @@ class DuplicateTakeImportTest {
         val doubled = withTakeInBothFolders(environment, backup, "imported recording".toByteArray())
         val callback = TakeCounts()
 
-        assertEquals(ImportResult.SUCCESS, environment.importer.import(doubled, callback).blockingGet())
+        assertEquals(ImportResult.SUCCESS, runBlocking { environment.importer.import(doubled, callback) })
 
         val takes = environment.takesOn(project, 19, 41)
         assertEquals(listOf(1, 2), takes.map { it.number }, "neither copy overwrote the other")
@@ -136,7 +137,7 @@ class DuplicateTakeImportTest {
         chapterFolder.setWritable(false)
         try {
             assumeFalse("this user can write into read-only folders (root?)", chapterFolder.canWrite())
-            assertEquals(ImportResult.FAILED, environment.importer.import(imported).blockingGet())
+            assertEquals(ImportResult.FAILED, runBlocking { environment.importer.import(imported) })
         } finally {
             chapterFolder.setWritable(true)
         }

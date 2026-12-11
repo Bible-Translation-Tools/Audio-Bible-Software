@@ -58,7 +58,7 @@ class NewSourceImporter(
     private var sourceLanguageName = ""
     private var projectSlug: String? = null
 
-    override fun import(
+    override fun importRx(
         file: File,
         callback: ProjectImporterCallback?,
         options: ImportOptions?

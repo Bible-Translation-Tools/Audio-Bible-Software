@@ -18,9 +18,12 @@
  */
 package org.bibletranslationtools.otter.common.domain.project
 
+import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
+import org.bibletranslationtools.otter.common.domain.project.importer.OngoingProjectImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.rx2.rxSingle
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.InstalledSourceEditions
 import org.bibletranslationtools.otter.common.domain.project.importer.EditionFingerprinter
@@ -28,18 +31,15 @@ import org.wycliffeassociates.resourcecontainer.ResourceContainer
 import kotlinx.serialization.Serializable
 
 import io.reactivex.Completable
-import io.reactivex.Maybe
 import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
 import org.bibletranslationtools.otter.common.api.io.IBundledContentSource
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Language
-import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.project.importer.BurritoImporterFactory
 import org.bibletranslationtools.otter.common.domain.project.importer.IProjectImporter
 import org.bibletranslationtools.otter.common.domain.project.importer.IProjectImporterFactory
 import org.bibletranslationtools.otter.common.domain.project.importer.ImportOptions
-import org.bibletranslationtools.otter.common.domain.project.importer.OngoingProjectImporter
 import org.bibletranslationtools.otter.common.domain.project.importer.ProjectImporterCallback
 import org.bibletranslationtools.otter.common.domain.project.importer.RCImporterFactory
 import org.bibletranslationtools.otter.common.domain.project.importer.TsImporterFactory
@@ -105,8 +105,9 @@ class ImportProjectUseCase(
                 }
                 getImporter(format)
             }
-            .flatMap {
-                it.import(file, callback, options)
+            .flatMap { importer ->
+                // Unconfined: the importer starts on this Rx thread, as it did when it returned a Single.
+                rxSingle(Dispatchers.Unconfined) { importer.import(file, callback, options) }
             }
             .onErrorReturn { error ->
                 // An importer (or the format/importer selection above) can carry a specific
@@ -181,19 +182,21 @@ class ImportProjectUseCase(
         }
     }
 
-    fun getSourceMetadata(file: File): Maybe<ResourceMetadata> {
-        return when (ProjectFormatIdentifier.getProjectFormat(file)) {
-            ProjectFormat.RESOURCE_CONTAINER -> {
-                rcImporter.getSourceMetadata(file)
-            }
-
-            else -> Maybe.empty()
-        }
-    }
-
     /**
      * Get the corresponding importer based on the project format.
      */
+    /**
+     * The installed source edition a resource container [file] was made from, or null when [file]
+     * isn't a resource container. Not called by either app today; kept for the screens still being
+     * ported.
+     */
+    suspend fun getSourceMetadata(file: File): ResourceMetadata? {
+        return when (ProjectFormatIdentifier.getProjectFormat(file)) {
+            ProjectFormat.RESOURCE_CONTAINER -> rcImporter.getSourceMetadata(file)
+            else -> null
+        }
+    }
+
     private fun getImporter(format: ProjectFormat): IProjectImporter {
         val factory: IProjectImporterFactory = when(format) {
             ProjectFormat.BURRITO_WRAPPER,
