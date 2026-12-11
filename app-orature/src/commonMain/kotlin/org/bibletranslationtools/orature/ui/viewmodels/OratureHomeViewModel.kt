@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import org.jetbrains.compose.resources.getString
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.errUnknown
@@ -124,6 +125,7 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
     private val importEvents: OratureImportEvents by inject()
     private val projectEvents: OratureProjectEvents by inject()
     private val projectDeletion: OratureProjectDeletion by inject()
+    private val busyLock: BusyLock by inject()
     private val describeSourceEditions: DescribeSourceEditions by inject()
 
     private val _uiState = MutableStateFlow(OratureHomeUiState())
@@ -370,7 +372,7 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
     /** Reset a single book to its initial state (JVM: deleteBook — deletes takes, re-derives). */
     fun deleteBook(workbookDescriptorId: Int) {
         val descriptor = loadedDescriptors.firstOrNull { it.id == workbookDescriptorId } ?: return
-        launchLogged {
+        launchHolding(busyLock) {
             withContext(Dispatchers.IO) { projectDeletion.deleteBook(descriptor) }
             loadProjects()
         }

@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,6 +27,7 @@ import org.koin.core.component.inject
 class OratureSplashViewModel : ViewModel(), KoinComponent {
 
     private val initApp: InitializeApp by inject()
+    private val busyLock: BusyLock by inject()
 
     var progressTitle by mutableStateOf("")
         private set
@@ -46,7 +48,7 @@ class OratureSplashViewModel : ViewModel(), KoinComponent {
      */
     fun startInit() {
         if (initJob != null) return
-        initJob = launchLogged {
+        initJob = launchHolding(busyLock) {
             runCatching { initApp.initApp(::onProgress) }.onFailure {
                 if (it is CancellationException) ensureActive()
                 logFailure(this@OratureSplashViewModel, "initializing the app", it)

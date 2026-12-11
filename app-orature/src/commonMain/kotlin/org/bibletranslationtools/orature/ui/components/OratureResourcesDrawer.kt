@@ -94,7 +94,7 @@ fun OratureResourcesDrawer(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: OratureResourcesViewModel = viewModel {
-        OratureResourcesViewModel(getKoin().get<InstalledResources>(), getKoin().get<ExportSourceEdition>())
+        OratureResourcesViewModel(getKoin().get<InstalledResources>(), getKoin().get<ExportSourceEdition>(), getKoin().get())
     }
 ) {
     val state by viewModel.uiState.collectAsState()

@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,7 @@ class OratureContributorViewModel(
 ) : ViewModel(), KoinComponent {
 
     private val openWorkbook: OpenWorkbook by inject()
+    private val busyLock: BusyLock by inject()
 
     private val _uiState = MutableStateFlow(OratureContributorUiState())
     val uiState: StateFlow<OratureContributorUiState> = _uiState.asStateFlow()
@@ -88,7 +90,7 @@ class OratureContributorViewModel(
     fun save() {
         val wb = workbook ?: return
         val contributors = _uiState.value.contributors.filter { it.isNotBlank() }.map { Contributor(it) }
-        launchLogged {
+        launchHolding(busyLock) {
             withContext(Dispatchers.IO) {
                 runCatching { wb.projectFilesAccessor.setContributorInfo(contributors) }
                     .onFailure { logFailure("saving contributors", it) }

@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -35,7 +36,7 @@ class OratureSplashViewModelTest {
     @BeforeTest
     fun setup() {
         Dispatchers.setMain(testDispatcher)
-        startKoin { modules(module { single { initApp } }) }
+        startKoin { modules(module { single { initApp }; single { BusyLock() } }) }
     }
 
     @AfterTest

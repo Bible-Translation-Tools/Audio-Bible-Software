@@ -1,5 +1,7 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import kotlinx.coroutines.NonCancellable
+import org.bibletranslationtools.shared.ui.BusyLock
 import org.bibletranslationtools.otter.common.domain.collections.EditionRelation
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.DescribeSourceEditions
@@ -154,6 +156,7 @@ class OratureProjectWizardViewModel(
 ) : ViewModel(), KoinComponent {
 
     private val creationUseCase: CreateProject by inject()
+    private val busyLock: BusyLock by inject()
     @Suppress("unused") // kept to mirror the JVM VM's injected graph; used by the delete-queue guard
     private val deleteProjectUseCase: DeleteProject by inject()
     private val languageRepo: ILanguageRepository by inject()
@@ -398,6 +401,14 @@ class OratureProjectWizardViewModel(
         targetLanguage: Language,
         resourceVersion: OratureResourceVersion?,
         edition: ResourceMetadata? = null
+    ) = busyLock.hold { createProjectHolding(sourceLanguage, targetLanguage, resourceVersion, edition) }
+
+    /** [createProject]'s work, run while the app is locked. */
+    private suspend fun createProjectHolding(
+        sourceLanguage: Language,
+        targetLanguage: Language,
+        resourceVersion: OratureResourceVersion?,
+        edition: ResourceMetadata?
     ) {
         val mode = _uiState.value.mode ?: return
         _uiState.value = _uiState.value.copy(isLoading = true)
@@ -446,7 +457,9 @@ class OratureProjectWizardViewModel(
             return
         }
 
-        withContext(ioDispatcher) {
+        // Runs to the end once started: stopped partway, it would leave the source half-installed
+        // or only some of the books created.
+        withContext(ioDispatcher + NonCancellable) {
             val sourceExists = collectionRepo.getRootSources()
                 .any { it.resourceContainer?.language == sourceLanguage }
             if (!sourceExists) {

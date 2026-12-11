@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,7 +51,9 @@ data class OratureResourcesUiState(
  */
 class OratureResourcesViewModel(
     private val installedResources: InstalledResources,
-    private val exportSourceEdition: ExportSourceEdition
+    private val exportSourceEdition: ExportSourceEdition,
+    /** Held while a resource is exported or removed. The drawer passes the app's; the default suits tests. */
+    private val busyLock: BusyLock = BusyLock()
 ) : ViewModel() {
 
     private var exportedFile: File? = null
@@ -85,7 +88,7 @@ class OratureResourcesViewModel(
     fun export(resource: InstalledResource, directoryPath: String) {
         if (_uiState.value.exportingId != null) return
         _uiState.value = _uiState.value.copy(exportingId = resource.edition.id, lastExport = null, lastRemoval = null)
-        launchLogged {
+        launchHolding(busyLock) {
             val result = try {
                 val zip = exportSourceEdition.export(resource.edition, File(directoryPath))
                 exportedFile = zip
@@ -108,7 +111,7 @@ class OratureResourcesViewModel(
     fun remove(resource: InstalledResource) {
         if (!resource.removable || _uiState.value.removingId != null) return
         _uiState.value = _uiState.value.copy(removingId = resource.edition.id, lastRemoval = null)
-        launchLogged {
+        launchHolding(busyLock) {
             val removed = try {
                 installedResources.remove(resource.edition)
             } catch (e: CancellationException) {

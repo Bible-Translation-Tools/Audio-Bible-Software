@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -59,6 +60,7 @@ class OratureProjectWizardViewModelTest : KoinTest {
     private val resourceMetadataRepo: IResourceMetadataRepository = mockk(relaxed = true)
     private val workbookDescriptorRepo: IWorkbookDescriptorRepository = mockk(relaxed = true)
     private val importer: ImportProjectUseCase = mockk(relaxed = true)
+    private val busyLock = BusyLock()
 
     private val testDispatcher = StandardTestDispatcher()
 
@@ -80,6 +82,7 @@ class OratureProjectWizardViewModelTest : KoinTest {
                     single { resourceMetadataRepo }
                     single { workbookDescriptorRepo }
                     single { importer }
+                    single { busyLock }
                 }
             )
         }
@@ -320,6 +323,38 @@ class OratureProjectWizardViewModelTest : KoinTest {
         done.await()
 
         coVerify { createProject.createAllBooks(english, spanish, ProjectMode.TRANSLATION, null) }
+    }
+
+    @Test
+    fun `the app is locked while the project is created`() = runVmTest {
+        val english = lang("eng", "English")
+        val spanish = lang("spa", "Spanish")
+        coEvery { collectionRepo.getRootSources() } returns listOf(collection(english, "ulb"))
+        coEvery { resourceMetadataRepo.getAllSources() } returns listOf(metadata("ulb", "ULB", english))
+        coEvery { languageRepo.getAll() } returns listOf(english, spanish)
+        val creating = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        coEvery { createProject.createAllBooks(any(), any(), any(), any(), any()) } coAnswers {
+            creating.complete(Unit)
+            gate.await()
+        }
+
+        val done = CompletableDeferred<Unit>()
+        val vm = newVm(onComplete = { done.complete(Unit) })
+        vm.onModeSelected(ProjectMode.TRANSLATION)
+        vm.awaitState { it.step == WizardStep.SELECT_SOURCE_LANGUAGE }
+        vm.onLanguageSelected(english)
+        vm.awaitState { it.step == WizardStep.SELECT_TARGET_LANGUAGE }
+        assertFalse(busyLock.isBusy, "choosing languages doesn't lock the app")
+
+        vm.onLanguageSelected(spanish)
+        creating.await()
+        assertTrue(busyLock.isBusy, "locked while the books are created")
+
+        gate.complete(Unit)
+        done.await()
+        testScheduler.advanceUntilIdle()
+        assertFalse(busyLock.isBusy, "free again once created")
     }
 
     @Test
