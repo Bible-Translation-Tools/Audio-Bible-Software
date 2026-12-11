@@ -111,22 +111,24 @@ private val OratureBookUiModel.status
         else -> BookStatus.NOT_STARTED
     }
 
-/** The books of [anthology] (all when null) that pass [filter], in its order, by testament. */
-internal fun List<OratureBookUiModel>.sections(
-    anthology: Anthology?,
-    filter: BookFilter
-): Map<Anthology, List<OratureBookUiModel>> {
+/** The books of [anthology] (all when null) that pass [filter], in its order. */
+internal fun List<OratureBookUiModel>.filtered(anthology: Anthology?, filter: BookFilter): List<OratureBookUiModel> {
     val kept = filter { book ->
         (anthology == null || book.anthology == anthology) &&
             (filter.statuses.isEmpty() || book.status in filter.statuses)
     }
-    val ordered = when (filter.sort) {
+    return when (filter.sort) {
         BookSort.CANONICAL -> kept.sortedBy { it.sort }
         BookSort.NAME_ASCENDING -> kept.sortedBy { it.title.lowercase() }
         BookSort.NAME_DESCENDING -> kept.sortedByDescending { it.title.lowercase() }
     }
-    return ordered.groupBy { it.anthology }.toSortedMap()
 }
+
+/** [filtered], by testament. */
+internal fun List<OratureBookUiModel>.sections(
+    anthology: Anthology?,
+    filter: BookFilter
+): Map<Anthology, List<OratureBookUiModel>> = filtered(anthology, filter).groupBy { it.anthology }.toSortedMap()
 
 private val ListCardShape = RoundedCornerShape(12.dp)
 
@@ -226,8 +228,9 @@ private fun BookRow(book: OratureBookUiModel, showEdition: Boolean, onClick: () 
     }
 }
 
+/** A book's progress bar: 4dp high unless [modifier] sets a height first. */
 @Composable
-private fun BookProgress(progress: Double, modifier: Modifier = Modifier) {
+internal fun BookProgress(progress: Double, modifier: Modifier = Modifier) {
     LinearProgressIndicator(
         progress = { progress.toFloat().coerceIn(0f, 1f) },
         modifier = modifier.height(4.dp).clip(RoundedCornerShape(percent = 50)),
@@ -250,27 +253,43 @@ fun OratureBookSheet(
     onChangeEdition: () -> Unit,
     onDelete: () -> Unit
 ) {
-    // Each action closes the sheet first, then runs.
-    fun then(action: () -> Unit): () -> Unit = { onDismiss(); action() }
     OratureSheet(onDismiss = onDismiss) {
         OratureSheetTitle(
             book.title,
             stringResource(Res.string.percentRecorded, (book.progress.coerceIn(0.0, 1.0) * 100).roundToInt())
         )
-        OratureSheetAction(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(Res.string.openBook), then(onOpen))
-        // Quick Backup: pick a directory and export a Backup archive immediately, no dialog.
-        OratureSheetAction(Icons.Rounded.Backup, stringResource(Res.string.backup), then(onBackup))
-        OratureSheetAction(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(Res.string.exportOptions), then(onExport))
-        // Change Edition: move this book to another installed edition, up or down (O1-Q1).
-        if (book.edition != null) {
-            OratureSheetAction(Icons.Rounded.SwapHoriz, stringResource(Res.string.changeEdition), then(onChangeEdition))
-        }
-        // Delete Book resets the book to its initial state (JVM: deleteBook — deletes takes).
-        OratureSheetAction(
-            Icons.Outlined.Delete, stringResource(Res.string.deleteBook), then(onDelete),
-            color = MaterialTheme.colorScheme.error
-        )
+        OratureBookActions(book, onDismiss, onOpen, onBackup, onExport, onChangeEdition, onDelete)
     }
+}
+
+/**
+ * A book's actions, in its sheet (mobile) or its menu (desktop; Figma desktop: Menu): Open Book,
+ * Backup, Export, Change Edition where the book has one, Delete Book. Each closes first, then runs.
+ */
+@Composable
+fun OratureBookActions(
+    book: OratureBookUiModel,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onBackup: () -> Unit,
+    onExport: () -> Unit,
+    onChangeEdition: () -> Unit,
+    onDelete: () -> Unit
+) {
+    fun then(action: () -> Unit): () -> Unit = { onDismiss(); action() }
+    OratureSheetAction(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(Res.string.openBook), then(onOpen))
+    // Quick Backup: pick a directory and export a Backup archive immediately, no dialog.
+    OratureSheetAction(Icons.Rounded.Backup, stringResource(Res.string.backup), then(onBackup))
+    OratureSheetAction(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(Res.string.exportOptions), then(onExport))
+    // Change Edition: move this book to another installed edition, up or down (O1-Q1).
+    if (book.edition != null) {
+        OratureSheetAction(Icons.Rounded.SwapHoriz, stringResource(Res.string.changeEdition), then(onChangeEdition))
+    }
+    // Delete Book resets the book to its initial state (JVM: deleteBook — deletes takes).
+    OratureSheetAction(
+        Icons.Outlined.Delete, stringResource(Res.string.deleteBook), then(onDelete),
+        color = MaterialTheme.colorScheme.error
+    )
 }
 
 /** Sort order and status filter for the book list (Figma: Filter-Bottom-Sheet). */
@@ -350,7 +369,7 @@ private fun StatusOption(status: BookStatus, draft: BookFilter, label: String, o
 
 /** A radio or checkbox row (Figma: 24dp mark, 20sp label, optional arrow after it). */
 @Composable
-private fun ChoiceRow(
+internal fun ChoiceRow(
     selected: Boolean,
     checkbox: Boolean,
     label: String,

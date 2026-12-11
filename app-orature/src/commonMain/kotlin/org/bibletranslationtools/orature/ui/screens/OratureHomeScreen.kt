@@ -8,12 +8,17 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,6 +43,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.AnimatedPane
@@ -59,6 +65,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,12 +76,15 @@ import org.bibletranslationtools.orature.resources.all
 import org.bibletranslationtools.orature.resources.bookDeleted
 import org.bibletranslationtools.orature.resources.changeEdition
 import org.bibletranslationtools.orature.resources.createProjectMessageBody
+import org.bibletranslationtools.orature.resources.createOrImportProjectMessage
 import org.bibletranslationtools.orature.resources.createProjectMessageTitle
 import org.bibletranslationtools.orature.resources.deleteProject
 import org.bibletranslationtools.orature.resources.exportFailed
 import org.bibletranslationtools.orature.resources.exportSuccessful
 import org.bibletranslationtools.orature.resources.filter
 import org.bibletranslationtools.orature.resources.goBack
+import org.bibletranslationtools.orature.resources.home
+import org.bibletranslationtools.orature.resources.ic_books
 import org.bibletranslationtools.orature.resources.ic_import
 import org.bibletranslationtools.orature.resources.`import`
 import org.bibletranslationtools.orature.resources.languagePair
@@ -93,16 +104,21 @@ import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.components.BookFilter
 import org.bibletranslationtools.orature.ui.components.OratureBookFilterSheet
 import org.bibletranslationtools.orature.ui.components.OratureBookList
+import org.bibletranslationtools.orature.ui.components.OratureBookActions
 import org.bibletranslationtools.orature.ui.components.OratureBookSheet
+import org.bibletranslationtools.orature.ui.components.OratureBookTable
 import org.bibletranslationtools.orature.ui.components.OratureIconButton
 import org.bibletranslationtools.orature.ui.components.OratureEditionChangeDialog
 import org.bibletranslationtools.orature.ui.components.OratureProjectGroupCard
+import org.bibletranslationtools.orature.ui.components.OratureProjectGroupTile
 import org.bibletranslationtools.orature.ui.components.OratureProjectInfoSheet
 import org.bibletranslationtools.orature.ui.components.OratureProjectWizardSection
 import org.bibletranslationtools.orature.ui.components.OratureSheet
+import org.bibletranslationtools.orature.ui.components.OratureMenu
 import org.bibletranslationtools.orature.ui.components.OratureSheetAction
 import org.bibletranslationtools.orature.ui.components.OratureSheetTitle
 import org.bibletranslationtools.orature.ui.components.isMobileLayout
+import org.bibletranslationtools.orature.ui.components.filtered
 import org.bibletranslationtools.orature.ui.components.projectModeLabel
 import org.bibletranslationtools.orature.ui.components.sections
 import org.bibletranslationtools.orature.ui.viewmodels.OratureBookUiModel
@@ -276,8 +292,7 @@ fun OratureHomeContent(
             AnimatedPane {
                 OratureProjectsPane(
                     uiState = uiState,
-                    // The projects sit on a white pane beside the books, on the page alone.
-                    onPane = !singlePane,
+                    desktop = !singlePane,
                     // JVM: creating a project is not offered while the wizard is docked.
                     showNewProject = centerMode == CenterPaneMode.BOOK_TABLE,
                     onSelectGroup = { key ->
@@ -305,7 +320,9 @@ fun OratureHomeContent(
                 when (centerMode) {
                     CenterPaneMode.BOOK_TABLE -> OratureBookSection(
                         uiState = uiState,
+                        desktop = !singlePane,
                         onBack = if (singlePane) ({ backToList() }) else null,
+                        onImportClick = onImportClick,
                         onBookSearchQueryChange = onBookSearchQueryChange,
                         onBookClick = onBookClick,
                         onScheduleGroupDelete = onScheduleGroupDelete,
@@ -332,11 +349,15 @@ fun OratureHomeContent(
     )
 }
 
-/** Figma: Projects — the title with Import and New Project, then the project cards. */
+/**
+ * Figma: Projects — the title with Import and New Project, then the project cards. On the desktop
+ * layout (Figma desktop: Home) a white pane beside the books with the desktop cards, and only New
+ * Project: Import is in the books header's menu.
+ */
 @Composable
 private fun OratureProjectsPane(
     uiState: OratureHomeUiState,
-    onPane: Boolean,
+    desktop: Boolean,
     showNewProject: Boolean,
     onSelectGroup: (OratureProjectGroupKey) -> Unit,
     onNewProjectClick: () -> Unit,
@@ -350,27 +371,31 @@ private fun OratureProjectsPane(
         OratureProjectInfoSheet(group, onDismiss = { infoFor = null })
     }
 
-    Column(modifier = modifier.background(if (onPane) OratureColors.Foreground else OratureColors.Background)) {
+    Row(modifier = modifier) {
+    Column(modifier = Modifier.weight(1f).fillMaxHeight().background(if (desktop) OratureColors.Foreground else OratureColors.Background)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (desktop) 16.dp else 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(Res.string.projects),
-                fontSize = 37.44.sp,
-                lineHeight = 43.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = if (desktop) 32.sp else 37.44.sp,
+                lineHeight = if (desktop) 56.sp else 43.sp,
+                fontWeight = if (desktop) FontWeight.Medium else FontWeight.Bold,
                 color = OratureColors.RegularText,
                 modifier = Modifier.weight(1f)
             )
-            OratureIconButton(
-                // Lucide "import": the one Figma icon with no Material counterpart.
-                icon = painterResource(Res.drawable.ic_import),
-                label = stringResource(Res.string.`import`),
-                contentColor = OratureColors.Primary,
-                border = BorderStroke(1.dp, OratureColors.PrimaryLight),
-                onClick = onImportClick
-            )
+            if (!desktop) {
+                OratureIconButton(
+                    // Lucide "import": the one Figma icon with no Material counterpart.
+                    icon = painterResource(Res.drawable.ic_import),
+                    label = stringResource(Res.string.`import`),
+                    contentColor = OratureColors.Primary,
+                    border = BorderStroke(1.dp, OratureColors.PrimaryLight),
+                    onClick = onImportClick
+                )
+            }
             if (showNewProject) {
                 OratureIconButton(
                     icon = Icons.Rounded.Add,
@@ -389,7 +414,8 @@ private fun OratureProjectsPane(
                     CircularProgressIndicator()
                 }
             }
-            uiState.isEmptyGroups -> {
+            // On the desktop layout the books pane says how to start.
+            uiState.isEmptyGroups -> if (!desktop) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = stringResource(Res.string.createProjectMessageTitle),
@@ -402,30 +428,51 @@ private fun OratureProjectsPane(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(24.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (desktop) 16.dp else 24.dp)
                 ) {
                     // LazyColumn keys must be Bundle-storable on Android, so use a stable String
                     // rather than the OratureProjectGroupKey data class (crashes SaveableStateHolder).
                     items(uiState.projectGroups, key = { it.key.toString() }) { group ->
-                        OratureProjectGroupCard(
-                            group = group,
-                            isSelected = group.key == uiState.selectedGroupKey,
-                            onClick = { onSelectGroup(group.key) },
-                            onInfoClick = { infoFor = group.key },
-                            onUpdateEdition = { onUpdateEdition(group) }
-                        )
+                        if (desktop) {
+                            OratureProjectGroupTile(
+                                group = group,
+                                isSelected = group.key == uiState.selectedGroupKey,
+                                onClick = { onSelectGroup(group.key) },
+                                onInfoClick = { infoFor = group.key },
+                                onUpdateEdition = { onUpdateEdition(group) }
+                            )
+                        } else {
+                            OratureProjectGroupCard(
+                                group = group,
+                                isSelected = group.key == uiState.selectedGroupKey,
+                                onClick = { onSelectGroup(group.key) },
+                                onInfoClick = { infoFor = group.key },
+                                onUpdateEdition = { onUpdateEdition(group) }
+                            )
+                        }
                     }
                 }
             }
         }
     }
+    // Figma desktop: the pane's border against the books.
+    if (desktop) VerticalDivider(color = OratureColors.CardBorder)
+    }
 }
 
+/**
+ * The selected project's books. Mobile (Figma: Narration / Header and Body): a header with the
+ * project, search, filter and testament chips over the book list, actions in sheets. Desktop
+ * (Figma desktop: Home): the project's menu, title and search over the book table, actions in
+ * menus, and an empty state when there is no project.
+ */
 @Composable
 private fun OratureBookSection(
     uiState: OratureHomeUiState,
+    desktop: Boolean,
     // Set when this is the only pane showing: there is then no Projects pane beside it to go to.
     onBack: (() -> Unit)?,
+    onImportClick: () -> Unit,
     onBookSearchQueryChange: (String) -> Unit,
     onBookClick: (OratureBookUiModel) -> Unit,
     onScheduleGroupDelete: (OratureProjectGroupKey) -> Unit,
@@ -460,7 +507,90 @@ private fun OratureBookSection(
     val showLocationLabel = stringResource(Res.string.showLocation)
     val canShowLocation = canOpenInFileManager()
 
+    val deleteBook = { book: OratureBookUiModel ->
+        onDeleteBook(book.id)
+        // Book delete has no undo in Orature — just a warning toast (JVM: bookDeleted).
+        scope.launch { snackbarHostState.showSnackbar(bookDeletedMsg) }
+    }
+
+    // The project's actions: in its sheet (mobile) or the header's menu (desktop, which also imports).
+    @Composable
+    fun ProjectActions(close: () -> Unit, withImport: Boolean) {
+        if (withImport) {
+            OratureSheetAction(painterResource(Res.drawable.ic_import), stringResource(Res.string.`import`), onClick = {
+                close()
+                onImportClick()
+            })
+        }
+        if (selectedGroup == null) return
+        OratureSheetAction(
+            Icons.Rounded.Group, stringResource(Res.string.modifyContributors),
+            enabled = selectedGroup.books.isNotEmpty(),
+            onClick = {
+                close()
+                contributorsForId = selectedGroup.books.firstOrNull()?.id
+            }
+        )
+        // Update Edition / Change Edition: move every book to another installed edition (O1-Q1).
+        selectedGroup.edition?.let { edition ->
+            OratureSheetAction(
+                Icons.Rounded.SwapHoriz,
+                stringResource(if (edition.updateAvailable) Res.string.updateEdition else Res.string.changeEdition),
+                onClick = {
+                    close()
+                    onChangeGroupEdition(selectedGroup)
+                }
+            )
+        }
+        // Delete Project — disabled when any book has progress (JVM: disableWhen
+        // books.any { progress > 0 }). Deletes after an undo window.
+        OratureSheetAction(
+            Icons.Outlined.Delete, stringResource(Res.string.deleteProject),
+            color = MaterialTheme.colorScheme.error,
+            enabled = selectedGroup.books.none { it.progress > 0.0 },
+            onClick = {
+                close()
+                val key = selectedGroup.key
+                onScheduleGroupDelete(key)
+                scope.launch {
+                    val r = snackbarHostState.showSnackbar(message = projectDeletedMsg, actionLabel = undoLabel)
+                    if (r == SnackbarResult.ActionPerformed) onUndoGroupDelete(key)
+                }
+            }
+        )
+    }
+
     Box(modifier = modifier.background(OratureColors.Background)) {
+    if (desktop) {
+        DesktopBookSection(
+            uiState = uiState,
+            anthology = anthology,
+            onAnthologyChange = { anthology = it },
+            filter = filter,
+            onRemoveFilters = {
+                anthology = null
+                filter = filter.copy(statuses = emptySet())
+            },
+            onBookSearchQueryChange = onBookSearchQueryChange,
+            onBookClick = onBookClick,
+            projectMenu = { expanded, close ->
+                OratureMenu(expanded = expanded, onDismiss = close) { ProjectActions(close, withImport = true) }
+            },
+            bookMenu = { book, expanded, close ->
+                OratureMenu(expanded = expanded, onDismiss = close) {
+                    OratureBookActions(
+                        book = book,
+                        onDismiss = close,
+                        onOpen = { onBookClick(book) },
+                        onBackup = { backupBookId = book.id },
+                        onExport = { exportBookId = book.id },
+                        onChangeEdition = { onChangeBookEdition(book) },
+                        onDelete = { deleteBook(book) }
+                    )
+                }
+            }
+        )
+    } else {
     Column(modifier = Modifier.fillMaxSize()) {
         // Figma: Narration / Header — white, over the tinted list.
         Column(
@@ -579,6 +709,7 @@ private fun OratureBookSection(
             }
         }
     }
+    }
 
     if (showFilter) {
         OratureBookFilterSheet(current = filter, onApply = { filter = it }, onDismiss = { showFilter = false })
@@ -592,53 +723,16 @@ private fun OratureBookSection(
             onBackup = { backupBookId = book.id },
             onExport = { exportBookId = book.id },
             onChangeEdition = { onChangeBookEdition(book) },
-            onDelete = {
-                onDeleteBook(book.id)
-                // Book delete has no undo in Orature — just a warning toast (JVM: bookDeleted).
-                scope.launch { snackbarHostState.showSnackbar(bookDeletedMsg) }
-            }
+            onDelete = { deleteBook(book) }
         )
     }
 
-    // Figma: Menu-Bottom-Sheet, plus the edition change the project already had.
-    if (showMenu) {
+    // Figma: Menu-Bottom-Sheet, plus the edition change the project already had. The desktop
+    // layout opens the same actions as a menu under the header's button.
+    if (showMenu && !desktop) {
         OratureSheet(onDismiss = { showMenu = false }) {
             OratureSheetTitle(stringResource(Res.string.options))
-            OratureSheetAction(
-                Icons.Rounded.Group, stringResource(Res.string.modifyContributors),
-                enabled = selectedGroup?.books?.isNotEmpty() == true,
-                onClick = {
-                    showMenu = false
-                    contributorsForId = selectedGroup?.books?.firstOrNull()?.id
-                }
-            )
-            // Update Edition / Change Edition: move every book to another installed edition (O1-Q1).
-            selectedGroup?.edition?.let { edition ->
-                OratureSheetAction(
-                    Icons.Rounded.SwapHoriz,
-                    stringResource(if (edition.updateAvailable) Res.string.updateEdition else Res.string.changeEdition),
-                    onClick = {
-                        showMenu = false
-                        onChangeGroupEdition(selectedGroup)
-                    }
-                )
-            }
-            // Delete Project — disabled when any book has progress (JVM: disableWhen
-            // books.any { progress > 0 }). Deletes after an undo window.
-            OratureSheetAction(
-                Icons.Outlined.Delete, stringResource(Res.string.deleteProject),
-                color = MaterialTheme.colorScheme.error,
-                enabled = selectedGroup != null && selectedGroup.books.none { it.progress > 0.0 },
-                onClick = {
-                    showMenu = false
-                    val key = selectedGroup?.key ?: return@OratureSheetAction
-                    onScheduleGroupDelete(key)
-                    scope.launch {
-                        val r = snackbarHostState.showSnackbar(message = projectDeletedMsg, actionLabel = undoLabel)
-                        if (r == SnackbarResult.ActionPerformed) onUndoGroupDelete(key)
-                    }
-                }
-            )
+            ProjectActions(close = { showMenu = false }, withImport = false)
         }
     }
 
@@ -692,6 +786,140 @@ private fun OratureBookSection(
         androidx.compose.material3.SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
+        )
+    }
+}
+
+/**
+ * The books on the desktop layout (Figma desktop: Home / Ideal and Empty): the project's menu,
+ * title and search, then the book table, or the empty state when there is no project. The table
+ * shares the testament and status filters with the mobile list, so both hide the same books.
+ */
+@Composable
+private fun DesktopBookSection(
+    uiState: OratureHomeUiState,
+    anthology: Anthology?,
+    onAnthologyChange: (Anthology?) -> Unit,
+    filter: BookFilter,
+    onRemoveFilters: () -> Unit,
+    onBookSearchQueryChange: (String) -> Unit,
+    onBookClick: (OratureBookUiModel) -> Unit,
+    projectMenu: @Composable (expanded: Boolean, close: () -> Unit) -> Unit,
+    bookMenu: @Composable (book: OratureBookUiModel, expanded: Boolean, close: () -> Unit) -> Unit
+) {
+    val selectedGroup = uiState.selectedGroup
+    var menuOpen by remember { mutableStateOf(false) }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // Figma: 48dp sides at 1920; narrower windows keep more room for the table.
+        val sides = if (maxWidth >= 1000.dp) 48.dp else 16.dp
+        // Figma: the search takes up to 400dp at the end, the title the rest (at least half).
+        val searchWidth = minOf(400.dp, (maxWidth - sides * 2) / 2)
+        Column(
+            modifier = Modifier.fillMaxSize().padding(start = sides, end = sides, top = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    OratureIconButton(icon = Icons.Rounded.MoreVert, label = stringResource(Res.string.options), onClick = { menuOpen = true })
+                    projectMenu(menuOpen) { menuOpen = false }
+                }
+                Text(
+                    text = selectedGroup?.let {
+                        stringResource(Res.string.projectTitle, it.targetLanguageName, projectModeLabel(it.mode))
+                    } ?: stringResource(Res.string.home),
+                    fontSize = 24.sp,
+                    lineHeight = 48.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = OratureColors.RegularText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                DesktopSearchField(uiState.bookSearchQuery, onBookSearchQueryChange, Modifier.width(searchWidth))
+            }
+            val body = Modifier.weight(1f).fillMaxWidth()
+            when {
+                uiState.isLoading -> Box(body, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                uiState.error != null -> Box(body, contentAlignment = Alignment.Center) {
+                    Text(uiState.error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+                selectedGroup == null -> EmptyProjects(body)
+                else -> {
+                    val books = remember(uiState.visibleBooks, anthology, filter) { uiState.visibleBooks.filtered(anthology, filter) }
+                    OratureBookTable(
+                        books = books,
+                        hiddenCount = uiState.visibleBooks.size - books.size,
+                        anthology = anthology,
+                        onAnthologyChange = onAnthologyChange,
+                        onRemoveFilters = onRemoveFilters,
+                        onBookClick = onBookClick,
+                        groupEditionId = selectedGroup.edition?.main?.id,
+                        bookMenu = bookMenu,
+                        modifier = body
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Figma desktop: the search field — white, bordered, the magnifier in its own cell at the end. */
+@Composable
+private fun DesktopSearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .height(56.dp)
+            .clip(shape)
+            .background(OratureColors.Foreground)
+            .border(1.dp, OratureColors.CardBorder, shape),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.weight(1f).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(
+                    stringResource(Res.string.searchBooks), fontSize = 20.sp, lineHeight = 24.sp,
+                    fontStyle = FontStyle.Italic, color = OratureColors.RegularText80, maxLines = 1
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(color = OratureColors.RegularText, fontSize = 20.sp, lineHeight = 24.sp),
+                cursorBrush = SolidColor(OratureColors.Primary),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        VerticalDivider(color = OratureColors.CardBorder)
+        Icon(Icons.Rounded.Search, contentDescription = null, tint = OratureColors.RegularText, modifier = Modifier.padding(16.dp))
+    }
+}
+
+/** Figma desktop: Home / Empty — the books illustration and how to start. */
+@Composable
+private fun EmptyProjects(modifier: Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(OratureColors.Foreground)
+            .border(1.dp, OratureColors.CardBorder, shape)
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+    ) {
+        // Figma desktop's two stacked books; no Material icon matches. Tinted so it follows the theme.
+        Icon(painterResource(Res.drawable.ic_books), contentDescription = null, tint = OratureColors.Primary)
+        Text(
+            stringResource(Res.string.createProjectMessageTitle),
+            fontSize = 24.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold, color = OratureColors.RegularText,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            stringResource(Res.string.createOrImportProjectMessage),
+            fontSize = 20.sp, lineHeight = 32.sp, color = OratureColors.RegularText80,
+            textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 800.dp)
         )
     }
 }

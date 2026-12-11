@@ -7,6 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -26,6 +29,7 @@ import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /**
  * The home screen at phone and desktop window sizes: one pane with back, or two side by side.
@@ -65,8 +69,8 @@ class OratureHomeLayoutTest {
 
     private val groups = listOf(group("English", "en", booksStarted = 3), group("Tagalog", "tl", booksStarted = 1))
 
-    private fun DesktopComposeUiTest.showHome() {
-        var selected by mutableStateOf(groups.first().key)
+    private fun DesktopComposeUiTest.showHome(groups: List<OratureProjectGroupUiModel> = this@OratureHomeLayoutTest.groups) {
+        var selected by mutableStateOf(groups.firstOrNull()?.key)
         var centerMode by mutableStateOf(CenterPaneMode.BOOK_TABLE)
         setContent {
             MaterialTheme(typography = oratureTypography()) {
@@ -131,6 +135,53 @@ class OratureHomeLayoutTest {
             onNodeWithText("Genesis").assertIsDisplayed()
             onNodeWithContentDescription("Go Back").assertDoesNotExist()
             snapshot("home-desktop")
+        }
+
+    @Test
+    fun `a desktop window shows the books as a table that sorts and filters`() =
+        runDesktopComposeUiTest(width = 1600, height = 900) {
+            showHome()
+            onNodeWithText("Book Name").assertIsDisplayed()
+            onNodeWithText("gen").assertIsDisplayed()
+            fun top(title: String) = onNodeWithText(title).fetchSemanticsNode().boundsInRoot.top
+            assertTrue(top("Genesis") < top("Exodus"))
+            snapshot("home-desktop-table")
+
+            onNodeWithText("Book Name").performClick()
+            assertTrue(top("Exodus") < top("Genesis"))
+
+            onNodeWithText("Anthology").performClick()
+            onNode(hasText("New Testament") and hasAnyAncestor(isPopup())).performClick()
+            onNodeWithText("Genesis").assertDoesNotExist()
+            onNodeWithText("Anthology (1)").assertIsDisplayed()
+            onNodeWithText("4 Books Hidden").assertIsDisplayed()
+            snapshot("home-desktop-filtered")
+        }
+
+    @Test
+    fun `on a desktop window the book and project options open as menus`() =
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            showHome()
+            onAllNodesWithContentDescription("Options")[1].performClick()
+            onNodeWithText("Open Book").assertIsDisplayed()
+            onNodeWithText("100% recorded").assertDoesNotExist()
+            snapshot("home-desktop-book-menu")
+            onNodeWithText("Open Book").performClick()
+            onNodeWithText("Open Book").assertDoesNotExist()
+
+            onAllNodesWithContentDescription("Options")[0].performClick()
+            onNodeWithText("Import").assertIsDisplayed()
+            onNodeWithText("Modify Contributors").assertIsDisplayed()
+            snapshot("home-desktop-project-menu")
+        }
+
+    @Test
+    fun `a desktop window with no project shows how to start`() =
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            showHome(groups = emptyList())
+            onNodeWithText("Home").assertIsDisplayed()
+            onNodeWithText("Create a Project to Get Started").assertIsDisplayed()
+            snapshot("home-desktop-empty")
         }
 
     @Test

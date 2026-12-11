@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -43,6 +45,23 @@ import org.bibletranslationtools.orature.ui.OratureColors
 @Composable
 fun isMobileLayout(): Boolean = !currentWindowAdaptiveInfo().windowSizeClass
     .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+
+/**
+ * The desktop design's menu under a "⋮" button: 320dp wide, rounded, with the same rows a sheet
+ * has ([OratureSheetAction]). Put it in a Box with its button so it opens under it.
+ */
+@Composable
+fun OratureMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(16.dp),
+        containerColor = OratureColors.Foreground,
+        shadowElevation = 8.dp
+    ) {
+        Column(modifier = Modifier.width(320.dp).padding(horizontal = 16.dp, vertical = 4.dp), content = content)
+    }
+}
 
 /**
  * A short list of details or actions over the current screen: a bottom sheet in the mobile

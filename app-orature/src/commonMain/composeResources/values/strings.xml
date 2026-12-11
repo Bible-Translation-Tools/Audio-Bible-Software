@@ -522,6 +522,15 @@
     <string name="edition">Edition</string>
     <string name="booksStarted">Books started</string>
     <string name="searchBooks">Search books</string>
+    <string name="bookName">Book Name</string>
+    <string name="labelWithCount">%1$s (%2$d)</string>
+    <plurals name="booksHidden">
+        <item quantity="one">%1$d Book Hidden</item>
+        <item quantity="other">%1$d Books Hidden</item>
+    </plurals>
+    <string name="removeSomeFilters">Remove some filters</string>
+    <string name="toSeeMoreBooks">%1$s to see more books.</string>
+    <string name="createOrImportProjectMessage">Click the + button to create a new project or the … button to import an existing project.</string>
     <string name="projectTitle">%1$s %2$s</string>
     <string name="languagePair">%1$s → %2$s</string>
     <string name="sectionWithCount">%1$s • %2$d</string>

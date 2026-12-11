@@ -16,7 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -159,6 +161,98 @@ fun OratureProjectGroupCard(
             gapSize = 0.dp,
             drawStopIndicator = {}
         )
+    }
+}
+
+/**
+ * A project-group card in the desktop design (Figma desktop: Project Card): "{resourceSlug} {mode}"
+ * with an info button, then the source and target language codes. The selected one has a brand
+ * border and spells out Source Language and Target Language instead.
+ */
+@Composable
+fun OratureProjectGroupTile(
+    group: OratureProjectGroupUiModel,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onInfoClick: () -> Unit,
+    onUpdateEdition: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    // A narration's source is the text; the other modes hear the source audio.
+    val sourceIcon = if (group.mode == ProjectMode.NARRATION) Icons.Outlined.Description else Icons.Filled.Hearing
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(TileShape)
+            .clickable(onClick = onClick)
+            .background(OratureColors.Foreground)
+            .border(
+                if (isSelected) BorderStroke(2.dp, OratureColors.Primary) else BorderStroke(1.dp, OratureColors.CardBorder),
+                TileShape
+            )
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = group.title(),
+                    fontSize = 20.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isSelected) OratureColors.RegularText else OratureColors.RegularText80,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = stringResource(Res.string.info),
+                    tint = OratureColors.RegularText80,
+                    modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onInfoClick)
+                )
+            }
+            group.edition?.takeIf { it.mixed || it.updateAvailable }?.let { EditionLine(it, onUpdateEdition) }
+        }
+        if (isSelected) {
+            TileLanguage(stringResource(Res.string.sourceLanguage), group.sourceLanguageName, sourceIcon)
+            HorizontalDivider(color = OratureColors.CardBorder)
+            TileLanguage(stringResource(Res.string.targetLanguage), group.targetLanguageName, Icons.Rounded.RecordVoiceOver)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TileCode(group.key.sourceLanguageSlug, sourceIcon, Modifier.weight(1f))
+                Icon(Icons.Rounded.KeyboardDoubleArrowRight, contentDescription = null, tint = OratureColors.RegularText80)
+                TileCode(group.key.targetLanguageSlug, Icons.Rounded.RecordVoiceOver, Modifier.weight(1f), alignEnd = true)
+            }
+        }
+    }
+}
+
+private val TileShape = RoundedCornerShape(16.dp)
+
+@Composable
+private fun TileCode(code: String, icon: ImageVector, modifier: Modifier, alignEnd: Boolean = false) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, if (alignEnd) Alignment.End else Alignment.Start),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = OratureColors.RegularText80)
+        Text(code, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, color = OratureColors.RegularText80, maxLines = 1)
+    }
+}
+
+@Composable
+private fun TileLanguage(label: String, languageName: String, icon: ImageVector) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, color = OratureColors.RegularText80)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = OratureColors.RegularText)
+            Text(
+                languageName, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium,
+                color = OratureColors.RegularText, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
