@@ -34,6 +34,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFile
+import org.bibletranslationtools.otter.common.audio.DEFAULT_SAMPLE_RATE
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.device.AudioFileReader
 import org.bibletranslationtools.otter.common.data.audio.AudioMarker
@@ -76,12 +77,19 @@ class Narration(
 
     private val isRecording = AtomicBoolean(false)
     private val uncommittedRecordedFrames = AtomicInteger(0)
+    // When the count above last moved. See [framesRecordedSinceLastPacket].
+    @Volatile
+    private var lastRecordedPacketNanos = 0L
     // The relative-chapter frame the write head sits at when the current recording began (the seek
     // target set right before writer.start()). Orature's player is a synchronous position pointer,
     // so getLocationInFrames() = seekedPosition + uncommitted naturally. The port's player is an
     // ASYNC sink worker whose reported position is unreliable while we're recording (not playing),
     // so during recording we anchor to this known frame instead of reading the player.
     private var recordingAnchorFrame = 0
+
+    // The scratch-audio byte the next verse starts on, while the recording that just finished a
+    // verse is still running; null whenever the recording has stopped since. See [onNewVerse].
+    private var nextVerseStartIndex: Int? = null
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
@@ -140,6 +148,19 @@ class Narration(
     val onActiveVersesUpdated: Flow<List<AudioMarker>>
         get() = chapterRepresentation.onActiveVersesUpdated
 
+    private val activeVersesChanges = AtomicInteger(0)
+
+    /**
+     * How many times the active verses have changed since [initialize].
+     *
+     * It has already moved when the call that changed them returns, which [onActiveVersesUpdated]
+     * cannot promise: a collector hears a change whenever its dispatcher next runs it. So this is
+     * what to compare when the question is "is what I built from the verses still current?", asked
+     * by the same code that may just have changed them.
+     */
+    val activeVersesRevision: Int
+        get() = activeVersesChanges.get()
+
     private val firstVerse: AudioMarker
 
     private var writer: WavFileWriter? = null
@@ -188,6 +209,7 @@ class Narration(
             getRecorderAudioStream().collect { bytes ->
                 if (writer.isWriting.value) {
                     uncommittedRecordedFrames.addAndGet(bytes.size / DEFAULT_FRAME_SIZE_BYTES)
+                    lastRecordedPacketNanos = System.nanoTime()
                 }
             }
         }
@@ -196,9 +218,13 @@ class Narration(
     /**
      * Resets the count of recorded frames when the writer pauses and thus the active verse list gets
      * updated, until [close]. It runs as the verses change, before anything collecting them hears it.
+     * Counts the change for [activeVersesRevision] in the same step.
      */
     private fun resetUncommittedFramesOnUpdatedVerses() {
-        chapterRepresentation.activeVersesListener = { uncommittedRecordedFrames.set(0) }
+        chapterRepresentation.activeVersesListener = {
+            uncommittedRecordedFrames.set(0)
+            activeVersesChanges.incrementAndGet()
+        }
     }
 
     private fun getFirstVerseMarker(): AudioMarker {
@@ -293,8 +319,12 @@ class Narration(
     }
 
     fun finalizeVerse(verseIndex: Int) {
-        val absoluteFrame =
-            chapterRepresentation.finalizeVerse(verseIndex, history) / chapterRepresentation.frameSizeInBytes
+        // The verse ends where the recording is, not where the file happened to be.
+        flushRecording()
+        val endIndex = chapterRepresentation.finalizeVerse(verseIndex, history)
+        // Still recording: whatever comes next carries straight on from here.
+        nextVerseStartIndex = if (writer?.isWriting?.value == true) endIndex + 1 else null
+        val absoluteFrame = endIndex / chapterRepresentation.frameSizeInBytes
         val relLoc = chapterRepresentation.absoluteFrameToRelativeChapterFrame(absoluteFrame)
 
         audioLoaded = false
@@ -303,7 +333,13 @@ class Narration(
     }
 
     fun onNewVerse(verseIndex: Int) {
-        val action = NewVerseAction(verseIndex, chapterRepresentation.frameSizeInBytes)
+        // "Next" while recording finalizes one verse and starts another without the recording ever
+        // stopping, so the new verse starts on the byte after the old one. Reading the start from
+        // the file's length instead — as this did — left out whatever was recorded between the two
+        // calls, and that audio then belonged to no verse at all.
+        val continuingFrom = nextVerseStartIndex.takeIf { writer?.isWriting?.value == true }
+        nextVerseStartIndex = null
+        val action = NewVerseAction(verseIndex, chapterRepresentation.frameSizeInBytes, continuingFrom)
         execute(action)
 
         audioLoaded = false
@@ -317,6 +353,7 @@ class Narration(
     }
 
     fun onRecordAgain(verseIndex: Int) {
+        nextVerseStartIndex = null
         val action = RecordAgainAction(verseIndex, chapterRepresentation.frameSizeInBytes)
         execute(action)
 
@@ -330,6 +367,12 @@ class Narration(
     }
 
     fun onSaveRecording(verseIndex: Int) {
+        // Stop writing BEFORE measuring the verse, then flush. The other way round — as this was —
+        // the verse was measured against a file still missing the buffered tail of the recording,
+        // and that tail was written out later, at the front of whatever was recorded next.
+        writer?.pause()
+        nextVerseStartIndex = null
+        flushRecording()
         val absoluteFrame =
             chapterRepresentation.finalizeVerse(verseIndex, history) / chapterRepresentation.frameSizeInBytes
         val relLoc = chapterRepresentation.absoluteFrameToRelativeChapterFrame(absoluteFrame)
@@ -339,7 +382,6 @@ class Narration(
 
         seek(relLoc)
 
-        writer?.pause()
         uncommittedRecordedFrames.set(0)
         isRecording.set(false)
 
@@ -435,6 +477,7 @@ class Narration(
 
     fun pauseRecording() {
         writer?.pause()
+        nextVerseStartIndex = null
         isRecording.set(false)
     }
 
@@ -560,8 +603,24 @@ class Narration(
         }
         // Ensures we are not locked to a verse and that the location is in the relative chapter space
         seek(getFrameInChapter(), true)
+        // Actions place audio by the length of the scratch file, so it has to be up to date.
+        flushRecording()
         history.execute(action, chapterRepresentation.totalVerses, chapterRepresentation.scratchAudio)
         chapterRepresentation.onVersesUpdated()
+    }
+
+    /**
+     * Writes the recording's buffered audio out, so the scratch file's length is where the recording
+     * is. Every verse boundary is read from that length, and the writer buffers 8 KB: unflushed, a
+     * boundary could only fall on a multiple of 8,192 bytes, up to 93 ms before the audio it was
+     * meant to mark.
+     */
+    private fun flushRecording() {
+        try {
+            writer?.flush()
+        } catch (e: java.io.IOException) {
+            logger.error("Could not flush the narration recording", e)
+        }
     }
 
     /** Blocking; logs a failure and rethrows it. */
@@ -741,6 +800,24 @@ class Narration(
     fun getLocationInFrames(): Int {
         val chapterLocation = getFrameInChapter()
         return chapterLocation + uncommittedRecordedFrames.get()
+    }
+
+    /**
+     * How far the recording has run on since the last mic packet was counted, at most [maxFrames].
+     *
+     * The recorded-frame count only moves when a packet arrives, so a view that follows it moves in
+     * packet-sized steps, and one drawn at a different rate from the packets gets one step on some
+     * frames and two on others. Adding this to [getTotalFrames] / [getLocationInFrames] gives a write
+     * head that advances with time in between. The cap is what keeps it honest: pass the size of one
+     * packet, and the head can never be drawn further ahead than audio that is already on its way.
+     *
+     * For drawing only — nothing is recorded at the frames this adds until the packet lands.
+     */
+    fun framesRecordedSinceLastPacket(maxFrames: Int): Int {
+        if (!isRecording.get()) return 0
+        val elapsedNanos = System.nanoTime() - lastRecordedPacketNanos
+        val frames = elapsedNanos * DEFAULT_SAMPLE_RATE / 1_000_000_000L
+        return frames.coerceIn(0L, maxFrames.toLong()).toInt()
     }
 
     fun close() {
