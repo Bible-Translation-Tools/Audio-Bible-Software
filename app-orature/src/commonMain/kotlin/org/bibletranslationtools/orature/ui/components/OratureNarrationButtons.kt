@@ -2,6 +2,7 @@ package org.bibletranslationtools.orature.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -21,14 +22,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.orature.ui.OratureColors
 
-/** The narration button variants from Orature's control.css (`btn--primary` / `btn--secondary`). */
-enum class NarrationButtonStyle { PRIMARY, SECONDARY }
+/** The action button variants: filled brand, outlined, and the amber "add" of the marker editor. */
+enum class NarrationButtonStyle { PRIMARY, SECONDARY, ACCENT }
 
-private val ButtonShape = RoundedCornerShape(12.dp)
+private val ButtonShape = RoundedCornerShape(16.dp)
 
 /**
- * A narration action button matching Orature's `.btn--primary` / `.btn--secondary`: 48px tall,
- * 12px radius, 20px text, an optional leading icon. [active] gives a secondary button the
+ * A narration action button (Figma: the record bar): 48dp tall, 16dp radius, 20sp text, an
+ * optional leading icon. [active] gives a secondary button the
  * engaged light-blue fill (JVM `:active` pseudo, e.g. the Pause button while recording).
  */
 @Composable
@@ -44,20 +45,21 @@ fun NarrationButton(
     val content: @Composable () -> Unit = {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
         }
-        Text(text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        Text(text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 
     when (style) {
-        NarrationButtonStyle.PRIMARY -> Button(
+        NarrationButtonStyle.PRIMARY, NarrationButtonStyle.ACCENT -> Button(
             onClick = onClick,
             enabled = enabled,
             modifier = modifier.height(48.dp),
             shape = ButtonShape,
+            contentPadding = PaddingValues(horizontal = 8.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = OratureColors.Primary,
-                contentColor = OratureColors.OnPrimary,
+                containerColor = if (style == NarrationButtonStyle.ACCENT) OratureColors.Accent else OratureColors.Primary,
+                contentColor = if (style == NarrationButtonStyle.ACCENT) OratureColors.OnAccent else OratureColors.OnPrimary,
                 disabledContainerColor = OratureColors.SurfaceSecondary,
                 disabledContentColor = OratureColors.Disabled
             ),
@@ -69,9 +71,10 @@ fun NarrationButton(
             enabled = enabled,
             modifier = modifier.height(48.dp),
             shape = ButtonShape,
-            border = BorderStroke(2.dp, if (enabled) OratureColors.Primary else OratureColors.Disabled),
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            border = BorderStroke(1.dp, if (enabled) OratureColors.Primary else OratureColors.Disabled),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = if (active) OratureColors.PrimaryLight else OratureColors.Foreground,
+                containerColor = if (active) OratureColors.Highlight else OratureColors.Foreground,
                 contentColor = OratureColors.Primary,
                 disabledContentColor = OratureColors.Disabled
             ),

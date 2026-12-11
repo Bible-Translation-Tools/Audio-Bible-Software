@@ -78,7 +78,7 @@ fun OratureCrashScreen(info: OratureCrashInfo) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0x99000000))
+            .background(Color.Black.copy(alpha = 0.6f))
             // Modal scrim: consume every pointer event so the UI behind the crash dialog can't be
             // interacted with (the dialog card is a child, so its buttons/checkbox still work).
             .pointerInput(Unit) {
@@ -91,8 +91,8 @@ fun OratureCrashScreen(info: OratureCrashInfo) {
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            modifier = Modifier.widthIn(max = 604.dp).fillMaxWidth().padding(24.dp).clip(RoundedCornerShape(12.dp)),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.widthIn(max = 604.dp).fillMaxWidth().padding(24.dp).clip(RoundedCornerShape(16.dp)),
+            shape = RoundedCornerShape(16.dp),
             color = OratureColors.Foreground
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -202,7 +202,7 @@ fun OratureCrashScreen(info: OratureCrashInfo) {
                                         OratureCrashReporter.close()
                                     }
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = OratureColors.Primary)
                             ) {
                                 Text(stringResource(Res.string.closeApp))

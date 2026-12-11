@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -80,9 +79,10 @@ import kotlin.math.roundToInt
  * conflict prompt, and success/error. On success the home project list refreshes (via
  * [OratureImportViewModel] → OratureImportEvents). The drop area (JVM dashed
  * `app-drawer__drag-drop-area`) accepts dragged files on desktop; Choose File is the Android path.
+ * With [showDropArea] false there is no drop dialog: the file picker opens at once.
  */
 @Composable
-fun OratureImportProjectDialog(onDismiss: () -> Unit) {
+fun OratureImportProjectDialog(onDismiss: () -> Unit, showDropArea: Boolean = true) {
     val importVm = viewModel { OratureImportViewModel() }
     val importState by importVm.importState.collectAsState()
 
@@ -94,7 +94,12 @@ fun OratureImportProjectDialog(onDismiss: () -> Unit) {
     val picker = rememberFilePickerLauncher(
         type = importPickerType(),
         mode = FileKitMode.Single
-    ) { file -> file?.let(importVm::importFile) }
+    ) { file ->
+        // Without the drop area there is nothing to come back to when the picker is cancelled.
+        if (file != null) importVm.importFile(file) else if (!showDropArea) onDismiss()
+    }
+    // A phone has nothing to drag from: go straight to the file picker (Figma: "Choose a file").
+    if (!showDropArea) LaunchedEffect(Unit) { picker.launch() }
 
     val inProgress = importState is OratureImportState.InProgress
 
@@ -128,10 +133,10 @@ fun OratureImportProjectDialog(onDismiss: () -> Unit) {
         ImportProgressDialog(percent = p.percent, stepKey = p.stepKey)
     }
 
-    if (!inProgress) Dialog(onDismissRequest = { onDismiss() }) {
+    if (showDropArea && !inProgress) Dialog(onDismissRequest = { onDismiss() }) {
         Surface(
-            modifier = Modifier.width(560.dp),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
             // No tonalElevation — see OratureInfoDrawer for why (avoids the M3 blue-gray tint on white).
             color = MaterialTheme.colorScheme.surface
         ) {
@@ -168,7 +173,7 @@ fun OratureImportProjectDialog(onDismiss: () -> Unit) {
                             else Modifier
                         )
                         .dashedBorder(
-                            color = if (dragOver) OratureColors.Primary else DropBorderColor,
+                            color = if (dragOver) OratureColors.Primary else OratureColors.DropBorder,
                             width = 2.dp,
                             radius = 20.dp
                         )
@@ -183,7 +188,7 @@ fun OratureImportProjectDialog(onDismiss: () -> Unit) {
                     Text(stringResource(Res.string.dragToImport), color = OratureColors.NoteText)
                     Button(
                         onClick = { picker.launch() },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = OratureColors.Primary)
                     ) { Text(stringResource(Res.string.choose_file)) }
                 }
@@ -221,7 +226,7 @@ private fun ImportProgressDialog(percent: Double, stepKey: String?) {
         Surface(
             // JVM confirm-dialog/progress-dialog: 720px wide (clamped to fit smaller screens).
             modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -256,7 +261,7 @@ private fun ImportProgressDialog(percent: Double, stepKey: String?) {
 
 /** Localized text for the importer's current-step key (JVM: messages[localizeKey]). */
 @Composable
-private fun importStepText(stepKey: String?): String = when (stepKey) {
+internal fun importStepText(stepKey: String?): String = when (stepKey) {
     "mergingSource" -> stringResource(Res.string.mergingSource)
     "importing_source_audio" -> stringResource(Res.string.importing_source_audio)
     "importing_source_text" -> stringResource(Res.string.importing_source_text)
@@ -264,9 +269,6 @@ private fun importStepText(stepKey: String?): String = when (stepKey) {
     "converting_file" -> stringResource(Res.string.converting_file)
     else -> ""
 }
-
-// JVM -wa-black-30 (rgba(26,26,26,0.3)) — the resting dashed-border color of the drop area.
-private val DropBorderColor = Color(0x4D1A1A1A)
 
 /** A dashed rounded-rect border (JVM `-fx-border-style: segments(15, 15)`), drawn inset by half the
  *  stroke width so it isn't clipped at the edges. */

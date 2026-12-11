@@ -1,58 +1,63 @@
 package org.bibletranslationtools.orature.ui.components
 
-import androidx.compose.ui.semantics.Role
-import org.bibletranslationtools.orature.resources.editionUpdateAvailable
-import org.bibletranslationtools.orature.resources.mixedEditions
-import org.bibletranslationtools.orature.ui.viewmodels.OratureGroupEdition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.Hearing
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.bibletranslationtools.orature.ui.OratureColors
-import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectGroupUiModel
-import org.jetbrains.compose.resources.stringResource
-import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.orature.resources.Res
+import org.bibletranslationtools.orature.resources.booksStarted
 import org.bibletranslationtools.orature.resources.dialect
-import org.bibletranslationtools.orature.resources.`import`
+import org.bibletranslationtools.orature.resources.edition
+import org.bibletranslationtools.orature.resources.editionUpdateAvailable
+import org.bibletranslationtools.orature.resources.info
+import org.bibletranslationtools.orature.resources.languageWithCode
+import org.bibletranslationtools.orature.resources.mixedEditions
 import org.bibletranslationtools.orature.resources.narration
-import org.bibletranslationtools.orature.resources.newProject
+import org.bibletranslationtools.orature.resources.projectCardSubtitle
+import org.bibletranslationtools.orature.resources.projectOfMode
+import org.bibletranslationtools.orature.resources.resource
+import org.bibletranslationtools.orature.resources.source
 import org.bibletranslationtools.orature.resources.sourceLanguage
+import org.bibletranslationtools.orature.resources.target
 import org.bibletranslationtools.orature.resources.targetLanguage
 import org.bibletranslationtools.orature.resources.translation
+import org.bibletranslationtools.orature.ui.OratureColors
+import org.bibletranslationtools.orature.ui.viewmodels.OratureGroupEdition
+import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectGroupUiModel
+import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
+import org.jetbrains.compose.resources.stringResource
 
-// JVM translation-card-2.css dimensions.
-private val CardShape = RoundedCornerShape(16.dp)
-private val CardBorderWidth = 2.dp
+private val CardShape = RoundedCornerShape(12.dp)
 
 /** Localized label for a [ProjectMode], mirroring the JVM app's `messages[mode.titleKey]`. */
 @Composable
@@ -62,68 +67,117 @@ fun projectModeLabel(mode: ProjectMode): String = when (mode) {
     ProjectMode.DIALECT -> stringResource(Res.string.dialect)
 }
 
+@Composable
+private fun OratureProjectGroupUiModel.title() = "${resourceSlug.uppercase()} ${projectModeLabel(mode)}"
+
+/** The source's full name ("Unlocked Literal Bible"); its slug when the source has no container. */
+private fun OratureProjectGroupUiModel.resourceName() = edition?.main?.title ?: resourceSlug.uppercase()
+
 /**
- * A project-GROUP card for the projects pane (JVM: `TranslationCard2`). The card title is
- * "{resourceSlug} {mode}" (e.g. "ULB Narration"). The visual has two states, matching the JVM's
- * two skins:
- *  - **inactive** (`TranslationCardSkin2`): a grey 2px border and a compact body — source slug,
- *    a centered double-chevron, target slug.
- *  - **active/selected** (`ActiveTranslationCardSkin`): a primary-blue 2px border, an info icon in
- *    the header, and a detailed body — "Source Language" + name w/ ear icon, a divider, then
- *    "Target Language" + name w/ voice icon.
+ * A project-GROUP card (Figma: Projects / Body-Project): "{resourceSlug} {mode}" with an info
+ * button, "{mode} • {resource}", the source and target languages, and how far the project's books
+ * are recorded. The selected project has a brand border.
  */
 @Composable
 fun OratureProjectGroupCard(
     group: OratureProjectGroupUiModel,
     isSelected: Boolean,
     onClick: () -> Unit,
+    onInfoClick: () -> Unit,
     onUpdateEdition: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val borderColor = if (isSelected) OratureColors.Primary else OratureColors.SurfaceTertiary
-    val title = "${group.resourceSlug.uppercase()} ${projectModeLabel(group.mode)}"
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(CardShape)
             .clickable(onClick = onClick)
-            .background(OratureColors.Foreground, CardShape)
-            .border(BorderStroke(CardBorderWidth, borderColor), CardShape)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .background(OratureColors.Foreground)
+            .border(BorderStroke(2.dp, borderColor), CardShape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        if (isSelected) ActiveCardContent(title, group) else InactiveCardContent(title, group)
-        group.edition?.let { EditionLine(it, onUpdateEdition) }
-    }
-}
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = group.title(),
+                    fontSize = 24.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = OratureColors.RegularText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = stringResource(Res.string.info),
+                    tint = OratureColors.RegularText,
+                    modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onInfoClick)
+                )
+            }
+            Text(
+                text = stringResource(Res.string.projectCardSubtitle, projectModeLabel(group.mode), group.resourceName()),
+                fontSize = 16.sp,
+                lineHeight = 32.sp,
+                color = OratureColors.RegularText80
+            )
+            // Not in the Figma card: shown only when there is something to act on or to explain.
+            group.edition?.takeIf { it.mixed || it.updateAvailable }?.let { EditionLine(it, onUpdateEdition) }
+        }
 
-@Composable
-private fun InactiveCardContent(title: String, group: OratureProjectGroupUiModel) {
-    Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OratureColors.RegularText)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(group.key.sourceLanguageSlug, fontSize = 20.sp, color = OratureColors.RegularText)
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier.fillMaxWidth().background(OratureColors.CardInset, CardShape).padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LanguageBlock(
+                stringResource(Res.string.source), group.sourceLanguageName, Icons.Filled.Hearing,
+                Modifier.weight(1f, fill = false)
+            )
             Icon(
-                Icons.Filled.KeyboardDoubleArrowRight,
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                 contentDescription = null,
-                tint = OratureColors.RegularText,
-                modifier = Modifier.size(22.dp)
+                tint = OratureColors.RegularText80,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+            LanguageBlock(
+                stringResource(Res.string.target), group.targetLanguageName, Icons.Rounded.RecordVoiceOver,
+                Modifier.weight(1f, fill = false)
             )
         }
-        Text(group.key.targetLanguageSlug, fontSize = 20.sp, color = OratureColors.RegularText)
+
+        val progress = group.books.map { it.progress }.average().takeUnless { it.isNaN() } ?: 0.0
+        LinearProgressIndicator(
+            progress = { progress.toFloat().coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(percent = 50)),
+            color = OratureColors.Primary,
+            trackColor = OratureColors.PrimaryLight,
+            strokeCap = StrokeCap.Butt,
+            gapSize = 0.dp,
+            drawStopIndicator = {}
+        )
     }
 }
 
 @Composable
-private fun ActiveCardContent(title: String, group: OratureProjectGroupUiModel) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OratureColors.RegularText, modifier = Modifier.weight(1f))
-        Icon(Icons.Outlined.Info, contentDescription = null, tint = OratureColors.RegularText, modifier = Modifier.size(22.dp))
+private fun LanguageBlock(label: String, languageName: String, icon: ImageVector, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(label, fontSize = 14.sp, lineHeight = 28.sp, color = OratureColors.RegularText80)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = OratureColors.RegularText, modifier = Modifier.size(20.dp))
+            Text(
+                text = languageName,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Medium,
+                color = OratureColors.RegularText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
-    LanguageRow(stringResource(Res.string.sourceLanguage), group.sourceLanguageName, Icons.Filled.Hearing)
-    HorizontalDivider(color = OratureColors.SurfaceTertiary)
-    LanguageRow(stringResource(Res.string.targetLanguage), group.targetLanguageName, Icons.Filled.RecordVoiceOver)
 }
 
 /**
@@ -155,94 +209,62 @@ private fun EditionLine(edition: OratureGroupEdition, onUpdateEdition: () -> Uni
     }
 }
 
-@Composable
-private fun LanguageRow(subtitle: String, languageName: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(subtitle, fontSize = 14.sp, color = OratureColors.RegularText)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = OratureColors.RegularText, modifier = Modifier.size(22.dp))
-            Text(languageName, fontSize = 20.sp, color = OratureColors.RegularText, modifier = Modifier.padding(start = 8.dp))
-        }
-    }
-}
-
 /**
- * The "new project" affordance (JVM: `TranslationCreationCard`): a filled grey rounded card with
- * placeholder graphic bars on the left and a primary-blue "+" button on the right.
+ * What a project is (Figma: Project-Page / Info-Bottom-Sheet): its languages, source and how many
+ * of its books have recordings.
  */
 @Composable
-fun OratureNewProjectCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(80.dp)
-            .clip(CardShape)
-            .background(OratureColors.CardPlaceholderBackground, CardShape)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Placeholder graphic bars (JVM card-graphic rects): a 140-wide bar, then a row of
-        // 80 + small + 80. Pill-shaped (arc 20 on 16-tall rects), filled #E5E8EB.
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlaceholderBar(width = 140.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PlaceholderBar(width = 80.dp)
-                PlaceholderBar(width = 15.dp, height = 15.dp)
-                PlaceholderBar(width = 80.dp)
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        // Primary "+" button (JVM: btn btn--primary with MDI_PLUS).
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(OratureColors.Primary)
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = stringResource(Res.string.newProject), tint = OratureColors.OnPrimary)
-        }
-    }
-}
-
-@Composable
-private fun PlaceholderBar(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp = 16.dp) {
-    Box(
-        modifier = Modifier
-            .width(width)
-            .height(height)
-            .background(OratureColors.CardGraphic, RoundedCornerShape(percent = 50))
-    )
-}
-
-/**
- * Secondary-style "Import" button pinned at the bottom of the projects pane (JVM: `btn btn--secondary`):
- * white surface, 2px primary-blue border, 12dp radius, blue icon + text, full width and tall.
- */
-@Composable
-fun OratureImportButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(56.dp),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(2.dp, OratureColors.Primary),
-        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-            containerColor = OratureColors.Foreground,
-            contentColor = OratureColors.Primary
-        )
-    ) {
-        Icon(imageVector = Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(24.dp))
+fun OratureProjectInfoSheet(group: OratureProjectGroupUiModel, onDismiss: () -> Unit) {
+    OratureSheet(onDismiss = onDismiss) {
         Text(
-            text = stringResource(Res.string.`import`),
-            fontSize = 20.sp,
-            modifier = Modifier.padding(start = 10.dp)
+            text = group.title(),
+            fontSize = 24.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = OratureColors.RegularText
+        )
+        Text(
+            text = stringResource(Res.string.projectOfMode, projectModeLabel(group.mode)),
+            fontSize = 16.sp,
+            lineHeight = 32.sp,
+            color = OratureColors.RegularText80,
+            modifier = Modifier.padding(bottom = 24.dp)
+        )
+        InfoRow(
+            stringResource(Res.string.sourceLanguage),
+            stringResource(Res.string.languageWithCode, group.sourceLanguageName, group.key.sourceLanguageSlug)
+        )
+        InfoRow(
+            stringResource(Res.string.targetLanguage),
+            stringResource(Res.string.languageWithCode, group.targetLanguageName, group.key.targetLanguageSlug)
+        )
+        InfoRow(stringResource(Res.string.resource), group.resourceName())
+        group.edition?.let {
+            InfoRow(
+                stringResource(Res.string.edition),
+                if (it.mixed) stringResource(Res.string.mixedEditions) else sourceEditionText(it.main, it.mainCode)
+            )
+        }
+        InfoRow(
+            stringResource(Res.string.booksStarted),
+            group.books.count { it.progress > 0.0 }.toString(),
+            divider = false
         )
     }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String, divider: Boolean = true) {
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(label, fontSize = 20.sp, lineHeight = 40.sp, color = OratureColors.RegularText80)
+        Text(
+            text = value,
+            fontSize = 20.sp,
+            lineHeight = 40.sp,
+            color = OratureColors.RegularText,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
+    }
+    if (divider) HorizontalDivider(color = OratureColors.SurfaceTertiary, modifier = Modifier.padding(bottom = 12.dp))
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -86,7 +87,6 @@ import org.bibletranslationtools.orature.resources.languagesImportSuccess
 import org.bibletranslationtools.orature.resources.light
 import org.bibletranslationtools.orature.resources.location
 import org.bibletranslationtools.orature.resources.navigation
-import org.bibletranslationtools.orature.resources.noAppsConfigured
 import org.bibletranslationtools.orature.resources.noDevicesFound
 import org.bibletranslationtools.orature.resources.playPauseSource
 import org.bibletranslationtools.orature.resources.playPauseTarget
@@ -136,7 +136,7 @@ fun OratureSettingsDrawer(
     val noDevices = stringResource(Res.string.noDevicesFound)
 
     Surface(
-        modifier = modifier.width(550.dp).fillMaxHeight(),
+        modifier = modifier.widthIn(max = 550.dp).fillMaxWidth().fillMaxHeight(),
         // No tonalElevation — see OratureInfoDrawer for why (avoids the M3 blue-gray tint on white).
         color = MaterialTheme.colorScheme.surface
     ) {
@@ -144,7 +144,7 @@ fun OratureSettingsDrawer(
             modifier = Modifier
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
-                .padding(40.dp),
+                .padding(if (isCompactWidth()) 16.dp else 40.dp),
             verticalArrangement = Arrangement.spacedBy(30.dp)
         ) {
             // ── Header ──────────────────────────────────────────────────────
@@ -405,7 +405,7 @@ private fun LanguageNamesSection(
                     onCheckForUpdates()
                 },
                 enabled = !inProgress,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(16.dp)
             ) {
                 if (inProgress) {
                     CircularProgressIndicator(
@@ -426,7 +426,7 @@ private fun LanguageNamesSection(
                         urlField = AppSettings.DEFAULT_LANG_NAMES_URL
                         onReset()
                     },
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Text(stringResource(Res.string.reset))
                 }

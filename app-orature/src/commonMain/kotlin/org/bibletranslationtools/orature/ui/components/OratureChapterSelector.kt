@@ -1,9 +1,5 @@
 package org.bibletranslationtools.orature.ui.components
 
-import androidx.compose.material.icons.filled.History
-import org.bibletranslationtools.orature.resources.Res
-import org.bibletranslationtools.orature.resources.earlierVerses
-import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,21 +8,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,29 +30,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.bibletranslationtools.orature.resources.Res
+import org.bibletranslationtools.orature.resources.earlierVerses
+import org.bibletranslationtools.orature.resources.next
+import org.bibletranslationtools.orature.resources.ofTotal
+import org.bibletranslationtools.orature.resources.previous
 import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.viewmodels.OratureChapterGridItem
+import org.jetbrains.compose.resources.stringResource
 
-private const val GRID_COLUMNS = 5
-
-// JVM: `.btn { -fx-pref-height: 48px; }` — the prev/title/next segments all share this height.
-private val CONTROL_HEIGHT = 48.dp
-private val CONTROL_BORDER = 2.dp
+private const val GRID_COLUMNS = 6
 
 /**
- * Orature's chapter selector (JVM: `ChapterSelector` + `ChapterSelectorPopup`/`ChapterGrid`): a
- * single connected segmented control — previous / title / next — where the title button opens a
- * 5-column grid popup of chapter numbers. The selected chapter is highlighted; completed chapters
- * show a check. The three segments are packed edge-to-edge with matching border color/width so
- * they read as one continuous pill (JVM: `chapter-selector__btn-prev/next` round only their outer
- * corners; `chapter-selector__title` borders only its top/bottom, letting the neighboring
- * segments' full borders form the shared seams).
+ * Orature's chapter selector (Figma: Narration / Header, second row): previous, a "Chapter 1 of 50"
+ * pill, next. The pill opens the chapter grid as a sheet. With [fill] the pill takes the width
+ * left between the two buttons; without, it is as wide as its text.
  */
 @Composable
 fun OratureChapterSelector(
@@ -68,163 +60,116 @@ fun OratureChapterSelector(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSelectChapter: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fill: Boolean = false,
+    /** Heading of the chapter grid (the book), or blank for none. */
+    gridTitle: String = ""
 ) {
     var gridOpen by remember { mutableStateOf(false) }
-    val outerRadius = CONTROL_HEIGHT / 2
+    val pillShape = RoundedCornerShape(16.dp)
 
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OratureIconButton(
+            Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(Res.string.previous), onPrevious,
+            enabled = hasPrevious
+        )
+        Row(
             modifier = Modifier
-                .height(CONTROL_HEIGHT)
-                .widthIn(min = CONTROL_HEIGHT)
-                .border(
-                    CONTROL_BORDER,
-                    OratureColors.SurfaceTertiary,
-                    RoundedCornerShape(topStart = outerRadius, bottomStart = outerRadius)
-                )
-                .clickable(enabled = hasPrevious, onClick = onPrevious),
-            contentAlignment = Alignment.Center
+                .then(if (fill) Modifier.weight(1f) else Modifier)
+                .height(48.dp)
+                .clip(pillShape)
+                .background(OratureColors.Foreground)
+                .border(1.dp, OratureColors.ControlBorder, pillShape)
+                .clickable(enabled = chapters.isNotEmpty(), role = Role.Button) { gridOpen = true }
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                Icons.Filled.ChevronLeft,
-                contentDescription = null,
-                tint = if (hasPrevious) OratureColors.RegularText else OratureColors.RegularText.copy(alpha = 0.3f),
-                modifier = Modifier.size(28.dp)
-            )
-        }
-
-        Box {
-            // JVM: `.chapter-selector__title { -fx-border-width: 2 0 2 0; }` — top/bottom border
-            // only, drawn directly (not `HorizontalDivider`, which defaults to filling the whole
-            // row's width and would stretch this segment across the entire header).
             Row(
-                modifier = Modifier
-                    .height(CONTROL_HEIGHT)
-                    .background(OratureColors.Foreground)
-                    .drawBehind {
-                        val strokeWidth = CONTROL_BORDER.toPx()
-                        drawLine(
-                            OratureColors.SurfaceTertiary,
-                            Offset(0f, strokeWidth / 2),
-                            Offset(size.width, strokeWidth / 2),
-                            strokeWidth
-                        )
-                        drawLine(
-                            OratureColors.SurfaceTertiary,
-                            Offset(0f, size.height - strokeWidth / 2),
-                            Offset(size.width, size.height - strokeWidth / 2),
-                            strokeWidth
-                        )
-                    }
-                    .clickable(enabled = chapters.isNotEmpty()) { gridOpen = true }
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = if (fill) Modifier.weight(1f) else Modifier,
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Filled.Description,
-                    contentDescription = null,
-                    tint = OratureColors.Primary,
-                    modifier = Modifier.size(24.dp)
+                Icon(Icons.Outlined.Description, contentDescription = null, tint = OratureColors.RegularText)
+                Text(
+                    chapterTitle, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+                    color = OratureColors.RegularText, maxLines = 1
                 )
-                Text(text = chapterTitle, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = OratureColors.RegularText)
-            }
-
-            DropdownMenu(
-                expanded = gridOpen,
-                onDismissRequest = { gridOpen = false },
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
-                ChapterGrid(
-                    chapters = chapters,
-                    onSelect = {
-                        gridOpen = false
-                        onSelectChapter(it)
-                    }
+                Text(
+                    stringResource(Res.string.ofTotal, chapters.size), fontSize = 16.sp, lineHeight = 24.sp,
+                    color = OratureColors.RegularText, maxLines = 1
                 )
             }
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = OratureColors.RegularText)
         }
+        OratureIconButton(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(Res.string.next), onNext,
+            enabled = hasNext
+        )
+    }
 
-        Box(
-            modifier = Modifier
-                .height(CONTROL_HEIGHT)
-                .widthIn(min = CONTROL_HEIGHT)
-                .border(
-                    CONTROL_BORDER,
-                    OratureColors.SurfaceTertiary,
-                    RoundedCornerShape(topEnd = outerRadius, bottomEnd = outerRadius)
+    if (gridOpen) {
+        OratureSheet(onDismiss = { gridOpen = false }) {
+            if (gridTitle.isNotBlank()) {
+                Text(
+                    gridTitle, fontSize = 24.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+                    color = OratureColors.RegularText, modifier = Modifier.padding(bottom = 16.dp)
                 )
-                .clickable(enabled = hasNext, onClick = onNext),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = if (hasNext) OratureColors.RegularText else OratureColors.RegularText.copy(alpha = 0.3f),
-                modifier = Modifier.size(28.dp)
+            }
+            ChapterGrid(
+                chapters = chapters,
+                onSelect = {
+                    gridOpen = false
+                    onSelectChapter(it)
+                }
             )
         }
     }
 }
 
+/** Figma: Chapter-Navigation-Bottom-Sheet — six chapters to a row. */
 @Composable
-private fun ChapterGrid(
-    chapters: List<OratureChapterGridItem>,
-    onSelect: (Int) -> Unit
-) {
-    Column(
-        modifier = Modifier.padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+private fun ChapterGrid(chapters: List<OratureChapterGridItem>, onSelect: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         chapters.chunked(GRID_COLUMNS).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { item -> ChapterCell(item, onSelect) }
-                // Pad the final row so every row keeps the same width.
-                repeat(GRID_COLUMNS - row.size) { Spacer(Modifier.size(40.dp)) }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { item -> ChapterCell(item, onSelect, Modifier.weight(1f)) }
+                // Pad the final row so its cells keep the same width.
+                repeat(GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun ChapterCell(
-    item: OratureChapterGridItem,
-    onSelect: (Int) -> Unit
-) {
-    val background = if (item.selected) OratureColors.Primary else Color.Transparent
-    val contentColor = if (item.selected) OratureColors.OnPrimary else OratureColors.Primary
-
+private fun ChapterCell(item: OratureChapterGridItem, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(4.dp)
+    val background = if (item.selected) OratureColors.PrimaryLight else OratureColors.Foreground
     Box(
-        modifier = Modifier
-            .size(40.dp)
-            .background(background, RoundedCornerShape(8.dp))
-            .border(1.dp, OratureColors.Primary.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-            .clickable { onSelect(item.sort) },
+        modifier = modifier
+            .height(48.dp)
+            .clip(shape)
+            .background(background)
+            .border(1.dp, if (item.selected) OratureColors.Primary else OratureColors.SurfaceTertiary, shape)
+            .clickable(role = Role.Button) { onSelect(item.sort) },
         contentAlignment = Alignment.Center
     ) {
-        Text(text = item.title, color = contentColor, fontWeight = FontWeight.SemiBold)
+        Text(item.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = OratureColors.RegularText)
         // Keeps an earlier source edition's verses (held back on an upgrade, O1-Q2).
         if (item.heldBack) {
             Icon(
                 Icons.Filled.History,
                 contentDescription = stringResource(Res.string.earlierVerses),
-                tint = if (item.selected) OratureColors.OnPrimary else OratureColors.Primary,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .size(12.dp)
-                    .background(background, CircleShape)
+                tint = OratureColors.Primary,
+                modifier = Modifier.align(Alignment.TopStart).padding(2.dp).size(12.dp).background(background, CircleShape)
             )
         }
         if (item.completed) {
             Icon(
                 Icons.Filled.CheckCircle,
                 contentDescription = null,
-                tint = if (item.selected) OratureColors.OnPrimary else OratureColors.Primary,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(12.dp)
-                    .background(background, CircleShape)
+                tint = OratureColors.Primary,
+                modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(12.dp).background(background, CircleShape)
             )
         }
     }

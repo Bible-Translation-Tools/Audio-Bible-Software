@@ -129,7 +129,7 @@ fun OratureEditionChangeDialog(
         onDismissRequest = { if (!busy) finish() },
         properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = !busy)
     ) {
-        Surface(modifier = Modifier.width(640.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
+        Surface(modifier = Modifier.width(640.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
             Column {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
@@ -184,11 +184,11 @@ fun OratureEditionChangeDialog(
                 ) {
                     when (val s = state) {
                         is OratureEditionChangeState.Choosing -> {
-                            OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(12.dp)) { Text(stringResource(Res.string.cancel)) }
+                            OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(16.dp)) { Text(stringResource(Res.string.cancel)) }
                             PrimaryButton(stringResource(Res.string.next), enabled = s.selected != null, onClick = vm::preview)
                         }
                         is OratureEditionChangeState.Previewing -> {
-                            OutlinedButton(onClick = vm::back, shape = RoundedCornerShape(12.dp)) { Text(stringResource(Res.string.goBack)) }
+                            OutlinedButton(onClick = vm::back, shape = RoundedCornerShape(16.dp)) { Text(stringResource(Res.string.goBack)) }
                             PrimaryButton(stringResource(Res.string.apply), enabled = s.plan.books.isNotEmpty(), onClick = vm::apply)
                         }
                         is OratureEditionChangeState.Done, is OratureEditionChangeState.Error ->
@@ -206,7 +206,7 @@ private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) 
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(containerColor = OratureColors.Primary)
     ) { Text(label) }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import org.bibletranslationtools.orature.ui.OratureColors
 import org.jetbrains.compose.resources.stringResource
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.aboutOrature
@@ -83,7 +85,7 @@ fun OratureInfoDrawer(
     var reportTimeStamp by remember { mutableStateOf<String?>(null) }
 
     Surface(
-        modifier = modifier.width(550.dp).fillMaxHeight(),
+        modifier = modifier.widthIn(max = 550.dp).fillMaxWidth().fillMaxHeight(),
         // No tonalElevation: Compose Material3 blends primary color into the surface at elevation
         // ("tonal elevation"), which tints white toward blue-gray. JVM's dialog-background is a flat
         // -wa-foreground (pure white in light theme) with no such tint.
@@ -93,7 +95,7 @@ fun OratureInfoDrawer(
             modifier = Modifier
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
-                .padding(40.dp),
+                .padding(if (isCompactWidth()) 16.dp else 40.dp),
             verticalArrangement = Arrangement.spacedBy(30.dp)
         ) {
             // ── Header ──────────────────────────────────────────────────────
@@ -137,8 +139,8 @@ fun OratureInfoDrawer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        MaterialTheme.colorScheme.surfaceVariant,
-                        RoundedCornerShape(8.dp)
+                        OratureColors.CardInset,
+                        RoundedCornerShape(12.dp)
                     )
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -167,7 +169,7 @@ fun OratureInfoDrawer(
                 OutlinedButton(
                     onClick = viewModel::browseLogs,
                     enabled = viewModel.canViewLogs,
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -217,7 +219,7 @@ fun OratureInfoDrawer(
                         }
                     },
                     enabled = errorDescription.isNotBlank(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))

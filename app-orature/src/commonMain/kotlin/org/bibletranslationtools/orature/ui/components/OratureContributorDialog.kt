@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -93,6 +94,7 @@ fun OratureContributorDialog(
                     Text(
                         text = stringResource(Res.string.modifyContributors),
                         fontSize = 26.sp,
+                        lineHeight = 32.sp,
                         fontWeight = FontWeight.Bold,
                         color = OratureColors.RegularText,
                         modifier = Modifier.weight(1f)
@@ -156,10 +158,11 @@ fun OratureContributorDialog(
                         }
                     }
 
-                    // Existing contributors (editable rows), a fixed-height scrollable area (JVM:
-                    // contributor-dialog .contributor__list pref-height 400px).
+                    // Existing contributors (editable rows): scrolls past 320dp, and gives way on a
+                    // short screen so the license and Save below stay in reach.
                     Column(
-                        modifier = Modifier.fillMaxWidth().height(320.dp).verticalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         state.contributors.forEachIndexed { index, name ->
@@ -194,7 +197,7 @@ fun OratureContributorDialog(
 
                     Button(
                         onClick = { vm.save(); onDismiss() },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = OratureColors.Primary),
                         modifier = Modifier.fillMaxWidth().height(FieldHeight)
                     ) {

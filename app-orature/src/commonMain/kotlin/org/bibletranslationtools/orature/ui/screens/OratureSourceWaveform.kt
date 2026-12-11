@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,8 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,9 +62,6 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private const val SECONDS_ON_SCREEN = 10
-// Wave line + background are theme-aware (OratureColors.WaveformLine / WaveformBackground, from JVM
-// common/data/ColorTheme.kt: #66768B on #FFFFFF light, #808080 on #343434 dark).
-private val CursorColor = Color(0xFFD32F2F)
 private const val PCM_MAX = 32768f
 
 /**
@@ -85,6 +84,8 @@ fun OratureSourceWaveform(
     onClick: () -> Unit,
     onMoveMarker: (id: Int, newFrame: Int) -> Unit = { _, _ -> },
     onDeleteMarker: (id: Int) -> Unit = {},
+    /** When set, a marker is a small chip that reports taps here and has no delete button of its own. */
+    onMarkerClick: ((id: Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     // Frames spanned by the visible window (JVM: SECONDS_ON_SCREEN * sampleRate). Drives both the
@@ -155,7 +156,7 @@ fun OratureSourceWaveform(
                 }
             }
             drawLine(OratureColors.SurfaceTertiary, Offset(0f, midY), Offset(size.width, midY))
-            drawLine(CursorColor, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height))
+            drawLine(OratureColors.WaveformCursor, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height))
         }
 
         // Marker nodes. Keyed by (id, location) so an edit (which re-sorts) recreates the node
@@ -169,7 +170,8 @@ fun OratureSourceWaveform(
                     editable = editable,
                     clock = clock,
                     onMove = { newFrame -> onMoveMarker(marker.verseIndex, newFrame) },
-                    onDelete = { onDeleteMarker(marker.verseIndex) }
+                    onDelete = { onDeleteMarker(marker.verseIndex) },
+                    onClick = onMarkerClick?.let { { it(marker.verseIndex) } }
                 )
             }
         }
@@ -185,9 +187,23 @@ private fun SourceMarkerNode(
     editable: Boolean,
     clock: PlaybackDisplayPosition,
     onMove: (newFrame: Int) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onClick: (() -> Unit)?
 ) {
     var dragDx by remember { mutableFloatStateOf(0f) }
+    val dragToMove = Modifier
+        .pointerHoverIcon(PointerIcon.Hand)
+        .pointerInput(marker.verseIndex, widthPx) {
+            detectDragGestures(
+                onDragStart = { dragDx = 0f },
+                onDrag = { change, delta -> dragDx += delta.x; change.consume() },
+                onDragEnd = {
+                    onMove(marker.location + (dragDx * framesOnScreen / widthPx).roundToInt())
+                    dragDx = 0f
+                },
+                onDragCancel = { dragDx = 0f }
+            )
+        }
 
     // JVM MarkerNode: full-height node at the boundary — a line, a top chip (bookmark + number, plus
     // a delete button when editable), and (editable only) a drag-handle button at the bottom.
@@ -208,53 +224,76 @@ private fun SourceMarkerNode(
             }
             .fillMaxHeight()
     ) {
-        Box(modifier = Modifier.align(Alignment.TopStart).width(2.dp).fillMaxHeight().background(OratureColors.Primary))
+        if (onClick != null) {
+            // Figma (Add-Verse): a hairline, a small filled chip under the badges, and a pill handle.
+            Box(modifier = Modifier.align(Alignment.TopStart).width(1.dp).fillMaxHeight().background(OratureColors.RegularText80))
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 44.dp)
+                    .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+                    .background(OratureColors.Primary)
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = OratureColors.OnPrimary, modifier = Modifier.size(12.dp))
+                Text(marker.label, color = OratureColors.OnPrimary, fontSize = 10.sp, lineHeight = 10.sp)
+            }
+            if (editable) {
+                val handleShape = RoundedCornerShape(8.dp)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = (-12).dp, y = (-22).dp)
+                        .size(width = 24.dp, height = 36.dp)
+                        .background(OratureColors.Foreground, handleShape)
+                        .border(1.dp, OratureColors.ControlBorder, handleShape)
+                        .then(dragToMove),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(2) { Box(Modifier.size(width = 1.dp, height = 16.dp).background(OratureColors.RegularText)) }
+                }
+            }
+        } else {
+            Box(modifier = Modifier.align(Alignment.TopStart).width(2.dp).fillMaxHeight().background(OratureColors.Primary))
 
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .background(OratureColors.Foreground)
-                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(Icons.Outlined.BookmarkBorder, contentDescription = null, tint = OratureColors.Primary, modifier = Modifier.size(20.dp))
-            Text(marker.label, color = OratureColors.RegularText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .background(OratureColors.Foreground)
+                    .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Outlined.BookmarkBorder, contentDescription = null, tint = OratureColors.Primary, modifier = Modifier.size(20.dp))
+                Text(marker.label, color = OratureColors.RegularText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                if (editable) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = stringResource(Res.string.delete),
+                        tint = OratureColors.Primary,
+                        modifier = Modifier.size(28.dp).clickable(onClick = onDelete).padding(4.dp)
+                    )
+                }
+            }
+
             if (editable) {
                 Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = stringResource(Res.string.delete),
+                    Icons.Filled.DragHandle,
+                    contentDescription = null,
                     tint = OratureColors.Primary,
-                    modifier = Modifier.size(28.dp).clickable(onClick = onDelete).padding(4.dp)
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = (-14).dp, y = (-8).dp)
+                        .size(28.dp)
+                        .background(OratureColors.Foreground, RoundedCornerShape(4.dp))
+                        .border(1.dp, OratureColors.SurfaceTertiary, RoundedCornerShape(4.dp))
+                        .then(dragToMove)
+                        .padding(4.dp)
                 )
             }
-        }
-
-        if (editable) {
-            Icon(
-                Icons.Filled.DragHandle,
-                contentDescription = null,
-                tint = OratureColors.Primary,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .offset(x = (-14).dp, y = (-8).dp)
-                    .size(28.dp)
-                    .background(OratureColors.Foreground, RoundedCornerShape(4.dp))
-                    .border(1.dp, OratureColors.SurfaceTertiary, RoundedCornerShape(4.dp))
-                    .pointerHoverIcon(PointerIcon.Hand)
-                    .pointerInput(marker.verseIndex, widthPx) {
-                        detectDragGestures(
-                            onDragStart = { dragDx = 0f },
-                            onDrag = { change, delta -> dragDx += delta.x; change.consume() },
-                            onDragEnd = {
-                                onMove(marker.location + (dragDx * framesOnScreen / widthPx).roundToInt())
-                                dragDx = 0f
-                            },
-                            onDragCancel = { dragDx = 0f }
-                        )
-                    }
-                    .padding(4.dp)
-            )
         }
     }
 }

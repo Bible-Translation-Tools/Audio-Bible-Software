@@ -8,8 +8,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.launch
 import org.bibletranslationtools.orature.ui.screens.OratureHomeScreen
 import org.bibletranslationtools.orature.ui.screens.OratureNarrationScreen
 import org.bibletranslationtools.orature.ui.screens.OratureSplashScreen

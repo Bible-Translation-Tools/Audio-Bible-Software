@@ -10,6 +10,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -23,12 +24,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.flow.first
 import org.bibletranslationtools.orature.crash.OratureCrashReporter
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.applicationCloseBlocked
+import org.bibletranslationtools.orature.resources.noto_sans_bold
+import org.bibletranslationtools.orature.resources.noto_sans_medium
+import org.bibletranslationtools.orature.resources.noto_sans_regular
+import org.bibletranslationtools.orature.resources.noto_sans_semibold
 import org.bibletranslationtools.orature.resources.openBook
 import org.bibletranslationtools.orature.ui.navigation.OratureNarrationRoute
 import org.bibletranslationtools.orature.ui.navigation.OratureNavigation
@@ -39,15 +46,16 @@ import org.bibletranslationtools.orature.services.OratureSaveMessages
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.device.AudioConfig
 import org.bibletranslationtools.otter.common.device.AudioDeviceSelector
-import org.bibletranslationtools.otter.common.device.AudioSpec
 import org.bibletranslationtools.shared.preferences.AppSettings
 import org.bibletranslationtools.shared.preferences.IAppPreferences
 import org.bibletranslationtools.shared.preferences.ThemeMode
+import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.getString
 import org.koin.mp.KoinPlatform.getKoin
 import java.util.Locale
 
 // Orature's semantic palette, mapped from the JVM app's -wa- light-theme.css / dark-theme.css vars.
+// Light values that the Orature Mobile Figma redefines (brand, text, background) follow Figma.
 // The whole UI reads these directly (not just via MaterialTheme.colorScheme), so each color resolves
 // light/dark from [darkTheme] — set by OratureTheme, which re-keys the tree on theme change so these
 // getters are re-read. This makes dark mode apply everywhere, not only the few color-scheme roles.
@@ -57,30 +65,38 @@ object OratureColors {
 
     private fun pick(light: Long, dark: Long) = Color(if (darkTheme) dark else light)
 
-    val Primary get() = pick(0xFF015AD9, 0xFF88A9FF)
+    val Primary get() = pick(0xFF0056D1, 0xFF88A9FF)
     val PrimaryDark get() = pick(0xFF0040A0, 0xFFB2C5FF)
     val PrimaryDarkest get() = pick(0xFF001847, 0xFFDAE2FF)
     val PrimaryLight get() = pick(0xFFEEF0FF, 0xFF00102E)
-    val Background get() = pick(0xFFF4F4F4, 0xFF1F1F1F)            // -wa-background
+    val Background get() = pick(0xFFF3F8FB, 0xFF1F1F1F)            // -wa-background
     val Foreground get() = pick(0xFFFFFFFF, 0xFF343434)           // -wa-foreground / surface-primary
     val SurfaceSecondary get() = pick(0xFFF2F2F2, 0xFF1F1F1F)     // -wa-surface-secondary
     val SurfaceTertiary get() = pick(0xFFE6E6E6, 0xFF4D4D4D)      // surfaces + standard borders/dividers
-    val CardPlaceholderBackground get() = pick(0xFFF2F3F5, 0xFF3A3A3A)
-    val CardGraphic get() = pick(0xFFE5E8EB, 0xFF4D4D4D)          // creation-card placeholder bars
+    val CardInset get() = pick(0xFFEBF2F8, 0xFF1F1F1F)             // Figma: tinted box inside a card
+    val Highlight get() = pick(0xFFE9F2FE, 0xFF00102E)             // Figma: the row or button in use
+    val CardBorder get() = pick(0xFFE1ECF4, 0xFF4D4D4D)            // Figma: list cards and their dividers
+    val ControlBorder get() = pick(0xFFD0DEE9, 0x33FFFFFF)         // Figma: icon buttons, fields, chips
+    val TextTertiary get() = pick(0xFF999999, 0x99FFFFFF)          // Figma: on-surface/tertiary
     val TableHeaderBackground get() = pick(0xFFDCE0E5, 0xFF4D4D4D) // -wa-table-header-background
     val OnPrimary get() = pick(0xFFFFFFFF, 0xFF001533)           // text on the primary fill
-    val RegularText get() = pick(0xFF001533, 0xFFE6E6E6)         // -wa-regular-text
-    val RegularText80 get() = pick(0xFF33445C, 0xFFCCCCCC)
-    val NoteText get() = pick(0xB3001533, 0xFFC0BFBF)            // -wa-note-text
+    val RegularText get() = pick(0xFF0F2F4C, 0xFFE6E6E6)         // -wa-regular-text
+    val RegularText80 get() = pick(0xFF516B86, 0xFFCCCCCC)
+    val NoteText get() = pick(0xB30F2F4C, 0xFFC0BFBF)            // -wa-note-text
     val Disabled get() = pick(0x661A1A1A, 0x66FFFFFF)            // -wa-disabled-text
     val BorderLight get() = pick(0x1A1A1A1A, 0x1AFFFFFF)         // -wa-border-light
     val BtnIconBorderColor get() = pick(0x33001533, 0x33FFFFFF)  // -wa-btn-icon-border-color
     val StatusComplete get() = pick(0xFF82A93F, 0xFF2EC144)      // -wa-status-complete
-    val Accent get() = pick(0xFFFFB100, 0xFFF39422)             // -wa-accent
+    val Accent get() = pick(0xFFFDB400, 0xFFF39422)             // -wa-accent; light value from Figma
+    val OnAccent get() = pick(0xFF0F2F4C, 0xFF001533)
 
     // Waveform rendering (JVM common/data/ColorTheme.kt: WAV_COLOR_* / WAV_BACKGROUND_COLOR_*).
     val WaveformLine get() = pick(0xFF66768B, 0xFF808080)        // WAV_COLOR_LIGHT / WAV_COLOR_DARK
     val WaveformBackground get() = pick(0xFFFFFFFF, 0xFF343434)  // WAV_BACKGROUND_COLOR_LIGHT / _DARK
+    val WaveformCursor = Color(0xFFD32F2F)                       // playback position line
+
+    val SheetScrim = Color(0x8000265F)                           // Figma overlay: rgba(0, 38, 95, 0.5)
+    val DropBorder = Color(0x4D1A1A1A)                           // -wa-black-30: resting import drop area
 
     // Explicit dark values for the dark color scheme below (JVM dark-theme.css).
     val DarkPrimary = Color(0xFF88A9FF)
@@ -101,7 +117,8 @@ private val OratureLightColors = lightColorScheme(
     surface = OratureColors.Foreground,
     onSurface = OratureColors.RegularText,
     surfaceVariant = OratureColors.SurfaceSecondary,
-    onSurfaceVariant = OratureColors.RegularText
+    onSurfaceVariant = OratureColors.RegularText,
+    error = Color(0xFFC3362D)
 )
 
 private val OratureDarkColors = darkColorScheme(
@@ -139,7 +156,10 @@ fun OratureTheme(content: @Composable () -> Unit) {
     val layoutDirection = if (isRtlLanguage(settings.appLanguageTag)) LayoutDirection.Rtl else LayoutDirection.Ltr
     // The UI reads OratureColors.* directly; point them at the light/dark set for this theme.
     OratureColors.darkTheme = dark
-    MaterialTheme(colorScheme = if (dark) OratureDarkColors else OratureLightColors) {
+    MaterialTheme(
+        colorScheme = if (dark) OratureDarkColors else OratureLightColors,
+        typography = oratureTypography()
+    ) {
         // Re-key the whole tree on language AND theme: Compose caches stringResource() by Locale.current
         // (so a Locale.setDefault language change wouldn't otherwise re-translate live), and our
         // OratureColors.* getters read the plain `darkTheme` flag (not Compose state), so a theme flip
@@ -148,6 +168,36 @@ fun OratureTheme(content: @Composable () -> Unit) {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection, content = content)
         }
     }
+}
+
+// Material's type scale in Noto Sans (the Figma font). Scripts Noto Sans lacks (Arabic, Burmese,
+// Telugu, Chinese) fall back to the platform font.
+@Composable
+internal fun oratureTypography(): Typography {
+    val notoSans = FontFamily(
+        Font(Res.font.noto_sans_regular, FontWeight.Normal),
+        Font(Res.font.noto_sans_medium, FontWeight.Medium),
+        Font(Res.font.noto_sans_semibold, FontWeight.SemiBold),
+        Font(Res.font.noto_sans_bold, FontWeight.Bold)
+    )
+    val base = Typography()
+    return Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = notoSans),
+        displayMedium = base.displayMedium.copy(fontFamily = notoSans),
+        displaySmall = base.displaySmall.copy(fontFamily = notoSans),
+        headlineLarge = base.headlineLarge.copy(fontFamily = notoSans),
+        headlineMedium = base.headlineMedium.copy(fontFamily = notoSans),
+        headlineSmall = base.headlineSmall.copy(fontFamily = notoSans),
+        titleLarge = base.titleLarge.copy(fontFamily = notoSans),
+        titleMedium = base.titleMedium.copy(fontFamily = notoSans),
+        titleSmall = base.titleSmall.copy(fontFamily = notoSans),
+        bodyLarge = base.bodyLarge.copy(fontFamily = notoSans),
+        bodyMedium = base.bodyMedium.copy(fontFamily = notoSans),
+        bodySmall = base.bodySmall.copy(fontFamily = notoSans),
+        labelLarge = base.labelLarge.copy(fontFamily = notoSans),
+        labelMedium = base.labelMedium.copy(fontFamily = notoSans),
+        labelSmall = base.labelSmall.copy(fontFamily = notoSans)
+    )
 }
 
 // The UI languages Orature ships that are written right-to-left (today only Arabic; the rest guard

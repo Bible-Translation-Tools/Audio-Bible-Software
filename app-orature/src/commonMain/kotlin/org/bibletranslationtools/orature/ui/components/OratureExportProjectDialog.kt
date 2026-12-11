@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -90,7 +90,7 @@ fun OratureExportProjectDialog(
     Dialog(onDismissRequest = { if (!exporting) onDismiss() }) {
         Surface(
             modifier = Modifier.width(720.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column {
@@ -124,26 +124,43 @@ fun OratureExportProjectDialog(
                         CircularProgressIndicator(color = OratureColors.Primary)
                     }
                 } else {
-                    // ---- Body: left type rail | right chapter table ----
-                    Row(modifier = Modifier.fillMaxWidth().height(320.dp)) {
-                        Column(
-                            modifier = Modifier
-                                .width(240.dp)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            ExportTypeCard(stringResource(Res.string.backup), state.selectedType == ExportType.BACKUP) { vm.selectType(ExportType.BACKUP) }
-                            ExportTypeCard(stringResource(Res.string.sourceAudio), state.selectedType == ExportType.SOURCE_AUDIO) { vm.selectType(ExportType.SOURCE_AUDIO) }
-                            ExportTypeCard(stringResource(Res.string.listen), state.selectedType == ExportType.LISTEN) { vm.selectType(ExportType.LISTEN) }
-                            ExportTypeCard(stringResource(Res.string.publish), state.selectedType == ExportType.PUBLISH) { vm.selectType(ExportType.PUBLISH) }
-                        }
-                        VerticalDivider(color = OratureColors.SurfaceTertiary)
-                        ChapterTable(
-                            chapters = state.chapters,
-                            onToggleChapter = vm::toggleChapter,
-                            onToggleAll = vm::toggleAll,
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                    // ---- Body: the export kinds and the chapter table ----
+                    val compact = isCompactWidth()
+                    val kinds: @Composable () -> Unit = {
+                        val kindNames = listOf(
+                            ExportType.BACKUP to Res.string.backup,
+                            ExportType.SOURCE_AUDIO to Res.string.sourceAudio,
+                            ExportType.LISTEN to Res.string.listen,
+                            ExportType.PUBLISH to Res.string.publish
                         )
+                        for ((type, name) in kindNames) {
+                            ExportTypeCard(stringResource(name), state.selectedType == type, dense = compact) { vm.selectType(type) }
+                        }
+                    }
+                    // Both arrangements give way on a short screen, so the footer stays in reach.
+                    if (compact) {
+                        // A phone has no room for them side by side: the kinds go above the chapters.
+                        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                            kinds()
+                            HorizontalDivider(color = OratureColors.SurfaceTertiary)
+                            ChapterTable(
+                                chapters = state.chapters,
+                                onToggleChapter = vm::toggleChapter,
+                                onToggleAll = vm::toggleAll,
+                                modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 280.dp)
+                            )
+                        }
+                    } else {
+                        Row(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 320.dp)) {
+                            Column(modifier = Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState())) { kinds() }
+                            VerticalDivider(color = OratureColors.SurfaceTertiary)
+                            ChapterTable(
+                                chapters = state.chapters,
+                                onToggleChapter = vm::toggleChapter,
+                                onToggleAll = vm::toggleAll,
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            )
+                        }
                     }
                     HorizontalDivider(color = OratureColors.SurfaceTertiary)
 
@@ -179,7 +196,7 @@ fun OratureExportProjectDialog(
                                         saver.launch(vm.suggestedExportName(), vm.exportExtension())
                                     },
                                     enabled = anySelected,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = OratureColors.Primary)
                                 ) {
                                     Icon(Icons.Filled.Publish, contentDescription = null, modifier = Modifier.width(18.dp))
@@ -195,15 +212,15 @@ fun OratureExportProjectDialog(
     }
 }
 
-/** Left-rail export-type card (JVM: `cardRadioButton`). Selected = primary-light fill. */
+/** An export kind (JVM: `cardRadioButton`). Selected = primary-light fill. [dense] drops the padding above and below. */
 @Composable
-private fun ExportTypeCard(label: String, selected: Boolean, onSelect: () -> Unit) {
+private fun ExportTypeCard(label: String, selected: Boolean, dense: Boolean = false, onSelect: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .selectable(selected = selected, onClick = onSelect)
             .background(if (selected) OratureColors.PrimaryLight else MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = if (dense) 0.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(

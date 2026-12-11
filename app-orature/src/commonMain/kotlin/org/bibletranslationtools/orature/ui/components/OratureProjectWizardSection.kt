@@ -167,6 +167,23 @@ private fun WizardHeader(
     searchQuery: String? = null,
     onSearchQueryChange: ((String) -> Unit)? = null
 ) {
+    // A phone has no room for the search field beside the title, so it goes underneath.
+    val compact = isCompactWidth()
+    val search: @Composable (Modifier) -> Unit = { fieldModifier ->
+        if (searchQuery != null && onSearchQueryChange != null) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                singleLine = true,
+                placeholder = { Text(stringResource(Res.string.search)) },
+                leadingIcon = {
+                    Icon(Icons.Filled.Search, contentDescription = stringResource(Res.string.search))
+                },
+                shape = RoundedCornerShape(16.dp),
+                modifier = fieldModifier
+            )
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -185,19 +202,9 @@ private fun WizardHeader(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f).padding(start = 4.dp)
         )
-        if (searchQuery != null && onSearchQueryChange != null) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                singleLine = true,
-                placeholder = { Text(stringResource(Res.string.search)) },
-                leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = stringResource(Res.string.search))
-                },
-                modifier = Modifier.width(240.dp)
-            )
-        }
+        if (!compact) search(Modifier.width(240.dp))
     }
+    if (compact) search(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp))
 }
 
 @Composable
@@ -232,7 +239,7 @@ private fun TranslationTypeCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
