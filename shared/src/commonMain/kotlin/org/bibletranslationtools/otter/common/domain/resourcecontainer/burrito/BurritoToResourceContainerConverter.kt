@@ -61,6 +61,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.Serializable
+import org.bibletranslationtools.otter.common.utils.portMaybe
 
 internal typealias IngredientsByBook = Map<String, List<Pair<String, IngredientSchema>>>
 internal typealias FilesByBook = Map<String, FilesByChapter>
@@ -891,7 +892,7 @@ open class BurritoToResourceContainerConverter(
                 null
             }
         } else {
-            versificationRepository.getVersification(StandardVersifications.DEFAULT).blockingGet()
+            portMaybe { versificationRepository.getVersification(StandardVersifications.DEFAULT) }.blockingGet()
         }
     }
 }

@@ -183,11 +183,11 @@ class WorkbookRepository(
         open.filterKeys { (_, target) -> target == projectBookId }.values.forEach { closeWorkbook(it) }
     }
 
-    override fun getSoftDeletedTakes(book: Book): Single<List<ModelTake>> {
+    private fun getSoftDeletedTakesRx(book: Book): Single<List<ModelTake>> {
         return db.getSoftDeletedTakes(book.resourceMetadata, book.slug)
     }
 
-    override fun getProjects(): Single<List<Workbook>> {
+    private fun getProjectsRx(): Single<List<Workbook>> {
         return db.getDerivedProjects()
             .map { projects ->
                 projects.filter {
@@ -195,11 +195,11 @@ class WorkbookRepository(
                 }
             }
             .flattenAsObservable { it }
-            .flatMapMaybe(::getWorkbook)
+            .flatMapMaybe(::getWorkbookRx)
             .toList()
     }
 
-    override fun getProjects(translation: Translation): Single<List<Workbook>> {
+    private fun getProjectsRx(translation: Translation): Single<List<Workbook>> {
         return db.getDerivedProjects()
             .map { projects ->
                 projects
@@ -211,31 +211,31 @@ class WorkbookRepository(
                     }
             }
             .flattenAsObservable { it }
-            .flatMapMaybe(::getWorkbook)
+            .flatMapMaybe(::getWorkbookRx)
             .toList()
     }
 
-    override fun getWorkbook(project: Collection): Maybe<Workbook> {
+    private fun getWorkbookRx(project: Collection): Maybe<Workbook> {
         return db.getSourceProject(project)
             .map { sourceProject ->
                 get(sourceProject, project)
             }
     }
 
-    override suspend fun getSoftDeletedTakesSuspend(book: Book): List<ModelTake> {
-        return getSoftDeletedTakes(book).await()
+    override suspend fun getSoftDeletedTakes(book: Book): List<ModelTake> {
+        return getSoftDeletedTakesRx(book).await()
     }
 
-    override suspend fun getProjectsSuspend(): List<Workbook> {
-        return getProjects().await()
+    override suspend fun getProjects(): List<Workbook> {
+        return getProjectsRx().await()
     }
 
-    override suspend fun getProjectsSuspend(translation: Translation): List<Workbook> {
-        return getProjects(translation).await()
+    override suspend fun getProjects(translation: Translation): List<Workbook> {
+        return getProjectsRx(translation).await()
     }
 
-    override suspend fun getWorkbookSuspend(project: Collection): Workbook? {
-        return getWorkbook(project).awaitSingleOrNull()
+    override suspend fun getWorkbook(project: Collection): Workbook? {
+        return getWorkbookRx(project).awaitSingleOrNull()
     }
 
     private fun book(bookCollection: Collection, writer: WorkbookWriter): Book {

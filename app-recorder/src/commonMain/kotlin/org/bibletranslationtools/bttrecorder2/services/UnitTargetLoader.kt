@@ -64,7 +64,7 @@ class UnitTargetLoader(
         chapterNumber: Int,
         unitNumber: Int?
     ): LoadedTargets? {
-        val workbook = workbookRepository.getProjectsSuspend().find {
+        val workbook = workbookRepository.getProjects().find {
             it.source.collectionId == sourceId && it.target.collectionId == targetId
         } ?: return null
 

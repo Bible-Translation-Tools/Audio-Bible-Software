@@ -212,10 +212,10 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
             try {
                 // Skip source audio here: resolving it opens each source resource container (a zip),
                 // ~hundreds of ms each, which blocked the list. Resolve it in the background below.
-                // (getAllSuspend already runs its DB work on the Rx IO scheduler.)
+                // (getAll already runs its DB work on the Rx IO scheduler.)
                 val t0 = System.currentTimeMillis()
-                val descriptors = workbookDescriptorRepository.getAllSuspend(computeSourceAudio = false)
-                logDebug { "getAllSuspend (${descriptors.size}, no source-audio) took ${System.currentTimeMillis() - t0}ms" }
+                val descriptors = workbookDescriptorRepository.getAll(computeSourceAudio = false)
+                logDebug { "getAll (${descriptors.size}, no source-audio) took ${System.currentTimeMillis() - t0}ms" }
                 // Phase A: build + publish the list IMMEDIATELY with progress (0.0) and source audio
                 // (false) unresolved. The per-book progress scans and the source-RC zip opens are the
                 // expensive parts; keeping them off the critical path is what makes the home page
@@ -261,7 +261,7 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
         listOf(inView to "in-view", rest to "rest").filter { it.first.isNotEmpty() }.forEach { (batch, label) ->
             val job = launchLogged {
                 val byId = try {
-                    workbookDescriptorRepository.getSourceAudioSuspend(batch) // resolves on Rx IO
+                    workbookDescriptorRepository.getSourceAudio(batch) // resolves on Rx IO
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

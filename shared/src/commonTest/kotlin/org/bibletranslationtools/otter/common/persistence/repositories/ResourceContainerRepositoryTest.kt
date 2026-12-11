@@ -19,6 +19,7 @@ import org.bibletranslationtools.otter.common.persistence.database.dao.LanguageD
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
 import org.bibletranslationtools.otter.common.collections.OtterTree
 import org.bibletranslationtools.otter.common.data.primitives.CollectionOrContent
+import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionFingerprint
 import org.bibletranslationtools.otter.common.persistence.database.dao.CheckingStatusDao
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -80,10 +81,17 @@ class ResourceContainerRepositoryTest {
         // extensions and external classes. 
         // For the sake of "wrapper" verification, we can use a spy.
         
-        val spy = spyk(repository)
-        every { spy.importResourceContainer(any(), any(), any()) } returns Single.just(ImportResult.SUCCESS)
+        val spy = spyk(repository, recordPrivateCalls = true)
+        every {
+            spy["importResourceContainerRx"](
+                any<ResourceContainer>(),
+                any<OtterTree<CollectionOrContent>>(),
+                any<String>(),
+                any<EditionFingerprint>()
+            )
+        } returns Single.just(ImportResult.SUCCESS)
         
-        val result = spy.importResourceContainerSuspend(rc, rcTree, languageSlug)
+        val result = spy.importResourceContainer(rc, rcTree, languageSlug)
         assertEquals(ImportResult.SUCCESS, result)
     }
 

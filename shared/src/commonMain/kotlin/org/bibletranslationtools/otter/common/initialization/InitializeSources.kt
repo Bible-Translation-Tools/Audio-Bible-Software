@@ -91,7 +91,7 @@ class InitializeSources(
 
     private suspend fun fetchSourcePaths(): List<File> {
         return resourceMetadataRepo
-            .getAllSourcesSuspend()
+            .getAllSources()
             .map {
                 it.path
             }

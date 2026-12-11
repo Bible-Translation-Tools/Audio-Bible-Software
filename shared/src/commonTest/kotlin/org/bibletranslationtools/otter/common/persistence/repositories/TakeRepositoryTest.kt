@@ -73,7 +73,7 @@ class TakeRepositoryTest {
         // Since we can't easily mock the private takeMapper, we'll let it run 
         // and ensure the dependencies it uses are mocked.
         
-        val result = repository.getAllSuspend()
+        val result = repository.getAll()
         assertEquals(1, result.size)
         verify { takeDao.fetchAll() }
     }
@@ -91,7 +91,7 @@ class TakeRepositoryTest {
         every { takeDao.insert(any()) } returns expectedId
         every { take.markers } returns emptyList()
 
-        val result = repository.insertForContentSuspend(take, content)
+        val result = repository.insertForContent(take, content)
         assertEquals(expectedId, result)
         verify { takeDao.insert(any()) }
     }
@@ -102,7 +102,7 @@ class TakeRepositoryTest {
         
         every { takeDao.delete(any()) } just Runs
 
-        repository.deleteSuspend(take)
+        repository.delete(take)
         verify { takeDao.delete(any()) }
     }
 
@@ -114,7 +114,7 @@ class TakeRepositoryTest {
         every { take.copy(deleted = any()) } returns withDeletionFlag
         every { takeDao.update(any()) } just Runs
 
-        repository.markDeletedSuspend(take)
+        repository.markDeleted(take)
         verify { takeDao.update(any()) }
     }
 }

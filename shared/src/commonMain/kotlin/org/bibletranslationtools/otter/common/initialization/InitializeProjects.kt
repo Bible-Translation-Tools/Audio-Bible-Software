@@ -117,7 +117,7 @@ class InitializeProjects(
     }
 
     private suspend fun migrateSourcesToVersion2() {
-        resourceMetadataRepo.getAllSourcesSuspend()
+        resourceMetadataRepo.getAllSources()
             .forEach { resourceMetadata ->
                 if (resourceMetadata.path.isFile) {
                     val sourceFile = resourceMetadata.path
@@ -145,13 +145,13 @@ class InitializeProjects(
                     resourceMetadata.path.delete()
 
                     val updatedRc = resourceMetadata.copy(path = targetDir)
-                    resourceMetadataRepo.updateSuspend(updatedRc)
+                    resourceMetadataRepo.update(updatedRc)
                 }
             }
     }
 
     private suspend fun migrateTakesToVersion1() {
-        takeRepo.getAllSuspend()
+        takeRepo.getAll()
             .forEach { take ->
                 val projectDir = take.path.parentFile.parentFile
 
@@ -169,7 +169,7 @@ class InitializeProjects(
                 take.path.renameTo(destFile)
 
                 val updatedTake = take.copy(path = destFile)
-                takeRepo.updateSuspend(updatedTake)
+                takeRepo.update(updatedTake)
 
                 // Delete empty dir
                 take.path.parentFile.delete()
@@ -196,7 +196,7 @@ class InitializeProjects(
     }
 
     private suspend fun fetchProjects(): List<Workbook> =
-        runCatching { workbookRepository.getProjectsSuspend() }
+        runCatching { workbookRepository.getProjects() }
             .onFailure { log.error("Error in loading projects", it) }
             .getOrThrow()
 

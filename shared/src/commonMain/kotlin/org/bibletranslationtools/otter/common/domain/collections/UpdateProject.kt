@@ -28,6 +28,6 @@ class UpdateProject(
     private val collectionRepo: ICollectionRepository
 ) {
     suspend fun update(project: Collection) {
-        collectionRepo.updateSuspend(project)
+        collectionRepo.update(project)
     }
 }

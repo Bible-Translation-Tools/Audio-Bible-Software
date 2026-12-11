@@ -28,6 +28,6 @@ class UpdateTranslation(
     private val languageRepo: ILanguageRepository
 ) {
     suspend fun update(translation: Translation) {
-        languageRepo.updateTranslationSuspend(translation)
+        languageRepo.updateTranslation(translation)
     }
 }

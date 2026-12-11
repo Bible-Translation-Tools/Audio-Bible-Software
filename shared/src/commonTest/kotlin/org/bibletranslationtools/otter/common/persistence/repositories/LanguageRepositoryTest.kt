@@ -48,7 +48,7 @@ class LanguageRepositoryTest {
         every { mapper.mapToEntity(language) } returns entity
         every { languageDao.insert(entity) } returns expectedId
         
-        val result = repository.insertSuspend(language)
+        val result = repository.insert(language)
         assertEquals(expectedId, result)
         verify { languageDao.insert(entity) }
     }
@@ -61,7 +61,7 @@ class LanguageRepositoryTest {
         every { languageDao.fetchAll() } returns listOf(entity)
         every { mapper.mapFromEntity(entity) } returns language
         
-        val result = repository.getAllSuspend()
+        val result = repository.getAll()
         assertEquals(1, result.size)
         verify { languageDao.fetchAll() }
     }
@@ -75,7 +75,7 @@ class LanguageRepositoryTest {
         every { languageDao.fetchBySlug(slug) } returns entity
         every { mapper.mapFromEntity(entity) } returns language
         
-        val result = repository.getBySlugSuspend(slug)
+        val result = repository.getBySlug(slug)
         assertEquals(language, result)
         verify { languageDao.fetchBySlug(slug) }
     }

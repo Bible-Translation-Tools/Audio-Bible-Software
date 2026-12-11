@@ -120,7 +120,7 @@ class OratureNarrationViewModelTest : KoinTest {
         val workbook: Workbook = mockk(relaxed = true) {
             every { target } returns targetBook
         }
-        coEvery { descriptorRepo.getByIdSuspend(descriptorId) } returns descriptor
+        coEvery { descriptorRepo.getById(descriptorId) } returns descriptor
         every { workbookRepo.get(sourceCol, targetCol) } returns workbook
     }
 
@@ -235,7 +235,7 @@ class OratureNarrationViewModelTest : KoinTest {
      */
     @Test
     fun `error state when the descriptor is missing`() = runVmTest {
-        coEvery { descriptorRepo.getByIdSuspend(descriptorId) } returns null
+        coEvery { descriptorRepo.getById(descriptorId) } returns null
 
         val state = awaitLoaded(newVm())
 

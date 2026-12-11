@@ -37,6 +37,10 @@ import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.data.workbook.Translation
+import org.bibletranslationtools.otter.common.utils.portCompletable
+import org.bibletranslationtools.otter.common.utils.portMaybe
+import org.bibletranslationtools.otter.common.utils.portObservable
+import org.bibletranslationtools.otter.common.utils.portSingle
 
 class WorkbookDatabaseAccessor(
     private val collectionRepo: ICollectionRepository,
@@ -53,19 +57,19 @@ class WorkbookDatabaseAccessor(
         chapterCollection: Collection,
         typeFilter: ContentType
     ): Single<List<ModelTake>> {
-        return takeRepo
-            .getByCollection(chapterCollection, true)
+        return portSingle { takeRepo
+            .getByCollection(chapterCollection, true) }
             .map {
                 it.filter { take ->
-                    takeRepo.getContentType(take).blockingGet() == typeFilter
+                    portSingle { takeRepo.getContentType(take) }.blockingGet() == typeFilter
                 }
             }
             .map {
                 it.forEach {
-                    takeRepo.delete(it).blockingAwait()
+                    portCompletable { takeRepo.delete(it) }.blockingAwait()
                 }
-                takeRepo.deleteExpiredTakes().blockingAwait()
-                contentRepo.deleteForCollection(chapterCollection, typeFilter).blockingAwait()
+                portCompletable { takeRepo.deleteExpiredTakes() }.blockingAwait()
+                portCompletable { contentRepo.deleteForCollection(chapterCollection, typeFilter) }.blockingAwait()
                 it
             }
     }
@@ -73,67 +77,67 @@ class WorkbookDatabaseAccessor(
     override fun addContentForCollection(collection: Collection, chunks: List<Content>): Completable {
         return Observable.just(chunks)
             .map { contents ->
-                contentRepo.insertForCollection(contents, collection)
+                portSingle { contentRepo.insertForCollection(contents, collection) }
                     .blockingGet()
             }
             .flatMapCompletable { contents ->
-                val sourceContents = collectionRepo.getSource(collection)
+                val sourceContents = portMaybe { collectionRepo.getSource(collection) }
                     .blockingGet()
                     ?.let { collection ->
-                        contentRepo.getByCollection(collection).blockingGet()
+                        portSingle { contentRepo.getByCollection(collection) }.blockingGet()
                     }
 
                 if (sourceContents == null || sourceContents.isEmpty()) {
                     Completable.complete()
                 } else {
-                    contentRepo.linkDerivedToSource(contents, sourceContents)
+                    portCompletable { contentRepo.linkDerivedToSource(contents, sourceContents) }
                 }
             }
     }
 
-    override fun getChildren(collection: Collection) = collectionRepo.getChildren(collection)
+    override fun getChildren(collection: Collection) = portSingle { collectionRepo.getChildren(collection) }
 
-    override fun getCollectionMetaContent(collection: Collection) = contentRepo.getCollectionMetaContent(collection)
-    override fun getContentByCollection(collection: Collection) = contentRepo.getByCollection(collection)
+    override fun getCollectionMetaContent(collection: Collection) = portSingle { contentRepo.getCollectionMetaContent(collection) }
+    override fun getContentByCollection(collection: Collection) = portSingle { contentRepo.getByCollection(collection) }
 
-    override fun updateContent(content: Content) = contentRepo.update(content)
+    override fun updateContent(content: Content) = portCompletable { contentRepo.update(content) }
 
     override fun getResources(content: Content, metadata: ResourceMetadata) =
-        resourceRepo.getResources(content, metadata)
+        portObservable { resourceRepo.getResources(content, metadata) }
 
     override fun getResources(collection: Collection, metadata: ResourceMetadata) =
-        resourceRepo.getResources(collection, metadata)
+        portObservable { resourceRepo.getResources(collection, metadata) }
 
     override fun getResourceMetadata(content: Content) = resourceRepo.getResourceMetadata(content)
     override fun getResourceMetadata(collection: Collection) = resourceRepo.getResourceMetadata(collection)
 
     override fun getLinkedResourceMetadata(metadata: ResourceMetadata) =
-        resourceMetadataRepo.getLinked(metadata).blockingGet()
+        portSingle { resourceMetadataRepo.getLinked(metadata) }.blockingGet()
 
     override fun getSubtreeResourceMetadata(collection: Collection) =
         resourceRepo.getSubtreeResourceMetadata(collection)
 
-    override fun insertTakeForContent(take: ModelTake, content: Content) = takeRepo.insertForContent(take, content)
-    override fun getTakeByContent(content: Content) = takeRepo.getByContent(content, includeDeleted = true)
-    override fun updateTake(take: ModelTake) = takeRepo.update(take)
+    override fun insertTakeForContent(take: ModelTake, content: Content) = portSingle { takeRepo.insertForContent(take, content) }
+    override fun getTakeByContent(content: Content) = portSingle { takeRepo.getByContent(content, includeDeleted = true) }
+    override fun updateTake(take: ModelTake) = portCompletable { takeRepo.update(take) }
 
     override fun getSoftDeletedTakes(metadata: ResourceMetadata, projectSlug: String) =
-        takeRepo.getSoftDeletedTakes(collectionRepo.getProjectBySlugAndMetadata(projectSlug, metadata).blockingGet())
+        portSingle { takeRepo.getSoftDeletedTakes(collectionRepo.getProjectBySlugAndMetadata(projectSlug, metadata)) }
 
     override fun getDerivedProject(sourceCollection: Collection): Maybe<Collection> {
-        return collectionRepo.getDerivedProject(sourceCollection)
+        return portMaybe { collectionRepo.getDerivedProject(sourceCollection) }
     }
 
-    override fun getDerivedProjects(): Single<List<Collection>> = collectionRepo.getDerivedProjects()
+    override fun getDerivedProjects(): Single<List<Collection>> = portSingle { collectionRepo.getDerivedProjects() }
 
     override fun getSourceProject(targetProject: Collection): Maybe<Collection> =
-        collectionRepo.getSource(targetProject)
+        portMaybe { collectionRepo.getSource(targetProject) }
 
     override fun getTranslation(sourceLanguage: Language, targetLanguage: Language): Single<Translation> {
-        return languageRepo.getTranslation(sourceLanguage, targetLanguage)
+        return portSingle { languageRepo.getTranslation(sourceLanguage, targetLanguage) }
     }
 
     override fun insertTranslation(translation: Translation): Single<Int> {
-        return languageRepo.insertTranslation(translation)
+        return portSingle { languageRepo.insertTranslation(translation) }
     }
 }

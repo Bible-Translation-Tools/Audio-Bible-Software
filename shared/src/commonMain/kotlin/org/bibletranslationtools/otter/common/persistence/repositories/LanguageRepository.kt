@@ -44,7 +44,7 @@ class LanguageRepository(
     private val languageDao = database.languageDao
     private val translationDao = database.translationDao
 
-    override fun insert(language: Language): Single<Int> {
+    private fun insertRx(language: Language): Single<Int> {
         return Single
             .fromCallable {
                 languageDao.insert(mapper.mapToEntity(language))
@@ -55,7 +55,7 @@ class LanguageRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun insertAll(languages: List<Language>): Single<List<Int>> {
+    private fun insertAllRx(languages: List<Language>): Single<List<Int>> {
         return Single
             .fromCallable {
                 languageDao.insertAll(languages.map(mapper::mapToEntity))
@@ -66,7 +66,7 @@ class LanguageRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun upsertAll(languages: List<Language>): Completable {
+    private fun upsertAllRx(languages: List<Language>): Completable {
         return Completable.fromCallable {
             languageDao.updateAll(languages.map(mapper::mapToEntity))
         }
@@ -76,7 +76,7 @@ class LanguageRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun updateRegions(languages: List<Language>): Completable {
+    private fun updateRegionsRx(languages: List<Language>): Completable {
         return Completable
             .fromCallable {
                 languageDao.updateRegions(languages.map(mapper::mapToEntity))
@@ -87,7 +87,7 @@ class LanguageRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun getAll(): Single<List<Language>> {
+    private fun getAllRx(): Single<List<Language>> {
         return Single
             .fromCallable {
                 languageDao
@@ -103,7 +103,7 @@ class LanguageRepository(
     /**
      * Gets the list of Gateway (Source) languages
      */
-    override fun getGateway(): Single<List<Language>> {
+    private fun getGatewayRx(): Single<List<Language>> {
         return Single
             .fromCallable {
                 languageDao
@@ -116,7 +116,7 @@ class LanguageRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getAvailableGatewaySources(): Single<List<Language>> {
+    private fun getAvailableGatewaySourcesRx(): Single<List<Language>> {
         return Single
             .fromCallable {
                 val availableSourceGLs = listEmbeddedSourceLanguages()
@@ -133,7 +133,7 @@ class LanguageRepository(
     /**
      * Gets the list of Target (Heart) languages
      */
-    override fun getTargets(): Single<List<Language>> {
+    private fun getTargetsRx(): Single<List<Language>> {
         return Single
             .fromCallable {
                 languageDao
@@ -146,7 +146,7 @@ class LanguageRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun getBySlug(slug: String): Single<Language> {
+    private fun getBySlugRx(slug: String): Single<Language> {
         return Single
             .fromCallable {
                 val language = languageDao.fetchBySlug(slug)
@@ -159,7 +159,7 @@ class LanguageRepository(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun update(obj: Language): Completable {
+    private fun updateRx(obj: Language): Completable {
         return Completable
             .fromAction {
                 languageDao.update(mapper.mapToEntity(obj))
@@ -170,7 +170,7 @@ class LanguageRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun delete(obj: Language): Completable {
+    private fun deleteRx(obj: Language): Completable {
         return Completable
             .fromAction {
                 languageDao.delete(mapper.mapToEntity(obj))
@@ -181,7 +181,7 @@ class LanguageRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun getTranslation(sourceLanguage: Language, targetLanguage: Language): Single<Translation> {
+    private fun getTranslationRx(sourceLanguage: Language, targetLanguage: Language): Single<Translation> {
         return Single
             .fromCallable {
                 val translation = translationDao
@@ -198,7 +198,7 @@ class LanguageRepository(
             }
     }
 
-    override fun getAllTranslations(): Single<List<Translation>> {
+    private fun getAllTranslationsRx(): Single<List<Translation>> {
         return Single.fromCallable {
             translationDao.fetchAll()
                 .map {
@@ -211,7 +211,7 @@ class LanguageRepository(
         }
     }
 
-    override fun insertTranslation(translation: Translation): Single<Int> {
+    private fun insertTranslationRx(translation: Translation): Single<Int> {
         return Single
             .fromCallable {
                 val existing = translationDao.fetch(translation.source.id, translation.target.id)
@@ -229,7 +229,7 @@ class LanguageRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun updateTranslation(translation: Translation): Completable {
+    private fun updateTranslationRx(translation: Translation): Completable {
         return Completable.fromCallable {
             translationDao.update(translationMapper.mapToEntity(translation))
         }
@@ -239,7 +239,7 @@ class LanguageRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun deleteTranslation(translation: Translation): Completable {
+    private fun deleteTranslationRx(translation: Translation): Completable {
         return Completable
             .fromAction {
                 translationDao.delete(translationMapper.mapToEntity(translation))
@@ -250,26 +250,26 @@ class LanguageRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override suspend fun getAllSuspend(): List<Language> = getAll().await()
-    override suspend fun updateSuspend(obj: Language) = update(obj).await()
-    override suspend fun deleteSuspend(obj: Language) = delete(obj).await()
+    override suspend fun getAll(): List<Language> = getAllRx().await()
+    override suspend fun update(obj: Language) = updateRx(obj).await()
+    override suspend fun delete(obj: Language) = deleteRx(obj).await()
 
-    override suspend fun insertSuspend(language: Language): Int = insert(language).await()
-    override suspend fun insertAllSuspend(languages: List<Language>): List<Int> = insertAll(languages).await()
-    override suspend fun upsertAllSuspend(languages: List<Language>) = upsertAll(languages).await()
-    override suspend fun updateRegionsSuspend(languages: List<Language>) = updateRegions(languages).await()
-    override suspend fun getBySlugSuspend(slug: String): Language = getBySlug(slug).await()
-    override suspend fun getGatewaySuspend(): List<Language> = getGateway().await()
-    override suspend fun getAvailableGatewaySourcesSuspend(): List<Language> = getAvailableGatewaySources().await()
-    override suspend fun getTargetsSuspend(): List<Language> = getTargets().await()
+    override suspend fun insert(language: Language): Int = insertRx(language).await()
+    override suspend fun insertAll(languages: List<Language>): List<Int> = insertAllRx(languages).await()
+    override suspend fun upsertAll(languages: List<Language>) = upsertAllRx(languages).await()
+    override suspend fun updateRegions(languages: List<Language>) = updateRegionsRx(languages).await()
+    override suspend fun getBySlug(slug: String): Language = getBySlugRx(slug).await()
+    override suspend fun getGateway(): List<Language> = getGatewayRx().await()
+    override suspend fun getAvailableGatewaySources(): List<Language> = getAvailableGatewaySourcesRx().await()
+    override suspend fun getTargets(): List<Language> = getTargetsRx().await()
 
-    override suspend fun getTranslationSuspend(sourceLanguage: Language, targetLanguage: Language): Translation =
-        getTranslation(sourceLanguage, targetLanguage).await()
+    override suspend fun getTranslation(sourceLanguage: Language, targetLanguage: Language): Translation =
+        getTranslationRx(sourceLanguage, targetLanguage).await()
 
-    override suspend fun getAllTranslationsSuspend(): List<Translation> = getAllTranslations().await()
-    override suspend fun insertTranslationSuspend(translation: Translation): Int = insertTranslation(translation).await()
-    override suspend fun updateTranslationSuspend(translation: Translation) = updateTranslation(translation).await()
-    override suspend fun deleteTranslationSuspend(translation: Translation) = deleteTranslation(translation).await()
+    override suspend fun getAllTranslations(): List<Translation> = getAllTranslationsRx().await()
+    override suspend fun insertTranslation(translation: Translation): Int = insertTranslationRx(translation).await()
+    override suspend fun updateTranslation(translation: Translation) = updateTranslationRx(translation).await()
+    override suspend fun deleteTranslation(translation: Translation) = deleteTranslationRx(translation).await()
 
     /**
      * Returns a list of source languages (slug) that ship with a bundled resource container.

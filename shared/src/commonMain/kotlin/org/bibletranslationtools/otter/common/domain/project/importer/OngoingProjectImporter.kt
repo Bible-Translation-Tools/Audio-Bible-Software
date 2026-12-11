@@ -85,6 +85,9 @@ import kotlinx.serialization.SerializationException
 import org.bibletranslationtools.otter.common.OTTER_JSON
 import org.bibletranslationtools.otter.common.data.CHUNKIFICATION
 import org.bibletranslationtools.otter.common.domain.project.TAKE_CHECKING
+import org.bibletranslationtools.otter.common.utils.portCompletable
+import org.bibletranslationtools.otter.common.utils.portObservable
+import org.bibletranslationtools.otter.common.utils.portSingle
 
 class OngoingProjectImporter(
     private val directoryProvider: IDirectoryProvider,
@@ -205,7 +208,7 @@ class OngoingProjectImporter(
                     p.identifier
                 }
 
-                val projects = workbookRepository.getProjects().blockingGet()
+                val projects = workbookRepository.getProjects()
                 return projects.firstOrNull { existingProject ->
                     sourceLanguageSlug == existingProject.source.language.slug &&
                         source.identifier == existingProject.source.resourceMetadata.identifier &&
@@ -281,8 +284,8 @@ class OngoingProjectImporter(
                     val sourceCollection = existingProjectSource
                         ?: backedUpSourceCollection(editionRecord, manifestSources, manifestProject, fileReader)
 
-                    val metadata = languageRepository
-                        .getBySlug(manifest.dublinCore.language.identifier)
+                    val metadata = portSingle { languageRepository
+                        .getBySlug(manifest.dublinCore.language.identifier) }
                         .map { language ->
                             manifest.dublinCore.mapToMetadata(resourceContainer, language)
                         }
@@ -292,7 +295,7 @@ class OngoingProjectImporter(
                         fileReader, metadata, manifestProject, sourceCollection, callback,
                         heldBack = editionRecord.takeIf { existingProjectSource == null }?.heldBack.orEmpty()
                     )
-                    val workbookDescriptor = workbookDescriptorRepository.getAll().blockingGet().firstOrNull {
+                    val workbookDescriptor = portSingle { workbookDescriptorRepository.getAll() }.blockingGet().firstOrNull {
                         it.targetCollection.id == derived.id && it.sourceCollection.id == sourceCollection.id
                     }
                     callback?.onNotifySuccess(
@@ -383,7 +386,7 @@ class OngoingProjectImporter(
         }
 
         translation.modifiedTs = LocalDateTime.now()
-        languageRepository.updateTranslation(translation).subscribe()
+        portCompletable { languageRepository.updateTranslation(translation) }.subscribe()
         resetChaptersWithoutTakes(fileReader, derivedProject, projectMode)
 
         callback?.onNotifyProgress(localizeKey = "finishingUp", percent = 99.0)
@@ -456,12 +459,12 @@ class OngoingProjectImporter(
             Chunkification()
         }
 
-        val chapters = collectionRepository.getChildren(project).blockingGet()
+        val chapters = portSingle { collectionRepository.getChildren(project) }.blockingGet()
         chapters.forEach { chapter ->
             if (chunks.containsKey(chapter.sort)) {
                 val contents = chunks[chapter.sort] ?: listOf()
-                contentRepository.deleteForCollection(chapter).blockingAwait()
-                contentRepository.insertForCollection(contents, chapter).blockingGet()
+                portCompletable { contentRepository.deleteForCollection(chapter) }.blockingAwait()
+                portSingle { contentRepository.insertForCollection(contents, chapter) }.blockingGet()
             }
         }
     }
@@ -475,7 +478,7 @@ class OngoingProjectImporter(
         projectAccessor: ProjectFilesAccessor
     ) {
         val filteredChapters = takesInChapterFilter?.values?.distinct()
-        collectionRepository.getChildren(project).blockingGet()
+        portSingle { collectionRepository.getChildren(project) }.blockingGet()
             .filter { filteredChapters == null || it.sort in filteredChapters }
             .forEach { chapter ->
                 val contents = projectAccessor.getChapterContent(project.slug, chapter.sort)
@@ -484,16 +487,16 @@ class OngoingProjectImporter(
                         content.draftNumber = 1
                         content
                     }
-                contentRepository.deleteForCollection(chapter, ContentType.TEXT)
+                portCompletable { contentRepository.deleteForCollection(chapter, ContentType.TEXT) }
                     .andThen(
-                        contentRepository.getByCollection(chapter)
+                        portSingle { contentRepository.getByCollection(chapter) }
                     )
                     .flattenAsObservable { it }
                     .flatMapCompletable { content ->
-                        takeRepository.deleteForContent(content)
+                        portCompletable { takeRepository.deleteForContent(content) }
                     }
                     .andThen(
-                        contentRepository.insertForCollection(contents, chapter) // derive contents
+                        portSingle { contentRepository.insertForCollection(contents, chapter) } // derive contents
                     )
                     .ignoreElement()
                     .blockingGet()
@@ -519,11 +522,11 @@ class OngoingProjectImporter(
                 listOf()
             }
         }
-        val chaptersNotStarted = collectionRepository
-            .collectionsWithoutTakes(derivedProject).blockingGet()
+        val chaptersNotStarted = portSingle { collectionRepository
+            .collectionsWithoutTakes(derivedProject) }.blockingGet()
             .filterNot { chapterStarted.contains(it.sort) }
 
-        chaptersNotStarted.forEach { contentRepository.deleteForCollection(it).blockingGet() }
+        chaptersNotStarted.forEach { portCompletable { contentRepository.deleteForCollection(it) }.blockingGet() }
     }
 
     private fun importContributorInfo(
@@ -671,7 +674,7 @@ class OngoingProjectImporter(
         val landing = projectAudioDir.resolve(importedPath)
         val isSelected = importedPath in selectedTakes ||
             landing.path in migratedSelectedTakes || landing.absolutePath in migratedSelectedTakes
-        val existing = takeRepository.getByContent(chunk, includeDeleted = true).blockingGet()
+        val existing = portSingle { takeRepository.getByContent(chunk, includeDeleted = true) }.blockingGet()
 
         val checksum = computeFileChecksum(staged)
         existing.firstOrNull { it.path.exists() && computeFileChecksum(it.path) == checksum }?.let { same ->
@@ -681,7 +684,7 @@ class OngoingProjectImporter(
             if (same.id !in takesPlacedThisImport) takesFoundAlreadyThere += same.id
             if (isSelected && same.deleted == null) {
                 chunk.selectedTake = same
-                contentRepository.update(chunk).blockingAwait()
+                portCompletable { contentRepository.update(chunk) }.blockingAwait()
             }
             return
         }
@@ -716,14 +719,14 @@ class OngoingProjectImporter(
             checkingStatus?.checksum,
             listOf()
         )
-        val insertedId = takeRepository.insertForContent(take, chunk).blockingGet()
+        val insertedId = portSingle { takeRepository.insertForContent(take, chunk) }.blockingGet()
         take.id = insertedId
         takesPlacedThisImport += insertedId
         takesAdded++
 
         if (isSelected) {
             chunk.selectedTake = take
-            contentRepository.update(chunk).blockingAwait()
+            portCompletable { contentRepository.update(chunk) }.blockingAwait()
 
             val isNarrationMigration = projectMode == ProjectMode.NARRATION && projectAppVersion == ProjectAppVersion.ONE
             // store verse take of incomplete chapter narration to compile later
@@ -816,7 +819,7 @@ class OngoingProjectImporter(
                 }
         }
         val sourceCollection = edition?.let { found ->
-            collectionRepository.getSourceProjects().blockingGet()
+            portSingle { collectionRepository.getSourceProjects() }.blockingGet()
                 .firstOrNull { it.resourceContainer?.id == found.id && it.slug == manifestProject.identifier }
         }
         if (sourceCollection == null) {
@@ -840,7 +843,7 @@ class OngoingProjectImporter(
     }
 
     private suspend fun findSourceCollection(manifestSources: Set<Source>, manifestProject: Project): Collection {
-        val allSourceProjects = collectionRepository.getSourceProjectsSuspend()
+        val allSourceProjects = collectionRepository.getSourceProjects()
         val sourceCollection: Collection? = allSourceProjects
             .asSequence()
             .filter { sourceProject ->
@@ -941,8 +944,8 @@ class OngoingProjectImporter(
 
     private fun createTranslation(sourceLanguage: Language, targetLanguage: Language): Translation {
         val translation = Translation(sourceLanguage, targetLanguage, LocalDateTime.now())
-        val id = languageRepository
-            .insertTranslation(translation)
+        val id = portSingle { languageRepository
+            .insertTranslation(translation) }
             .doOnError { e ->
                 logger.error("Error in inserting translation", e)
             }
@@ -954,8 +957,8 @@ class OngoingProjectImporter(
 
     private fun getContent(sig: ContentSignature, project: Collection, metadata: ResourceMetadata): Content? {
         return contentCache.computeIfAbsent(sig) { (chapter, verse, sort, type) ->
-            val collection: Observable<Collection> = collectionRepository
-                .getChildren(project)
+            val collection: Observable<Collection> = portSingle { collectionRepository
+                .getChildren(project) }
                 .flattenAsObservable { it }
                 .filter { chapterCollection ->
                     chapterCollection.slug.endsWith("_$chapter")
@@ -970,13 +973,13 @@ class OngoingProjectImporter(
 
             val content: Maybe<Content> = collection
                 .flatMap {
-                    contentRepository.getByCollection(it).flattenAsObservable { it }
+                    portSingle { contentRepository.getByCollection(it) }.flattenAsObservable { it }
                 }
                 // If we have help resource chunks, filter to linked TEXT chunks
                 .filter { if (isHelpVerse) it.type == ContentType.TEXT else true }
                 // If we have help resource chunks, fetch resources by linked TEXT chunk
                 // and related resource container
-                .flatMap { if (isHelpVerse) resourceRepository.getResources(it, metadata) else Observable.just(it) }
+                .flatMap { if (isHelpVerse) portObservable { resourceRepository.getResources(it, metadata) } else Observable.just(it) }
                 // If type isn't specified in filename, match on TEXT.
                 .filter { content -> content.type == (type ?: ContentType.TEXT) }
                 // If verse number isn't specified in filename, assume chapter helps or meta.
@@ -1008,16 +1011,16 @@ class OngoingProjectImporter(
         project: Collection,
         metadata: ResourceMetadata
     ) {
-         val collections = collectionRepository
-            .getChildren(project)
+         val collections = portSingle { collectionRepository
+            .getChildren(project) }
             .blockingGet()
 
         val chapterCollection = collections.find {
             collection -> collection.slug.endsWith("_$chapterNumber")
         } ?: return
 
-        val chapterContent = contentRepository.getCollectionMetaContent(chapterCollection).blockingGet()
-        val chunkCount = contentRepository.getByCollection(chapterCollection).blockingGet()
+        val chapterContent = portSingle { contentRepository.getCollectionMetaContent(chapterCollection) }.blockingGet()
+        val chunkCount = portSingle { contentRepository.getByCollection(chapterCollection) }.blockingGet()
             .count { content -> content.type == ContentType.TEXT }
 
         val fileNamer = FileNamer(
@@ -1054,10 +1057,10 @@ class OngoingProjectImporter(
             checksum = null,
             listOf()
         )
-        val insertedId = takeRepository.insertForContent(chapterTake, chapterContent).blockingGet()
+        val insertedId = portSingle { takeRepository.insertForContent(chapterTake, chapterContent) }.blockingGet()
         chapterTake.id = insertedId
         chapterContent.selectedTake = chapterTake
-        contentRepository.update(chapterContent).blockingAwait()
+        portCompletable { contentRepository.update(chapterContent) }.blockingAwait()
     }
 
     private fun parseNumbers(filename: String): TakeSignature? {

@@ -30,6 +30,8 @@ import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDescriptorRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import kotlinx.coroutines.rx2.await
+import org.bibletranslationtools.otter.common.utils.portCompletable
+import org.bibletranslationtools.otter.common.utils.portSingle
 import java.util.concurrent.TimeUnit
 
 class DeleteProject(
@@ -47,8 +49,8 @@ class DeleteProject(
         // delete project may remove derived RCs and links, and thus needs to be last
         val targetProject = workbook.target.toCollection()
         return deleteFiles(workbook, deleteFiles)
-            .andThen(collectionRepository.deleteResources(targetProject, deleteFiles))
-            .andThen(collectionRepository.deleteProject(targetProject, deleteFiles))
+            .andThen(portCompletable { collectionRepository.deleteResources(targetProject, deleteFiles) })
+            .andThen(portCompletable { collectionRepository.deleteProject(targetProject, deleteFiles) })
     }
 
     /**
@@ -95,7 +97,7 @@ class DeleteProject(
                         delete(it, true).blockingAwait() // avoid concurrent accesses to the same file
                     }
             }
-            .andThen(workbookDescriptorRepo.delete(list))
+            .andThen(portCompletable { workbookDescriptorRepo.delete(list) })
             .subscribeOn(Schedulers.single()) // sequential execution of delete to avoid db transaction error
     }
 
@@ -127,14 +129,14 @@ class DeleteProject(
 
     private fun recreateWorkbookDescriptor(workbookDescriptor: WorkbookDescriptor): Completable {
         val sourceMetadata = workbookDescriptor.sourceCollection.resourceContainer!!
-        return collectionRepository
+        return portSingle { collectionRepository
             .deriveProject(
                 listOf(sourceMetadata),
                 workbookDescriptor.sourceCollection,
                 workbookDescriptor.targetLanguage,
                 workbookDescriptor.mode != ProjectMode.TRANSLATION,
                 workbookDescriptor.mode
-            )
+            ) }
             .doOnError {
                 logger.error("Error while recreating workbook descriptor.", it)
             }

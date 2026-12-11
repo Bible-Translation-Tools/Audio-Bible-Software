@@ -38,17 +38,17 @@ class InitializeProjectsTest {
     private val userData: File = Files.createTempDirectory("projects").toFile()
 
     private val metadataRepo = mockk<IResourceMetadataRepository> {
-        coEvery { getAllSourcesSuspend() } returns emptyList()
+        coEvery { getAllSources() } returns emptyList()
     }
     private val takeRepo = mockk<ITakeRepository>(relaxUnitFun = true) {
-        coEvery { getAllSuspend() } returns emptyList()
+        coEvery { getAll() } returns emptyList()
     }
     private val directories = mockk<IDirectoryProvider> {
         every { getUserDataDirectory(any()) } returns userData
     }
     private val installed = mockk<IInstalledEntityRepository>(relaxUnitFun = true)
     private val workbooks = mockk<IWorkbookRepository> {
-        coEvery { getProjectsSuspend() } returns emptyList()
+        coEvery { getProjects() } returns emptyList()
     }
     private val importer = mockk<RCImporter> {
         coEvery { import(any(), any(), any()) } returns ImportResult.SUCCESS
@@ -80,7 +80,7 @@ class InitializeProjectsTest {
     @Test
     fun `with projects in the database nothing is imported`() = runTest {
         installedVersion(initializer.version)
-        coEvery { workbooks.getProjectsSuspend() } returns listOf(mockk<Workbook>())
+        coEvery { workbooks.getProjects() } returns listOf(mockk<Workbook>())
         projectFolder("en_ulb_gen")
 
         initializer.exec {}
@@ -112,8 +112,8 @@ class InitializeProjectsTest {
             writeText("audio")
         }
         val take = Take("take.wav", takeFile, 1, LocalDate.now(), null, false, CheckingStatus.UNCHECKED, null, listOf())
-        coEvery { takeRepo.getAllSuspend() } returns listOf(take)
-        coEvery { takeRepo.updateSuspend(any()) } throws IllegalStateException("database is locked")
+        coEvery { takeRepo.getAll() } returns listOf(take)
+        coEvery { takeRepo.update(any()) } throws IllegalStateException("database is locked")
 
         assertFailsWith<IllegalStateException> { initializer.exec {} }
 
@@ -136,8 +136,8 @@ class InitializeProjectsTest {
             modified = LocalDate.now(), publisher = "", subject = "", type = ContainerType.Book, title = "ULB",
             version = "1", license = "", path = zip
         )
-        coEvery { metadataRepo.getAllSourcesSuspend() } returns listOf(source)
-        coEvery { metadataRepo.updateSuspend(any<ResourceMetadata>()) } returns Unit
+        coEvery { metadataRepo.getAllSources() } returns listOf(source)
+        coEvery { metadataRepo.update(any<ResourceMetadata>()) } returns Unit
         every { directories.newFileReader(any()) } answers { NioZipFileReader(firstArg()) }
         val unpacked = File(sources, "en_ulb-source")
 
@@ -146,7 +146,7 @@ class InitializeProjectsTest {
         assertEquals("manifest", File(unpacked, "manifest.yaml").readText())
         assertEquals("text", File(unpacked, "content/gen.usfm").readText())
         assertFalse(zip.exists(), "the zip is removed once it is unpacked")
-        coVerify(exactly = 1) { metadataRepo.updateSuspend(match<ResourceMetadata> { it.path == unpacked && it.identifier == "ulb" }) }
+        coVerify(exactly = 1) { metadataRepo.update(match<ResourceMetadata> { it.path == unpacked && it.identifier == "ulb" }) }
         verify(exactly = 1) { installed.install(initializer) }
         assertTrue(unpacked.isDirectory)
     }

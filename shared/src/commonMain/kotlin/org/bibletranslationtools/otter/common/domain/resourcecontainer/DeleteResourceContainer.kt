@@ -28,6 +28,7 @@ import org.bibletranslationtools.otter.common.api.persistence.IResourceContainer
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceContainerRepository
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
 import java.io.File
+import org.bibletranslationtools.otter.common.utils.portSingle
 
 class DeleteResourceContainer(
     private val directoryProvider: IResourceContainerDirectories,
@@ -42,8 +43,8 @@ class DeleteResourceContainer(
      */
     private fun deleteRx(resourceContainer: ResourceContainer): Single<DeleteResult> {
         val stored = resourceContainer.file
-        return resourceContainerRepository
-            .removeResourceContainer(resourceContainer)
+        return portSingle { resourceContainerRepository
+            .removeResourceContainer(resourceContainer) }
             .doOnError {
                 logger.error("Error when trying to delete rc: $stored.")
             }

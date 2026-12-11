@@ -41,6 +41,8 @@ import java.util.UUID
 import io.reactivex.Completable
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IVersificationRepository
 import org.bibletranslationtools.otter.common.OTTER_JSON
+import org.bibletranslationtools.otter.common.utils.portMaybe
+import org.bibletranslationtools.otter.common.utils.portSingle
 
 class NewSourceImporter(
     private val directoryProvider: IDirectoryProvider,
@@ -238,7 +240,7 @@ class NewSourceImporter(
     }
 
     private fun isStoredSourcePath(dir: File): Boolean =
-        metadataRepository.getAllSources().blockingGet().any { it.path.isInside(dir) }
+        portSingle { metadataRepository.getAllSources() }.blockingGet().any { it.path.isInside(dir) }
 
     private fun importTree(
         placed: Placed,
@@ -246,8 +248,10 @@ class NewSourceImporter(
         fingerprint: EditionFingerprint?
     ): Single<ImportResult> {
         val container = placed.container
-        return resourceContainerRepository
-            .importResourceContainer(container, tree, container.manifest.dublinCore.language.identifier, fingerprint)
+        // Read here, not in the bridge, so a broken manifest still fails the caller's Single.create.
+        val languageSlug = container.manifest.dublinCore.language.identifier
+        return portSingle { resourceContainerRepository
+            .importResourceContainer(container, tree, languageSlug, fingerprint) }
             .doOnEvent { result, err ->
                 if (err != null) {
                     logger.error("Error in importFromInternalDirectory importing rc, file: ${placed.rcFile}", err)
@@ -323,7 +327,7 @@ class NewSourceImporter(
             }
         }
         // Fallback to default
-        return versificationRepository.getVersification(StandardVersifications.DEFAULT).blockingGet()
+        return portMaybe { versificationRepository.getVersification(StandardVersifications.DEFAULT) }.blockingGet()
     }
 
     private fun generateUsfmContent(bookSlug: String, versification: org.bibletranslationtools.otter.common.domain.versification.Versification): String {

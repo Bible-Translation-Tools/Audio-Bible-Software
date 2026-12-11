@@ -3,6 +3,7 @@ package org.bibletranslationtools.bttrecorder2.e2e.harness
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.bttrecorder2.di.koin.recorderViewModelModule
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
 import org.bibletranslationtools.otter.common.device.AudioDevice
@@ -85,7 +86,7 @@ object RecorderUiTestHarness {
 
         // Splash will also call this; priming here makes wizard/record flows ready faster when
         // tests skip waiting on the splash progress UI.
-        kotlinx.coroutines.runBlocking { koin.get<InitializeApp>().initApp {} }
+        runBlocking { koin.get<InitializeApp>().initApp {} }
 
         return root
     }
@@ -111,14 +112,14 @@ object RecorderUiTestHarness {
             koin.get<org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository>()
         val appPreferences = koin.get<org.bibletranslationtools.shared.preferences.IAppPreferences>()
 
-        val target = languageRepository.getAll().blockingGet().first { it.slug == "aa" }
-        val sourceMeta = resourceMetadataRepository.getAllSources().blockingGet()
+        val target = runBlocking { languageRepository.getAll() }.first { it.slug == "aa" }
+        val sourceMeta = runBlocking { resourceMetadataRepository.getAllSources() }
             .first { it.language.slug == "en" }
         val sourceLang = sourceMeta.language
-        val root = collectionRepository.getRootSources().blockingGet()
+        val root = runBlocking { collectionRepository.getRootSources() }
             .first { it.resourceContainer?.id == sourceMeta.id }
-        val gen = collectionRepository.getChildren(root).blockingGet().first { it.slug == "gen" }
-        val targetBook = kotlinx.coroutines.runBlocking {
+        val gen = runBlocking { collectionRepository.getChildren(root) }.first { it.slug == "gen" }
+        val targetBook = runBlocking {
             createProject.create(
                 sourceProject = gen,
                 targetLanguage = target,
@@ -127,8 +128,8 @@ object RecorderUiTestHarness {
             )
         }
         // Single-book create does not insert a Translation row; workbook open needs it.
-        kotlinx.coroutines.runBlocking { createTranslation.create(sourceLang, target) }
-        kotlinx.coroutines.runBlocking {
+        runBlocking { createTranslation.create(sourceLang, target) }
+        runBlocking {
             appPreferences.setActiveWorkbook(gen.id, targetBook.id)
         }
     }

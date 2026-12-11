@@ -36,7 +36,7 @@ class VersificationRepositoryTest {
         
         every { versificationDao.upsert(slug, any<String>()) } just Runs
         
-        repository.insertVersificationSuspend(slug, path)
+        repository.insertVersification(slug, path)
         verify { versificationDao.upsert(slug, any<String>()) }
     }
 }

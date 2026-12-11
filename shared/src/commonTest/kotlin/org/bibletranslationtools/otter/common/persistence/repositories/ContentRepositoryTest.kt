@@ -57,7 +57,7 @@ class ContentRepositoryTest {
         every { contentDao.fetchSources(any()) } returns emptyList()
         every { entity.selectedTakeFk } returns null
         
-        val result = repository.getByCollectionSuspend(collection)
+        val result = repository.getByCollection(collection)
         assertEquals(1, result.size)
         verify { contentDao.fetchByCollectionId(any()) }
     }
@@ -87,7 +87,7 @@ class ContentRepositoryTest {
         every { contentDao.fetchById(any()) } returns entity
         every { contentDao.update(any()) } just Runs
 
-        repository.updateSuspend(content)
+        repository.update(content)
         verify { contentDao.update(any()) }
     }
 }

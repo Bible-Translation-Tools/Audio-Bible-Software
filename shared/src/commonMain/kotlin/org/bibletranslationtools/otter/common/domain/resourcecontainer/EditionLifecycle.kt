@@ -26,9 +26,9 @@ class EditionLifecycle(
     private val logger = LoggerFactory.getLogger(EditionLifecycle::class.java)
 
     suspend fun isInUse(edition: ResourceMetadata): Boolean =
-        metadataRepository.getAllDerivativesSuspend(edition).isNotEmpty() ||
+        metadataRepository.getAllDerivatives(edition).isNotEmpty() ||
             withContext(Dispatchers.IO) { upgradeRepository.chapterUsage(edition.id) } > 0 ||
-            metadataRepository.getLinkedSuspend(edition).isNotEmpty()
+            metadataRepository.getLinked(edition).isNotEmpty()
 
     /** Removes [edition] and its files if nothing uses it; true when it was removed. */
     suspend fun removeIfUnused(edition: ResourceMetadata): Boolean {

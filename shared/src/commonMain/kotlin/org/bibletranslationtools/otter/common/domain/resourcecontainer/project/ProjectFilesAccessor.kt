@@ -58,6 +58,7 @@ import org.wycliffeassociates.usfmtools.models.markers.VMarker
 import org.bibletranslationtools.otter.common.OTTER_JSON
 import org.bibletranslationtools.otter.common.domain.project.TAKE_CHECKING
 import org.bibletranslationtools.otter.common.data.CHUNKIFICATION
+import org.bibletranslationtools.otter.common.utils.portSingle
 
 class ProjectFilesAccessor(
     directoryProvider: IDirectoryProvider,
@@ -780,12 +781,12 @@ class ProjectFilesAccessor(
         workbook: Workbook,
         workbookRepository: IWorkbookRepository
     ): List<String> {
-        val deletedTakes = workbookRepository
-            .getSoftDeletedTakes(workbook.source)
+        val deletedTakes = portSingle { workbookRepository
+            .getSoftDeletedTakes(workbook.source) }
             .blockingGet()
             .map { relativeTakePath(it.path) }
-        val targetTakes = workbookRepository
-            .getSoftDeletedTakes(workbook.target)
+        val targetTakes = portSingle { workbookRepository
+            .getSoftDeletedTakes(workbook.target) }
             .blockingGet()
             .map { relativeTakePath(it.path) }
         return deletedTakes + targetTakes

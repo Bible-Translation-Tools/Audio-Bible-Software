@@ -11,7 +11,7 @@ class InstalledSourceEditions(
 ) {
     /** Every installed edition of the source [identifier] in [languageSlug], newest first. */
     suspend fun editionsOf(languageSlug: String, identifier: String): List<ResourceMetadata> =
-        metadataRepository.getAllSourcesSuspend()
+        metadataRepository.getAllSources()
             .filter { it.language.slug == languageSlug && it.identifier == identifier }
             .sortedWith(EditionOrder.newestFirst)
 

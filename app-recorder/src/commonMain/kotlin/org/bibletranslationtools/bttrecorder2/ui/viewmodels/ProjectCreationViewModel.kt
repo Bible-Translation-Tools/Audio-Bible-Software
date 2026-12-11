@@ -96,11 +96,11 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
                 val (sources, available) = withContext(Dispatchers.IO) {
                     // One entry per source: the newest installed edition. Choosing among
                     // editions comes with the edition picker.
-                    val imported = resourceMetadataRepository.getAllSourcesSuspend()
+                    val imported = resourceMetadataRepository.getAllSources()
                         .sortedWith(EditionOrder.newestFirst)
                         .distinctBy { it.language.slug to it.identifier }
                     val importedLangs = imported.map { it.language.slug }.toSet()
-                    val available = languageRepository.getAvailableGatewaySourcesSuspend()
+                    val available = languageRepository.getAvailableGatewaySources()
                         .filter { it.slug !in importedLangs }
                     imported to available
                 }
@@ -119,7 +119,7 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
     private fun loadTargetLanguages() {
         launchLogged {
             try {
-                val languages = languageRepository.getAllSuspend()
+                val languages = languageRepository.getAll()
                 _uiState.update { it.copy(targetLanguages = languages) }
             } catch (e: CancellationException) {
                 throw e
@@ -151,7 +151,7 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
     }
 
     private suspend fun editionOptions(source: ResourceMetadata): List<EditionOption> {
-        val editions = resourceMetadataRepository.getAllSourcesSuspend()
+        val editions = resourceMetadataRepository.getAllSources()
             .filter { it.language.slug == source.language.slug && it.identifier == source.identifier }
             .sortedWith(EditionOrder.newestFirst)
         val summaries = describeSourceEditions.describeAll(editions)
@@ -180,7 +180,7 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
             try {
                 val metadata = withContext(Dispatchers.IO) {
                     withContext(NonCancellable) { importer.sideloadSource(language) }
-                    resourceMetadataRepository.getAllSourcesSuspend()
+                    resourceMetadataRepository.getAllSources()
                         .filter { it.language.slug == language.slug }
                         .let(EditionOrder::newest)
                 }
@@ -228,11 +228,11 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
                 // However, CreateProject logic often iterates root sources.
                 
                 // Strategy: Find the collection that corresponds to this source metadata.
-                val rootCollection = collectionRepository.getRootSourcesSuspend()
+                val rootCollection = collectionRepository.getRootSources()
                     .find { it.resourceContainer?.id == source.id }
                 
                 if (rootCollection != null) {
-                    val books = collectionRepository.getChildrenSuspend(rootCollection)
+                    val books = collectionRepository.getChildren(rootCollection)
                     _uiState.update { it.copy(availableBooks = books, isLoading = false) }
                 } else {
                      _uiState.update { it.copy(isLoading = false, error = getString(Res.string.err_source_collection_not_found)) }

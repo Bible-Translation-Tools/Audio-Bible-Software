@@ -61,7 +61,7 @@ class ResourceRepository(
     private val metadataMapper: ResourceMetadataMapper = ResourceMetadataMapper()
     private val languageMapper: LanguageMapper = LanguageMapper()
 
-    override fun delete(obj: Content): Completable {
+    private fun deleteRx(obj: Content): Completable {
         return Completable
             .fromAction {
                 contentDao.delete(contentMapper.mapToEntity(obj))
@@ -72,7 +72,7 @@ class ResourceRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun getAll(): Single<List<Content>> {
+    private fun getAllRx(): Single<List<Content>> {
         return Single
             .fromCallable {
                 contentDao
@@ -103,14 +103,14 @@ class ResourceRepository(
             .map(this::mapToResourceMetadata)
     }
 
-    override fun getResources(content: Content, resourceMetadata: ResourceMetadata): Observable<Content> {
+    private fun getResourcesRx(content: Content, resourceMetadata: ResourceMetadata): Observable<Content> {
         return getResources { contentDao.resourcesForContent(content.id, resourceMetadata.id) }
     }
 
     /**
      * Returns collection-specific resources (does not return resources about the collection's children.)
      */
-    override fun getResources(collection: Collection, resourceMetadata: ResourceMetadata): Observable<Content> {
+    private fun getResourcesRx(collection: Collection, resourceMetadata: ResourceMetadata): Observable<Content> {
         return getResources { contentDao.resourcesForCollection(collection.id, resourceMetadata.id) }
     }
 
@@ -138,7 +138,7 @@ class ResourceRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun linkToContent(resource: Content, content: Content, dublinCoreFk: Int) = insert(
+    private fun linkToContentRx(resource: Content, content: Content, dublinCoreFk: Int) = insert(
         ResourceLinkEntity(
             id = 0,
             resourceContentFk = resource.id,
@@ -148,7 +148,7 @@ class ResourceRepository(
         )
     )
 
-    override fun linkToCollection(resource: Content, collection: Collection, dublinCoreFk: Int) = insert(
+    private fun linkToCollectionRx(resource: Content, collection: Collection, dublinCoreFk: Int) = insert(
         ResourceLinkEntity(
             id = 0,
             resourceContentFk = resource.id,
@@ -158,7 +158,7 @@ class ResourceRepository(
         )
     )
 
-    override fun update(obj: Content): Completable {
+    private fun updateRx(obj: Content): Completable {
         return Completable
             .fromAction {
                 val existing = contentDao.fetchById(obj.id)
@@ -173,21 +173,21 @@ class ResourceRepository(
             .subscribeOn(databaseWriter.scheduler)
     }
 
-    override suspend fun getAllSuspend(): List<Content> = getAll().await()
-    override suspend fun updateSuspend(obj: Content) = update(obj).await()
-    override suspend fun deleteSuspend(obj: Content) = delete(obj).await()
+    override suspend fun getAll(): List<Content> = getAllRx().await()
+    override suspend fun update(obj: Content) = updateRx(obj).await()
+    override suspend fun delete(obj: Content) = deleteRx(obj).await()
 
     override fun getResourcesFlow(collection: Collection, resourceMetadata: ResourceMetadata): Flow<Content> =
-        getResources(collection, resourceMetadata).asFlow()
+        getResourcesRx(collection, resourceMetadata).asFlow()
 
     override fun getResourcesFlow(content: Content, resourceMetadata: ResourceMetadata): Flow<Content> =
-        getResources(content, resourceMetadata).asFlow()
+        getResourcesRx(content, resourceMetadata).asFlow()
 
-    override suspend fun linkToContentSuspend(resource: Content, content: Content, dublinCoreFk: Int) =
-        linkToContent(resource, content, dublinCoreFk).await()
+    override suspend fun linkToContent(resource: Content, content: Content, dublinCoreFk: Int) =
+        linkToContentRx(resource, content, dublinCoreFk).await()
 
-    override suspend fun linkToCollectionSuspend(resource: Content, collection: Collection, dublinCoreFk: Int) =
-        linkToCollection(resource, collection, dublinCoreFk).await()
+    override suspend fun linkToCollection(resource: Content, collection: Collection, dublinCoreFk: Int) =
+        linkToCollectionRx(resource, collection, dublinCoreFk).await()
 
     override fun calculateAndSetSubtreeHasResources(collectionId: Int) {
         database.transaction {
@@ -246,4 +246,7 @@ class ResourceRepository(
             .mapFromEntity(languageEntity)
         return metadataMapper.mapFromEntity(entity, language)
     }
+
+    override suspend fun getResources(content: Content, resourceMetadata: ResourceMetadata): List<Content> = getResourcesRx(content, resourceMetadata).toList().await()
+    override suspend fun getResources(collection: Collection, resourceMetadata: ResourceMetadata): List<Content> = getResourcesRx(collection, resourceMetadata).toList().await()
 }

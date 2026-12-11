@@ -209,20 +209,20 @@ class OratureProjectWizardViewModel(
                 // manifest via Res, not a classpath lookup — fixed alongside the recorder).
                 val result = linkedSetOf<Language>()
                 runCatching {
-                    resourceMetadataRepo.getAllSourcesSuspend().map { it.language }
+                    resourceMetadataRepo.getAllSources().map { it.language }
                 }.onFailure {
                     if (it is CancellationException) throw it
                     logFailure("loading all sources for the project wizard", it)
                 }.getOrDefault(emptyList()).let(result::addAll)
                 runCatching {
-                    collectionRepo.getRootSourcesSuspend()
+                    collectionRepo.getRootSources()
                         .mapNotNull { it.resourceContainer }.map { it.language }
                 }.onFailure {
                     if (it is CancellationException) throw it
                     logFailure("loading root sources for the project wizard", it)
                 }.getOrDefault(emptyList()).let(result::addAll)
                 runCatching {
-                    languageRepo.getAvailableGatewaySourcesSuspend()
+                    languageRepo.getAvailableGatewaySources()
                 }.onFailure {
                     if (it is CancellationException) throw it
                     logFailure("loading available gateway sources for the project wizard", it)
@@ -238,7 +238,7 @@ class OratureProjectWizardViewModel(
     private fun loadTargetLanguages() {
         launchLogged {
             try {
-                val languages = withContext(ioDispatcher) { languageRepo.getAllSuspend() }
+                val languages = withContext(ioDispatcher) { languageRepo.getAll() }
                 _uiState.value = _uiState.value.copy(targetLanguages = languages)
             } catch (e: CancellationException) {
                 throw e
@@ -352,13 +352,13 @@ class OratureProjectWizardViewModel(
      */
     private suspend fun getResourceVersions(language: Language): List<OratureResourceVersion> {
         return withContext(ioDispatcher) {
-            val exists = resourceMetadataRepo.existsSuspend { it.language == language }
+            val exists = resourceMetadataRepo.exists { it.language == language }
             if (!exists) {
                 importer.sideloadSource(language)
             }
             // One entry per source, titled by its newest edition; the editions come along for the
             // edition step.
-            val versions = resourceMetadataRepo.getAllSourcesSuspend()
+            val versions = resourceMetadataRepo.getAllSources()
                 .filter { it.language == language }
                 .sortedWith(EditionOrder.newestFirst)
                 .groupBy { it.identifier }
@@ -447,7 +447,7 @@ class OratureProjectWizardViewModel(
         }
 
         withContext(ioDispatcher) {
-            val sourceExists = collectionRepo.getRootSourcesSuspend()
+            val sourceExists = collectionRepo.getRootSources()
                 .any { it.resourceContainer?.language == sourceLanguage }
             if (!sourceExists) {
                 importer.sideloadSource(sourceLanguage)
@@ -486,7 +486,7 @@ class OratureProjectWizardViewModel(
         sourceLanguage: Language,
         targetLanguage: Language
     ) = withContext(ioDispatcher) {
-        workbookDescriptorRepo.getAllSuspend().firstOrNull { wb ->
+        workbookDescriptorRepo.getAll().firstOrNull { wb ->
             val sourceVersionMatches = resourceVersion?.slug?.let {
                 wb.sourceCollection.resourceContainer?.identifier == it
             } != false

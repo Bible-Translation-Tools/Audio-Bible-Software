@@ -31,7 +31,7 @@ class DeleteTranslation(
         sourceLanguage: Language,
         targetLanguage: Language
     ) {
-        val translation = languageRepo.getTranslationSuspend(sourceLanguage, targetLanguage)
-        languageRepo.deleteTranslationSuspend(translation)
+        val translation = languageRepo.getTranslation(sourceLanguage, targetLanguage)
+        languageRepo.deleteTranslation(translation)
     }
 }
