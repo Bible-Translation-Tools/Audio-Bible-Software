@@ -18,15 +18,12 @@
  */
 package org.bibletranslationtools.otter.common.domain.project.exporter.resourcecontainer
 
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.rx2.rxCompletable
+import kotlinx.coroutines.withContext
 import org.apache.commons.io.FileUtils
 import org.bibletranslationtools.otter.common.api.io.zip.IFileWriter
 import org.slf4j.LoggerFactory
+import kotlin.coroutines.cancellation.CancellationException
 import org.bibletranslationtools.otter.common.data.OratureFileFormat
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.domain.content.FileNamer.Companion.inProgressNarrationPattern
@@ -59,16 +56,9 @@ class BackupProjectExporter(
         workbook: Workbook,
         callback: ProjectExporterCallback?,
         options: ExportOptions?
-    ): ExportResult = exportRx(outputDirectory, workbook, callback, options).await()
-
-    private fun exportRx(
-        outputDirectory: File,
-        workbook: Workbook,
-        callback: ProjectExporterCallback?,
-        options: ExportOptions?
-    ): Single<ExportResult> {
-        return Single
-            .fromCallable {
+    ): ExportResult = withContext(Dispatchers.IO) {
+        try {
+            run {
                 val resourceMetadata = workbook.target.resourceMetadata
                 val projectSourceMetadata = workbook.source.linkedResources
                     .firstOrNull { it.identifier == resourceMetadata.identifier }
@@ -76,7 +66,7 @@ class BackupProjectExporter(
 
                 val projectAccessor = workbook.projectFilesAccessor
                 if (!projectAccessor.isInitialized()) {
-                    return@fromCallable ExportResult.FAILURE
+                    return@run ExportResult.FAILURE
                 }
                 val contributors = projectAccessor.getContributorInfo()
                 val zipFilename = makeExportFilename(workbook, projectSourceMetadata)
@@ -121,24 +111,22 @@ class BackupProjectExporter(
                     }
                     projectAccessor.writeChunksFile(fileWriter, options?.chapters)
                     projectAccessor.copyProjectModeFile(fileWriter)
-                    // On the io dispatcher and blocking, as when this returned an rxCompletable.
-                    rxCompletable(Dispatchers.IO) {
-                        projectAccessor.writeTakeCheckingStatus(fileWriter, workbook) { path ->
-                            takesFilter(path, takeFilenamePattern, options)
-                        }
-                    }.blockingAwait()
+                    projectAccessor.writeTakeCheckingStatus(fileWriter, workbook) { path ->
+                        takesFilter(path, takeFilenamePattern, options)
+                    }
                 }
 
                 val exportedFile = restoreFileExtension(zipFile, OratureFileFormat.ORATURE.extension)
                 callback?.onNotifyProgress(100.0)
                 callback?.onNotifySuccess(workbook.target.toCollection(), exportedFile)
-                return@fromCallable ExportResult.SUCCESS
+                ExportResult.SUCCESS
             }
-            .doOnError {
-                logger.error("Failed to export in-progress project", it)
-            }
-            .onErrorReturnItem(ExportResult.FAILURE)
-            .subscribeOn(Schedulers.io())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error("Failed to export in-progress project", e)
+            ExportResult.FAILURE
+        }
     }
 
     /**
@@ -146,18 +134,21 @@ class BackupProjectExporter(
      * chapters' editions, so a restore can rebuild them (step 11). A backup is still worth having
      * without it, so a failure here is logged rather than failing the export.
      */
-    private fun writeSourceEditions(fileWriter: IFileWriter, workbook: Workbook, embeddedSource: String) {
-        runCatching {
-            val (record, heldEditions) = runBlocking {
-                backupEditions.recordFor(workbook.target.collectionId, embeddedSource)
-            } ?: return
+    private suspend fun writeSourceEditions(fileWriter: IFileWriter, workbook: Workbook, embeddedSource: String) {
+        try {
+            val (record, heldEditions) = backupEditions.recordFor(workbook.target.collectionId, embeddedSource)
+                ?: return
             heldEditions.forEach { edition ->
                 workbook.projectFilesAccessor.copyEditionWithRelatedMedia(
                     fileWriter, tempFiles.tempDirectory, edition, backupEditions.embeddedFileFor(edition)
                 )
             }
             backupEditions.write(fileWriter, record)
-        }.onFailure { logger.error("Could not record the source editions of ${workbook.target.slug}", it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error("Could not record the source editions of ${workbook.target.slug}", e)
+        }
     }
 
     override suspend fun estimateExportSize(workbook: Workbook, chapterFilter: List<Int>): Long {

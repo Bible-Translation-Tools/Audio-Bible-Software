@@ -18,48 +18,20 @@
  */
 package org.bibletranslationtools.otter.common.domain.resourcecontainer
 
-import io.reactivex.Single
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.api.persistence.IResourceContainerDirectories
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceContainerRepository
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
 import java.io.File
-import org.bibletranslationtools.otter.common.utils.portSingle
 
 class DeleteResourceContainer(
     private val directoryProvider: IResourceContainerDirectories,
     private val resourceContainerRepository: IResourceContainerRepository
 ) {
     private val logger = LoggerFactory.getLogger(DeleteResourceContainer::class.java)
-
-    /**
-     * Removes the source edition stored at [resourceContainer]'s path: its database rows, then its
-     * files. Only that edition is removed, even when others of the same source share its version
-     * label or folder. Folders it leaves empty are removed too, up to the source directory.
-     */
-    private fun deleteRx(resourceContainer: ResourceContainer): Single<DeleteResult> {
-        val stored = resourceContainer.file
-        return portSingle { resourceContainerRepository
-            .removeResourceContainer(resourceContainer) }
-            .doOnError {
-                logger.error("Error when trying to delete rc: $stored.")
-            }
-            .doOnSuccess {
-                if (it == DeleteResult.SUCCESS) {
-                    logger.info("Deleting RC: $stored")
-                    if (stored.deleteRecursively()) {
-                        logger.info("RC deleted successfully!")
-                        removeEmptyParents(stored.parentFile)
-                    } else {
-                        logger.error("RC partially deleted: $stored")
-                    }
-                }
-            }
-    }
 
     private fun removeEmptyParents(from: File?) {
         val sourceRoot = directoryProvider.internalSourceRCDirectory.canonicalFile
@@ -71,13 +43,32 @@ class DeleteResourceContainer(
     }
 
     /**
-     * Removes the source edition stored at [rcFile]; see [deleteRx]. Once started it runs to the
-     * end, as it did when callers blocked on it: cancelled between the database delete and the file
-     * delete, it would leave the edition's files behind with no rows.
+     * Removes the source edition stored at [rcFile]: its database rows, then its files. Only that
+     * edition is removed, even when others of the same source share its version label or folder.
+     * Folders it leaves empty are removed too, up to the source directory.
+     *
+     * Once started it runs to the end, as it did when callers blocked on it: cancelled between the
+     * database delete and the file delete, it would leave the edition's files behind with no rows.
      */
     suspend fun delete(rcFile: File): DeleteResult = withContext(Dispatchers.IO + NonCancellable) {
-        // The container is closed before its files are deleted, as it was when this returned a Single.
-        val deletion = ResourceContainer.load(rcFile).use { deleteRx(it) }
-        deletion.await()
+        // Closed before anything is deleted, as before: the removal reads only its location.
+        val resourceContainer = ResourceContainer.load(rcFile).apply { close() }
+        val stored = resourceContainer.file
+        val result = try {
+            resourceContainerRepository.removeResourceContainer(resourceContainer)
+        } catch (e: Throwable) {
+            logger.error("Error when trying to delete rc: $stored.")
+            throw e
+        }
+        if (result == DeleteResult.SUCCESS) {
+            logger.info("Deleting RC: $stored")
+            if (stored.deleteRecursively()) {
+                logger.info("RC deleted successfully!")
+                removeEmptyParents(stored.parentFile)
+            } else {
+                logger.error("RC partially deleted: $stored")
+            }
+        }
+        result
     }
 }

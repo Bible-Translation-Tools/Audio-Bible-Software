@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.domain.project.exporter.resourcecontainer
 
-import io.reactivex.Completable
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Contributor
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
@@ -78,11 +77,11 @@ abstract class RCProjectExporter(
         }
     }
 
-    protected fun compileCompletedChapters(
+    protected suspend fun compileCompletedChapters(
         workbook: Workbook,
         resourceMetadata: ResourceMetadata,
         projectFilesAccessor: ProjectFilesAccessor
-    ): Completable {
+    ) {
 //        return filterChaptersReadyToCompile(workbook.target.chapters)
 //            .flatMapCompletable { chapter ->
 //                // compile the chapter

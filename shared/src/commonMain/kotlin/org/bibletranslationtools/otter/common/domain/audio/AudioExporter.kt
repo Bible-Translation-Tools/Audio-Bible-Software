@@ -18,16 +18,14 @@
  */
 package org.bibletranslationtools.otter.common.domain.audio
 
-import io.reactivex.Completable
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioCue
 import org.bibletranslationtools.otter.common.data.primitives.Contributor
 import org.bibletranslationtools.otter.common.data.primitives.License
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 
 const val WAV_TO_MP3_COMPRESSED_RATE = 10 // converting from wav to mp3 yields ~10x smaller file size
 
@@ -47,43 +45,35 @@ class AudioExporter(
         outputPath: File,
         metadata: ExportMetadata
     ) {
-        withContext(Dispatchers.IO) { exportMp3Rx(wavAudio, outputPath, metadata).await() }
-    }
-
-    private fun exportMp3Rx(
-        wavAudio: File,
-        outputPath: File,
-        metadata: ExportMetadata
-    ): Completable {
-        val mp3File = if (outputPath.isDirectory) {
-            File(outputPath, wavAudio.nameWithoutExtension + ".mp3")
-        } else {
-            outputPath
+        withContext(Dispatchers.IO) {
+            val mp3File = if (outputPath.isDirectory) {
+                File(outputPath, wavAudio.nameWithoutExtension + ".mp3")
+            } else {
+                outputPath
+            }
+            audioConverter.wavToMp3(wavAudio, mp3File)
+            updateMetadata(mp3File, metadata)
         }
-
-        return Completable.fromAction { audioConverter.wavToMp3(wavAudio, mp3File) }
-            .subscribeOn(Schedulers.io())
-            .andThen(updateMetadata(mp3File, metadata))
     }
 
     private fun updateMetadata(
         file: File,
         metadata: ExportMetadata
-    ): Completable {
-        return Completable
-            .fromAction {
-                val oratureAudioFile = OratureAudioFile(file)
-                oratureAudioFile.metadata.setArtists(metadata.contributors.map { it.name })
-                metadata.license?.url?.let {
-                    oratureAudioFile.metadata.setLegalInformationUrl(it)
-                }
-                oratureAudioFile.importCues(metadata.markers)
-                oratureAudioFile.update()
+    ) {
+        try {
+            val oratureAudioFile = OratureAudioFile(file)
+            oratureAudioFile.metadata.setArtists(metadata.contributors.map { it.name })
+            metadata.license?.url?.let {
+                oratureAudioFile.metadata.setLegalInformationUrl(it)
             }
-            .subscribeOn(Schedulers.io())
-            .doOnError {
-                logger.error("Error while updating output file metadata.", it)
-            }
+            oratureAudioFile.importCues(metadata.markers)
+            oratureAudioFile.update()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error("Error while updating output file metadata.", e)
+            throw e
+        }
     }
 
     data class ExportMetadata(
