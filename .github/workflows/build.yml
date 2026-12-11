@@ -99,8 +99,13 @@ jobs:
       # The recorder's UI tests drive the whole app in a real Compose window. Split out of
       # desktopTest for the same reason as the integration tier: about 2 minutes, and they would
       # otherwise dominate the everyday unit-test loop.
+      #
+      # The harness opens a real window (java.awt.headless=false), and the runner has no
+      # display, so a fresh test JVM fails in X11GraphicsEnvironment. xvfb-run gives it a
+      # virtual one. Inside desktopTest this was hidden: an earlier test in the same JVM had
+      # usually started AWT headless already.
       - name: Recorder UI tests
-        run: ./gradlew :app-recorder:uiTest
+        run: xvfb-run -a ./gradlew :app-recorder:uiTest
 
       - name: Upload test reports
         if: always()
