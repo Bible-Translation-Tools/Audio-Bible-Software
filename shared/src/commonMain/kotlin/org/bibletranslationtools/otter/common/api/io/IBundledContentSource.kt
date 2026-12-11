@@ -42,11 +42,11 @@ interface IBundledContentSource {
     suspend fun read(path: String): ByteArray
 
     /**
-     * Blocking [read], for the synchronous and RxJava call sites that cannot suspend.
+     * Blocking [read], for the synchronous call sites that cannot suspend.
      *
      * The blocking bridge lives here, in the adapter's contract, rather than as a
-     * `runBlocking` scattered through the use cases. It should disappear once the Rx call
-     * sites in `initialization/` and `domain/project/` become suspending.
+     * `runBlocking` scattered through the use cases. It should disappear once its callers in
+     * `domain/project/` become suspending.
      */
     fun readBlocking(path: String): ByteArray
 }

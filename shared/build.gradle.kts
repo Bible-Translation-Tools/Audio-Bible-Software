@@ -50,8 +50,6 @@ kotlin {
     }
 
     // Backend library versions (moved verbatim from the recorder app during the split).
-    val rxkotlinVer = "2.4.0"
-    val rxrelayVer = "2.1.0"
     val kotlinVer = "1.9.23"
     val retrofitVer = "2.9.0"
     val kotlinresourcecontainerVer = "0.12.0"
@@ -87,13 +85,6 @@ kotlin {
                 api(compose.components.resources)
 
                 api(libs.kotlinx.coroutines.core)
-                api(libs.kotlinx.coroutines.rx2)
-
-                // The entity layer's public API is RxRelay-shaped (AssociatedAudio.takes/selected),
-                // so both apps see Rx whether they want to or not. Demoting these means fixing
-                // that first.
-                api("io.reactivex.rxjava2:rxkotlin:$rxkotlinVer")
-                api("com.jakewharton.rxrelay2:rxrelay:$rxrelayVer")
 
                 api("org.slf4j:slf4j-api:$slf4jApiVer")
                 api(libs.koin.core)

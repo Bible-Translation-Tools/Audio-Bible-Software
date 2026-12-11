@@ -164,8 +164,8 @@ class OratureBoundaryTest {
     }
 
     /**
-     * Main code reaches RxJava only where :shared still makes it. This checks imports, so a call on
-     * an Rx type that needs no import (a `blockingGet()` on a repository's result) is not caught.
+     * RxJava is gone from the build, so this holds absolutely. It catches an import that comes back
+     * with the dependency.
      */
     @Test
     fun `main code does not use RxJava`() {
@@ -176,9 +176,8 @@ class OratureBoundaryTest {
 
         assertRatchet(
             rule = "Main code must not import RxJava, RxRelay or the Rx coroutine bridge.",
-            why = "Call the suspend APIs :shared offers instead. The Android error handler goes when the " +
-                "dependency does.",
-            expected = setOf("orature/OratureApplication.kt"),
+            why = "Call the suspend APIs :shared offers instead.",
+            expected = emptySet(),
             actual = violations
         )
     }
