@@ -18,10 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.domain.project.importer
 
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.ImportResult
@@ -29,6 +26,7 @@ import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository
 import java.io.File
 import java.io.InputStream
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * An importer for Resource Container project format.
@@ -45,45 +43,44 @@ abstract class RCImporter(
         callback: ProjectImporterCallback?,
         options: ImportOptions?
     ): ImportResult = withContext(Dispatchers.IO) {
-        importRx(file, callback, options).await()
+        importInChain(file, callback, options)
     }
 
-    /** The importer's Rx body, which the chain calls directly. */
-    protected abstract fun importRx(
+    /** This importer's own step, which the chain calls directly. */
+    protected abstract suspend fun importInChain(
         file: File,
         callback: ProjectImporterCallback?,
         options: ImportOptions?
-    ): Single<ImportResult>
+    ): ImportResult
 
-    protected fun passToNextImporter(
+    protected suspend fun passToNextImporter(
         file: File,
         callback: ProjectImporterCallback?,
         options: ImportOptions?
-    ): Single<ImportResult> {
-        return next?.importRx(file, callback, options)
-            ?: Single.just(ImportResult.FAILED)
+    ): ImportResult {
+        return next?.importInChain(file, callback, options)
+            ?: ImportResult.FAILED
     }
 
-    protected fun importAsStream(filename: String, stream: InputStream): Single<ImportResult> {
+    protected suspend fun importAsStream(filename: String, stream: InputStream): ImportResult {
         val outFile = directoryProvider.createTempFile(filename, ".zip")
 
-        return Single
-            .fromCallable {
+        return withContext(Dispatchers.IO) {
+            try {
                 outFile.outputStream().use { ofs ->
                     stream.copyTo(ofs)
                 }
-            }
-            .flatMap {
-                importRx(outFile, null, null)
-            }
-            .doOnError { e ->
+                importInChain(outFile, null, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
                 logger.error("Error in import, filename: $filename", e)
-            }
-            .doFinally {
+                throw e
+            } finally {
                 stream.close()
                 outFile.delete()
             }
-            .subscribeOn(Schedulers.io())
+        }
     }
 
     fun setNext(next: RCImporter) {

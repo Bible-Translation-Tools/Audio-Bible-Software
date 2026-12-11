@@ -68,6 +68,7 @@ import org.bibletranslationtools.shared.di.koin.sharedCommonModules
 import org.koin.core.Koin
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.koin.core.module.Module
 import org.koin.dsl.module
 import java.io.File
 import java.util.zip.ZipEntry
@@ -782,8 +783,10 @@ class IntegrationEnvironment private constructor(
          * Builds an environment over a fresh temp directory. The database bootstraps itself:
          * SQLDelight creates the schema from the `.sq` files when the file does not exist, then
          * applies migrations.
+         *
+         * [overrides] replaces definitions of the app's graph, for a test that needs a part to fail.
          */
-        fun create(): IntegrationEnvironment {
+        fun create(overrides: Module? = null): IntegrationEnvironment {
             val tempRoot = File.createTempFile("orature-integration", "").let {
                 it.delete()
                 it.mkdirs()
@@ -800,7 +803,7 @@ class IntegrationEnvironment private constructor(
                 modules(
                     sharedCommonModules + appDatabaseModule + module {
                         single<IDirectoryProvider> { provider }
-                    }
+                    } + listOfNotNull(overrides)
                 )
             }.koin
 
@@ -844,7 +847,7 @@ class IntegrationEnvironment private constructor(
             return file
         }
 
-        private fun rcResourceFile(rcFile: String): File {
+        fun rcResourceFile(rcFile: String): File {
             val url = IntegrationEnvironment::class.java.classLoader
                 .getResource("resource-containers/$rcFile")
             assertNotNull(

@@ -20,10 +20,6 @@ package org.bibletranslationtools.otter.common.domain.project.importer
 
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionOrder
 import java.util.UUID
-import io.reactivex.Maybe
-import io.reactivex.Observable
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import org.bibletranslationtools.otter.common.api.io.zip.IFileReader
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
@@ -47,11 +43,15 @@ import org.bibletranslationtools.otter.common.domain.collections.UpgradeBookEdit
 import org.bibletranslationtools.otter.common.domain.project.BackupEditionRecord
 import org.bibletranslationtools.otter.common.domain.project.BackupEditions
 import org.bibletranslationtools.otter.common.domain.project.BackupHeldChapter
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.rx2.rxSingle
-import kotlinx.coroutines.rx2.rxCompletable
-import io.reactivex.Completable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 import org.bibletranslationtools.otter.common.domain.content.ConcatenateAudio
 import org.bibletranslationtools.otter.common.domain.content.FileNamer
 import org.bibletranslationtools.otter.common.domain.content.FileNamer.Companion.takeFilenamePattern
@@ -85,9 +85,6 @@ import kotlinx.serialization.SerializationException
 import org.bibletranslationtools.otter.common.OTTER_JSON
 import org.bibletranslationtools.otter.common.data.CHUNKIFICATION
 import org.bibletranslationtools.otter.common.domain.project.TAKE_CHECKING
-import org.bibletranslationtools.otter.common.utils.portCompletable
-import org.bibletranslationtools.otter.common.utils.portObservable
-import org.bibletranslationtools.otter.common.utils.portSingle
 
 class OngoingProjectImporter(
     private val directoryProvider: IDirectoryProvider,
@@ -128,11 +125,11 @@ class OngoingProjectImporter(
     /** The book (target collection) of the project already here, whose workbook the import closes. */
     private var existingProjectBookId: Int? = null
 
-    override fun importRx(
+    override suspend fun importInChain(
         file: File,
         callback: ProjectImporterCallback?,
         options: ImportOptions?
-    ): Single<ImportResult> {
+    ): ImportResult {
         val isOngoingProject = isResumableProject(file)
         if (!isOngoingProject) {
             return super.passToNextImporter(file, callback, options)
@@ -151,34 +148,42 @@ class OngoingProjectImporter(
         takesPlacedThisImport.clear()
         contentCache.clear()
 
-        // The check runs as a coroutine because it closes the project's open workbook, which
-        // suspends; the import itself goes back to an Rx io thread, as before.
-        return rxSingle(Dispatchers.IO) { projectExists(file) }
-            .observeOn(Schedulers.io())
-            .doOnError {
-                logger.error("Error while checking whether project already exists.", it)
-            }
-            .flatMap { exists ->
+        return withContext(Dispatchers.IO) {
+            val result = try {
+                val exists = try {
+                    projectExists(file)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    logger.error("Error while checking whether project already exists.", e)
+                    throw e
+                }
                 // A book already here is merged, never replaced, so there is nothing to ask: every
                 // recording comes in as a new take (see insertTake), and the callback is told how
                 // many were added.
                 takesInChapterFilter = fetchTakesInRC(file)
 
-                importResumableProject(file, callback).doOnSuccess { result ->
+                importResumableProject(file, callback).also { result ->
                     if (result == ImportResult.SUCCESS) {
                         callback?.onNotifyTakesImported(merged = exists, added = takesAdded, alreadyThere = takesFoundAlreadyThere.size)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Whether the merge finished or failed, a copy of the project opened while it ran
+                // was built from a half-merged project: close it, so the next open reads what was
+                // merged.
+                closeMergedProject()
+                throw e
             }
-            // Whether the merge finished or failed, a copy of the project opened while it ran was
-            // built from a half-merged project: close it, so the next open reads what was merged.
-            .flatMap { result -> closeMergedProject().toSingleDefault(result) }
-            .onErrorResumeNext { e: Throwable -> closeMergedProject().andThen(Single.error(e)) }
-            .subscribeOn(Schedulers.io())
+            closeMergedProject()
+            result
+        }
     }
 
     /** Closes the workbook of the project the backup was merged into, if one was opened meanwhile. */
-    private fun closeMergedProject(): Completable = rxCompletable(Dispatchers.IO) {
+    private suspend fun closeMergedProject() {
         existingProjectBookId?.let { workbookRepository.closeOpenWorkbook(it) }
     }
 
@@ -247,75 +252,76 @@ class OngoingProjectImporter(
         }
     }
 
-    private fun importResumableProject(
+    private suspend fun importResumableProject(
         resourceContainer: File,
         callback: ProjectImporterCallback?
-    ): Single<ImportResult> {
-        return Single.fromCallable {
-            try {
-                val manifest: Manifest = ResourceContainer.load(resourceContainer).use { it.manifest }
-                val manifestSources = manifest.dublinCore.source.toSet()
-                val manifestProject = try {
-                    manifest.projects.single()
-                } catch (t: Throwable) {
-                    logger.error("In-progress import must have 1 project, but this has {}", manifest.projects.count())
-                    throw ImportException(ImportResult.INVALID_RC)
-                }
-
-                callback?.onNotifyProgress(
-                    localizeKey = "loadingSomething",
-                    message = "${manifest.dublinCore.language.identifier}_${manifestProject.identifier}",
-                    percent = 10.0
-                )
-                directoryProvider.newFileReader(resourceContainer).use { fileReader ->
-                    val editionRecord = backupEditions.read(fileReader)
-                        ?.takeIf { it.book == manifestProject.identifier }
-                    try {
-                        callback?.onNotifyProgress(localizeKey = "importingSource", percent = 25.0)
-                        // Import Sources even if existing source exists in order to potentially merge source audio.
-                        // Each is its own edition, beside any other edition of it already here.
-                        importSources(fileReader)
-                        importSources(fileReader, RcConstants.OWN_SOURCE_DIR)
-                    } catch (e: ImportException) {
-                        logger.error("Error importing source of resumable project", e)
-                    }
-                    // Merging into a project already here keeps it on its edition. Otherwise the
-                    // project attaches to the edition it was backed up from (S11-Q3).
-                    val sourceCollection = existingProjectSource
-                        ?: backedUpSourceCollection(editionRecord, manifestSources, manifestProject, fileReader)
-
-                    val metadata = portSingle { languageRepository
-                        .getBySlug(manifest.dublinCore.language.identifier) }
-                        .map { language ->
-                            manifest.dublinCore.mapToMetadata(resourceContainer, language)
-                        }
-                        .blockingGet()
-
-                    val derived = importResumableProject(
-                        fileReader, metadata, manifestProject, sourceCollection, callback,
-                        heldBack = editionRecord.takeIf { existingProjectSource == null }?.heldBack.orEmpty()
-                    )
-                    val workbookDescriptor = portSingle { workbookDescriptorRepository.getAll() }.blockingGet().firstOrNull {
-                        it.targetCollection.id == derived.id && it.sourceCollection.id == sourceCollection.id
-                    }
-                    callback?.onNotifySuccess(
-                        manifest.dublinCore.language.title,
-                        manifestProject.title,
-                        workbookDescriptor
-                    )
-                }
-
-                ImportResult.SUCCESS
-            } catch (e: ImportException) {
-                e.result
-            } catch (e: Exception) {
-                logger.error("Failed to import in-progress project", e)
-                ImportResult.FAILED
+    ): ImportResult {
+        return try {
+            val manifest: Manifest = ResourceContainer.load(resourceContainer).use { it.manifest }
+            val manifestSources = manifest.dublinCore.source.toSet()
+            val manifestProject = try {
+                manifest.projects.single()
+            } catch (t: Throwable) {
+                logger.error("In-progress import must have 1 project, but this has {}", manifest.projects.count())
+                throw ImportException(ImportResult.INVALID_RC)
             }
+
+            callback?.onNotifyProgress(
+                localizeKey = "loadingSomething",
+                message = "${manifest.dublinCore.language.identifier}_${manifestProject.identifier}",
+                percent = 10.0
+            )
+            directoryProvider.newFileReader(resourceContainer).use { fileReader ->
+                val editionRecord = backupEditions.read(fileReader)
+                    ?.takeIf { it.book == manifestProject.identifier }
+                try {
+                    callback?.onNotifyProgress(localizeKey = "importingSource", percent = 25.0)
+                    // Import Sources even if existing source exists in order to potentially merge source audio.
+                    // Each is its own edition, beside any other edition of it already here.
+                    importSources(fileReader)
+                    importSources(fileReader, RcConstants.OWN_SOURCE_DIR)
+                } catch (e: ImportException) {
+                    // Unreachable today: the source importers turn an ImportException into a
+                    // result. (Through blockingGet it once arrived wrapped, and failed the import.)
+                    logger.error("Error importing source of resumable project", e)
+                }
+                // Merging into a project already here keeps it on its edition. Otherwise the
+                // project attaches to the edition it was backed up from (S11-Q3).
+                val sourceCollection = existingProjectSource
+                    ?: backedUpSourceCollection(editionRecord, manifestSources, manifestProject, fileReader)
+
+                val metadata = languageRepository
+                    .getBySlug(manifest.dublinCore.language.identifier)
+                    .let { language ->
+                        manifest.dublinCore.mapToMetadata(resourceContainer, language)
+                    }
+
+                val derived = importResumableProject(
+                    fileReader, metadata, manifestProject, sourceCollection, callback,
+                    heldBack = editionRecord.takeIf { existingProjectSource == null }?.heldBack.orEmpty()
+                )
+                val workbookDescriptor = workbookDescriptorRepository.getAll().firstOrNull {
+                    it.targetCollection.id == derived.id && it.sourceCollection.id == sourceCollection.id
+                }
+                callback?.onNotifySuccess(
+                    manifest.dublinCore.language.title,
+                    manifestProject.title,
+                    workbookDescriptor
+                )
+            }
+
+            ImportResult.SUCCESS
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ImportException) {
+            e.result
+        } catch (e: Exception) {
+            logger.error("Failed to import in-progress project", e)
+            ImportResult.FAILED
         }
     }
 
-    private fun importResumableProject(
+    private suspend fun importResumableProject(
         fileReader: IFileReader,
         metadata: ResourceMetadata,
         manifestProject: Project,
@@ -386,7 +392,18 @@ class OngoingProjectImporter(
         }
 
         translation.modifiedTs = LocalDateTime.now()
-        portCompletable { languageRepository.updateTranslation(translation) }.subscribe()
+        // Today's outcome, kept by the coroutine migration: this write is not waited for, so it may
+        // finish after the import reports its result, and a failure doesn't fail the import. (A
+        // subscribe() with no error handler sent it to the global Rx error handler.)
+        detachedWrites.launch {
+            try {
+                languageRepository.updateTranslation(translation)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logger.error("Error in updating translation", e)
+            }
+        }
         resetChaptersWithoutTakes(fileReader, derivedProject, projectMode)
 
         callback?.onNotifyProgress(localizeKey = "finishingUp", percent = 99.0)
@@ -442,7 +459,7 @@ class OngoingProjectImporter(
         }
     }
 
-    private fun importChunks(project: Collection, accessor: ProjectFilesAccessor, fileReader: IFileReader) {
+    private suspend fun importChunks(project: Collection, accessor: ProjectFilesAccessor, fileReader: IFileReader) {
         accessor.copyChunkFile(fileReader)
 
         val chunkFileExists = fileReader.exists(RcConstants.CHUNKS_FILE)
@@ -459,12 +476,12 @@ class OngoingProjectImporter(
             Chunkification()
         }
 
-        val chapters = portSingle { collectionRepository.getChildren(project) }.blockingGet()
+        val chapters = collectionRepository.getChildren(project)
         chapters.forEach { chapter ->
             if (chunks.containsKey(chapter.sort)) {
                 val contents = chunks[chapter.sort] ?: listOf()
-                portCompletable { contentRepository.deleteForCollection(chapter) }.blockingAwait()
-                portSingle { contentRepository.insertForCollection(contents, chapter) }.blockingGet()
+                contentRepository.deleteForCollection(chapter)
+                contentRepository.insertForCollection(contents, chapter)
             }
         }
     }
@@ -473,12 +490,12 @@ class OngoingProjectImporter(
      * Populates all contents under the filtered chapters as verse-by-verse.
      * This method is used when importing projects from Orature 1
      */
-    private fun deriveChapterContentFromVerses(
+    private suspend fun deriveChapterContentFromVerses(
         project: Collection,
         projectAccessor: ProjectFilesAccessor
     ) {
         val filteredChapters = takesInChapterFilter?.values?.distinct()
-        portSingle { collectionRepository.getChildren(project) }.blockingGet()
+        collectionRepository.getChildren(project)
             .filter { filteredChapters == null || it.sort in filteredChapters }
             .forEach { chapter ->
                 val contents = projectAccessor.getChapterContent(project.slug, chapter.sort)
@@ -487,23 +504,25 @@ class OngoingProjectImporter(
                         content.draftNumber = 1
                         content
                     }
-                portCompletable { contentRepository.deleteForCollection(chapter, ContentType.TEXT) }
-                    .andThen(
-                        portSingle { contentRepository.getByCollection(chapter) }
-                    )
-                    .flattenAsObservable { it }
-                    .flatMapCompletable { content ->
-                        portCompletable { takeRepository.deleteForContent(content) }
+                // Today's outcome, kept by the coroutine migration: a failure stops this chapter
+                // and is dropped, as Completable.blockingGet() dropped it.
+                try {
+                    contentRepository.deleteForCollection(chapter, ContentType.TEXT)
+                    // In parallel, as flatMapCompletable ran them.
+                    coroutineScope {
+                        contentRepository.getByCollection(chapter)
+                            .map { content -> async { takeRepository.deleteForContent(content) } }
+                            .awaitAll()
                     }
-                    .andThen(
-                        portSingle { contentRepository.insertForCollection(contents, chapter) } // derive contents
-                    )
-                    .ignoreElement()
-                    .blockingGet()
+                    contentRepository.insertForCollection(contents, chapter) // derive contents
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                }
             }
     }
 
-    private fun resetChaptersWithoutTakes(fileReader: IFileReader, derivedProject: Collection, mode: ProjectMode) {
+    private suspend fun resetChaptersWithoutTakes(fileReader: IFileReader, derivedProject: Collection, mode: ProjectMode) {
         if (mode != ProjectMode.TRANSLATION) {
             return
         }
@@ -522,11 +541,20 @@ class OngoingProjectImporter(
                 listOf()
             }
         }
-        val chaptersNotStarted = portSingle { collectionRepository
-            .collectionsWithoutTakes(derivedProject) }.blockingGet()
+        val chaptersNotStarted = collectionRepository
+            .collectionsWithoutTakes(derivedProject)
             .filterNot { chapterStarted.contains(it.sort) }
 
-        chaptersNotStarted.forEach { portCompletable { contentRepository.deleteForCollection(it) }.blockingGet() }
+        chaptersNotStarted.forEach {
+            // Today's outcome, kept by the coroutine migration: a failed delete is dropped, as
+            // Completable.blockingGet() dropped it, and the next chapter is still reset.
+            try {
+                contentRepository.deleteForCollection(it)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun importContributorInfo(
@@ -541,7 +569,7 @@ class OngoingProjectImporter(
         }
     }
 
-    private fun importTakes(
+    private suspend fun importTakes(
         fileReader: IFileReader,
         project: Collection,
         manifestProject: Project,
@@ -645,7 +673,7 @@ class OngoingProjectImporter(
      * one's own backup, or a backup holding the same take in both of its take folders); the
      * existing take is selected instead if the import selects it.
      */
-    private fun insertTake(
+    private suspend fun insertTake(
         staged: File,
         stagedRoot: File,
         projectAudioDir: File,
@@ -674,7 +702,7 @@ class OngoingProjectImporter(
         val landing = projectAudioDir.resolve(importedPath)
         val isSelected = importedPath in selectedTakes ||
             landing.path in migratedSelectedTakes || landing.absolutePath in migratedSelectedTakes
-        val existing = portSingle { takeRepository.getByContent(chunk, includeDeleted = true) }.blockingGet()
+        val existing = takeRepository.getByContent(chunk, includeDeleted = true)
 
         val checksum = computeFileChecksum(staged)
         existing.firstOrNull { it.path.exists() && computeFileChecksum(it.path) == checksum }?.let { same ->
@@ -684,7 +712,7 @@ class OngoingProjectImporter(
             if (same.id !in takesPlacedThisImport) takesFoundAlreadyThere += same.id
             if (isSelected && same.deleted == null) {
                 chunk.selectedTake = same
-                portCompletable { contentRepository.update(chunk) }.blockingAwait()
+                contentRepository.update(chunk)
             }
             return
         }
@@ -719,14 +747,14 @@ class OngoingProjectImporter(
             checkingStatus?.checksum,
             listOf()
         )
-        val insertedId = portSingle { takeRepository.insertForContent(take, chunk) }.blockingGet()
+        val insertedId = takeRepository.insertForContent(take, chunk)
         take.id = insertedId
         takesPlacedThisImport += insertedId
         takesAdded++
 
         if (isSelected) {
             chunk.selectedTake = take
-            portCompletable { contentRepository.update(chunk) }.blockingAwait()
+            contentRepository.update(chunk)
 
             val isNarrationMigration = projectMode == ProjectMode.NARRATION && projectAppVersion == ProjectAppVersion.ONE
             // store verse take of incomplete chapter narration to compile later
@@ -761,28 +789,28 @@ class OngoingProjectImporter(
         return destination
     }
 
-    private fun createDerivedProjects(
+    private suspend fun createDerivedProjects(
         language: Language,
         sourceCollection: Collection,
         mode: ProjectMode,
         verseByVerse: Boolean
     ): Collection {
-        // Bridged until this importer is rewritten as suspend code.
-        val project = rxSingle(Dispatchers.IO) {
+        val project = try {
             createProjectUseCase.create(sourceCollection, language, mode, deriveProjectFromVerses = verseByVerse)
-        }.doOnError {
-            logger.error("Error while deriving project(s) during import", it)
-        }.blockingGet()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error("Error while deriving project(s) during import", e)
+            throw e
+        }
 
         // populate all books when importing a project, from the edition the project is on
-        rxCompletable(Dispatchers.IO) {
-            createProjectUseCase.createAllBooks(
-                sourceCollection.resourceContainer!!.language,
-                language,
-                mode,
-                edition = sourceCollection.resourceContainer
-            )
-        }.blockingAwait()
+        createProjectUseCase.createAllBooks(
+            sourceCollection.resourceContainer!!.language,
+            language,
+            mode,
+            edition = sourceCollection.resourceContainer
+        )
 
         return project
     }
@@ -799,27 +827,25 @@ class OngoingProjectImporter(
      * the edition embedded in it; and failing both, the installed edition with the version label its
      * manifest names, or the newest, which is logged (S11-Q4).
      */
-    private fun backedUpSourceCollection(
+    private suspend fun backedUpSourceCollection(
         record: BackupEditionRecord?,
         manifestSources: Set<Source>,
         manifestProject: Project,
         fileReader: IFileReader
     ): Collection {
-        val edition = runBlocking {
-            record?.let { backupEditions.findInstalled(it.edition) }
-                ?: embeddedEdition(fileReader, manifestSources)
-                ?: manifestSources.firstNotNullOfOrNull { source ->
-                    backupEditions.closestInstalled(source.language, source.identifier, source.version)?.also {
-                        logger.warn(
-                            "Restoring ${manifestProject.identifier}: the backup doesn't say which edition of " +
-                                "${source.language}_${source.identifier} it used (its manifest says version " +
-                                "${source.version}), so it is attached to v${it.version}, issued ${it.issued}"
-                        )
-                    }
+        val edition = record?.let { backupEditions.findInstalled(it.edition) }
+            ?: embeddedEdition(fileReader, manifestSources)
+            ?: manifestSources.firstNotNullOfOrNull { source ->
+                backupEditions.closestInstalled(source.language, source.identifier, source.version)?.also {
+                    logger.warn(
+                        "Restoring ${manifestProject.identifier}: the backup doesn't say which edition of " +
+                            "${source.language}_${source.identifier} it used (its manifest says version " +
+                            "${source.version}), so it is attached to v${it.version}, issued ${it.issued}"
+                    )
                 }
-        }
+            }
         val sourceCollection = edition?.let { found ->
-            portSingle { collectionRepository.getSourceProjects() }.blockingGet()
+            collectionRepository.getSourceProjects()
                 .firstOrNull { it.resourceContainer?.id == found.id && it.slug == manifestProject.identifier }
         }
         if (sourceCollection == null) {
@@ -882,6 +908,8 @@ class OngoingProjectImporter(
                 val fingerprint = editionFingerprinter.fingerprint(file)
                 backupEditions.findInstalled(dublinCore.language.identifier, dublinCore.identifier, fingerprint)
                     ?.let { return it }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logger.error("Could not identify the embedded source $path", e)
             } finally {
@@ -896,24 +924,22 @@ class OngoingProjectImporter(
      * before their takes are imported onto them. A chapter whose edition can't be found keeps the
      * book's edition, and its takes are matched to that edition's verses by number.
      */
-    private fun restoreHeldChapters(project: Collection, heldBack: List<BackupHeldChapter>) {
+    private suspend fun restoreHeldChapters(project: Collection, heldBack: List<BackupHeldChapter>) {
         if (heldBack.isEmpty()) return
-        runBlocking {
-            val editions = heldBack.mapNotNull { held ->
-                backupEditions.findInstalled(held.edition)?.let { held.chapter to it }
-                    ?: null.also {
-                        logger.warn(
-                            "Restoring ${project.slug} chapter ${held.chapter}: its edition " +
-                                "${held.edition.language}_${held.edition.identifier} v${held.edition.version} " +
-                                "isn't installed, so it takes the book's edition"
-                        )
-                    }
-            }.toMap()
-            upgradeBookEdition.holdChapters(project.id, editions)
-        }
+        val editions = heldBack.mapNotNull { held ->
+            backupEditions.findInstalled(held.edition)?.let { held.chapter to it }
+                ?: null.also {
+                    logger.warn(
+                        "Restoring ${project.slug} chapter ${held.chapter}: its edition " +
+                            "${held.edition.language}_${held.edition.identifier} v${held.edition.version} " +
+                            "isn't installed, so it takes the book's edition"
+                    )
+                }
+        }.toMap()
+        upgradeBookEdition.holdChapters(project.id, editions)
     }
 
-    private fun importSources(fileReader: IFileReader, directory: String = RcConstants.SOURCE_DIR) {
+    private suspend fun importSources(fileReader: IFileReader, directory: String = RcConstants.SOURCE_DIR) {
         if (directory != RcConstants.SOURCE_DIR && !fileReader.exists(directory)) return
         val sourceFiles: Sequence<String> = fileReader
             .list(directory)
@@ -923,6 +949,7 @@ class OngoingProjectImporter(
             }
 
         val firstTry: Map<String, ImportResult> = sourceFiles
+            .toList()
             .map { importSource(it, fileReader) }
             .toMap()
 
@@ -934,70 +961,74 @@ class OngoingProjectImporter(
         }
     }
 
-    private fun importSource(fileInZip: String, fileReader: IFileReader): Pair<String, ImportResult> {
+    private suspend fun importSource(fileInZip: String, fileReader: IFileReader): Pair<String, ImportResult> {
         val name = File(fileInZip).nameWithoutExtension
         val result = importAsStream(name, fileReader.stream(fileInZip))
-            .blockingGet()
         logger.debug("Import source resource container {} result {}", name, result)
         return fileInZip to result
     }
 
-    private fun createTranslation(sourceLanguage: Language, targetLanguage: Language): Translation {
+    private suspend fun createTranslation(sourceLanguage: Language, targetLanguage: Language): Translation {
         val translation = Translation(sourceLanguage, targetLanguage, LocalDateTime.now())
-        val id = portSingle { languageRepository
-            .insertTranslation(translation) }
-            .doOnError { e ->
-                logger.error("Error in inserting translation", e)
-            }
-            .onErrorReturnItem(0)
-            .blockingGet()
+        // Today's outcome, kept by the coroutine migration: a failed insert gives the translation
+        // id 0, as onErrorReturnItem(0) did.
+        val id = try {
+            languageRepository.insertTranslation(translation)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error("Error in inserting translation", e)
+            0
+        }
         translation.id = id
         return translation
     }
 
-    private fun getContent(sig: ContentSignature, project: Collection, metadata: ResourceMetadata): Content? {
-        return contentCache.computeIfAbsent(sig) { (chapter, verse, sort, type) ->
-            val collection: Observable<Collection> = portSingle { collectionRepository
-                .getChildren(project) }
-                .flattenAsObservable { it }
-                .filter { chapterCollection ->
-                    chapterCollection.slug.endsWith("_$chapter")
-                }
-
-            val metaOrHelpStartVerse = when (type) {
-                ContentType.META -> 1
-                else -> 0
-            }
-
-            val isHelpVerse = metadata.type == ContainerType.Help && verse != null
-
-            val content: Maybe<Content> = collection
-                .flatMap {
-                    portSingle { contentRepository.getByCollection(it) }.flattenAsObservable { it }
-                }
-                // If we have help resource chunks, filter to linked TEXT chunks
-                .filter { if (isHelpVerse) it.type == ContentType.TEXT else true }
-                // If we have help resource chunks, fetch resources by linked TEXT chunk
-                // and related resource container
-                .flatMap { if (isHelpVerse) portObservable { resourceRepository.getResources(it, metadata) } else Observable.just(it) }
-                // If type isn't specified in filename, match on TEXT.
-                .filter { content -> content.type == (type ?: ContentType.TEXT) }
-                // If verse number isn't specified in filename, assume chapter helps or meta.
-                .filter { content ->
-                    // start is not unique for chunks, as it refers to verse ranges
-                    val number = when (content.labelKey) {
-                        "chunk" -> content.sort
-                        else -> content.start
-                    }
-                    number == (verse ?: metaOrHelpStartVerse)
-                }
-                // If sort isn't specified in filename,
-                // DON'T filter on it, because we only need it for helps and meta.
-                .filter { content -> sort?.let { content.sort == sort } ?: true }
-                .firstElement()
-
-            content.blockingGet()
+    private suspend fun getContent(sig: ContentSignature, project: Collection, metadata: ResourceMetadata): Content? {
+        contentCache[sig]?.let { return it }
+        val (chapter, verse, sort, type) = sig
+        val metaOrHelpStartVerse = when (type) {
+            ContentType.META -> 1
+            else -> 0
         }
+        val isHelpVerse = metadata.type == ContainerType.Help && verse != null
+
+        fun matches(content: Content): Boolean {
+            // If type isn't specified in filename, match on TEXT.
+            if (content.type != (type ?: ContentType.TEXT)) return false
+            // If verse number isn't specified in filename, assume chapter helps or meta.
+            // start is not unique for chunks, as it refers to verse ranges
+            val number = when (content.labelKey) {
+                "chunk" -> content.sort
+                else -> content.start
+            }
+            if (number != (verse ?: metaOrHelpStartVerse)) return false
+            // If sort isn't specified in filename,
+            // DON'T filter on it, because we only need it for helps and meta.
+            return sort?.let { content.sort == sort } ?: true
+        }
+
+        // The first match, in order, stopping there as firstElement() did.
+        val found = run {
+            collectionRepository.getChildren(project)
+                .filter { chapterCollection -> chapterCollection.slug.endsWith("_$chapter") }
+                .forEach { chapterCollection ->
+                    contentRepository.getByCollection(chapterCollection)
+                        // If we have help resource chunks, filter to linked TEXT chunks
+                        .filter { if (isHelpVerse) it.type == ContentType.TEXT else true }
+                        .forEach { content ->
+                            // If we have help resource chunks, fetch resources by linked TEXT chunk
+                            // and related resource container
+                            val candidates =
+                                if (isHelpVerse) resourceRepository.getResources(content, metadata) else listOf(content)
+                            candidates.firstOrNull(::matches)?.let { return@run it }
+                        }
+                }
+            null
+        }
+        // Not found is not cached, as computeIfAbsent didn't cache a null.
+        if (found != null) contentCache[sig] = found
+        return found
     }
 
     /**
@@ -1005,22 +1036,21 @@ class OngoingProjectImporter(
      * can restore the file as one chapter take. Only call this method if the chapter
      * has not completed/compiled before migrating to Orature 3.x.
      */
-    private fun compileIncompleteChapterNarration(
+    private suspend fun compileIncompleteChapterNarration(
         chapterNumber: Int,
         takeFiles: List<File>,
         project: Collection,
         metadata: ResourceMetadata
     ) {
-         val collections = portSingle { collectionRepository
-            .getChildren(project) }
-            .blockingGet()
+        val collections = collectionRepository
+            .getChildren(project)
 
         val chapterCollection = collections.find {
             collection -> collection.slug.endsWith("_$chapterNumber")
         } ?: return
 
-        val chapterContent = portSingle { contentRepository.getCollectionMetaContent(chapterCollection) }.blockingGet()
-        val chunkCount = portSingle { contentRepository.getByCollection(chapterCollection) }.blockingGet()
+        val chapterContent = contentRepository.getCollectionMetaContent(chapterCollection)
+        val chunkCount = contentRepository.getByCollection(chapterCollection)
             .count { content -> content.type == ContentType.TEXT }
 
         val fileNamer = FileNamer(
@@ -1057,10 +1087,10 @@ class OngoingProjectImporter(
             checksum = null,
             listOf()
         )
-        val insertedId = portSingle { takeRepository.insertForContent(chapterTake, chapterContent) }.blockingGet()
+        val insertedId = takeRepository.insertForContent(chapterTake, chapterContent)
         chapterTake.id = insertedId
         chapterContent.selectedTake = chapterTake
-        portCompletable { contentRepository.update(chapterContent) }.blockingAwait()
+        contentRepository.update(chapterContent)
     }
 
     private fun parseNumbers(filename: String): TakeSignature? {
@@ -1078,6 +1108,12 @@ class OngoingProjectImporter(
     }
 
     private companion object {
+        /**
+         * Where the translation's timestamp is written without being waited for, as a subscribe()
+         * once wrote it. Shared, and never cancelled, as Rx's io scheduler was.
+         */
+        val detachedWrites = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         /** The take number at the end of a take file's name: `_t12.wav`. */
         val TAKE_NUMBER_SUFFIX = Regex("""_t(\d+)(\.[^.]+)$""")
     }
