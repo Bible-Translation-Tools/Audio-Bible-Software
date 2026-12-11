@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,8 @@ class EditionChangeViewModel(
     private val projectBookId: Int,
     private val upgradeBookEdition: UpgradeBookEdition,
     private val appPreferences: IAppPreferences,
-    private val workbookRepository: IWorkbookRepository
+    private val workbookRepository: IWorkbookRepository,
+    private val busyLock: BusyLock = BusyLock()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<EditionChangeState>(EditionChangeState.Loading)
@@ -88,7 +90,7 @@ class EditionChangeViewModel(
     fun apply() {
         val previewing = _state.value as? EditionChangeState.Previewing ?: return
         _state.value = EditionChangeState.Applying(previewing.choice)
-        launchLogged {
+        launchHolding(busyLock) {
             _state.value = try {
                 // The open workbook is this book's under its old source, and its chapters are about
                 // to change underneath it: close it first, so it saves what it has and writes no more.

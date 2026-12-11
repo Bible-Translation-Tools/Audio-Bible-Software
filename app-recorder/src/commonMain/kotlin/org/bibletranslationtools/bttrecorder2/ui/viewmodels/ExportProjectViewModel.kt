@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.vinceglb.filekit.PlatformFile
@@ -68,6 +69,7 @@ import org.bibletranslationtools.otter.common.data.primitives.Collection as Orat
 class ExportProjectViewModel : ViewModel(), KoinComponent {
 
     private val backupExporter: BackupProjectExporter by inject()
+    private val busyLock: BusyLock by inject()
     private val sourceExporter: SourceProjectExporter by inject()
     private val directoryProvider: ITempFileProvider by inject()
     private val workbookRepository: IWorkbookRepository by inject()
@@ -283,7 +285,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
         _exportingWorkbookId.value = descriptor.id
         _exportingRoute.value = descriptor.sourceCollection.id to descriptor.targetCollection.id
 
-        exportJob = launchLogged(Dispatchers.IO) {
+        exportJob = launchHolding(busyLock, Dispatchers.IO) {
             var tempDir: File? = null
             var producedFile: File? = null
             try {
@@ -292,7 +294,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
                     descriptor.targetCollection
                 ) ?: run {
                     _state.value = ExportState.Error(getString(Res.string.export_error_project_not_found))
-                    return@launchLogged
+                    return@launchHolding
                 }
 
                 // Projects created through the in-app wizard never have their
@@ -343,14 +345,14 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
                     // a terminal will also now print the real stack trace via the
                     // slf4j-simple binding.
                     _state.value = ExportState.Error(diagnoseFailure(workbook))
-                    return@launchLogged
+                    return@launchHolding
                 }
 
                 val produced = producedFile ?: tempDir.listFiles()
                     ?.firstOrNull { it.extension.equals("orature", ignoreCase = true) }
                 if (produced == null || !produced.exists()) {
                     _state.value = ExportState.Error(getString(Res.string.export_error_no_file))
-                    return@launchLogged
+                    return@launchHolding
                 }
 
                 withContext(Dispatchers.IO) {

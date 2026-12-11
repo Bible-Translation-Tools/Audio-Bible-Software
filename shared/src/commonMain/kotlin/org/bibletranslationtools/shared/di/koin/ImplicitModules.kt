@@ -1,5 +1,6 @@
 package org.bibletranslationtools.shared.di.koin
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import org.bibletranslationtools.otter.common.domain.narration.PcmTakeTransformer
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeBookEdition
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeProjectEdition
@@ -81,6 +82,8 @@ import org.bibletranslationtools.otter.common.persistence.repositories.mapping.R
 import org.bibletranslationtools.otter.common.persistence.repositories.mapping.TranslationMapper
 
 val implicitCommonModule = module {
+    // Held around operations that show progress; each app's root and desktop window read it.
+    single { BusyLock() }
     single<IWaveFileCreator> { WaveFileCreator() }
 
     // Collections

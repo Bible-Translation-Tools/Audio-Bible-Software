@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.ViewModel
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.path
@@ -80,6 +81,7 @@ class OratureExportProjectViewModel(
 ) : ViewModel(), KoinComponent {
 
     private val openWorkbook: OpenWorkbook by inject()
+    private val busyLock: BusyLock by inject()
     private val audioExporter: AudioProjectExporter by inject()
     private val sourceExporter: SourceProjectExporter by inject()
     private val backupExporter: BackupProjectExporter by inject()
@@ -226,7 +228,7 @@ class OratureExportProjectViewModel(
         val chapters = selectedChapters().takeIf { type != ExportType.BACKUP && it.isNotEmpty() }
         exportedFile = null
         _uiState.value = _uiState.value.copy(progress = 0f, error = null)
-        launchLogged {
+        launchHolding(busyLock) {
             val ok = withContext(Dispatchers.IO) {
                 withTempDir { tempDir ->
                     runCatching {

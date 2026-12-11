@@ -71,6 +71,7 @@ kotlin {
                 implementation(libs.androidx.lifecycle.viewmodel.compose)
                 implementation(libs.androidx.lifecycle.runtime.compose)
                 implementation(libs.androidx.navigation.compose)
+                implementation(libs.compose.ui.backhandler)
             }
         }
 
@@ -79,6 +80,8 @@ kotlin {
                 implementation(libs.kotlin.test.junit)
                 implementation(compose.desktop.currentOs)
                 implementation(compose.uiTest)
+                // BusyGuardTest sends back through the dispatcher; the version Compose already resolves.
+                implementation("androidx.navigationevent:navigationevent:1.0.1")
                 implementation(libs.kotlinx.coroutines.test)
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.koin.test)

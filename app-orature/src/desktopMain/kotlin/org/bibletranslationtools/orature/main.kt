@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,6 +110,7 @@ fun main() {
     }
 
     val navigationLock = koin.get<OratureNavigationLock>()
+    val busyLock = koin.get<BusyLock>()
     val workbookDataStore = koin.get<OratureWorkbookDataStore>()
 
     application {
@@ -146,6 +148,9 @@ fun main() {
                 onCloseRequest = {
                     if (navigationLock.locked.value) {
                         navigationLock.notifyCloseBlocked()
+                    } else if (busyLock.isBusy) {
+                        // An operation that shows progress is still running; it must finish first.
+                        busyLock.notifyCloseBlocked()
                     } else if (!closing) {
                         // Leave the chapter in progress so its rechunk sticks, and close the workbook so
                         // a change being saved finishes (a crash is settled at the next startup
