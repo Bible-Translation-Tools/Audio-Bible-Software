@@ -134,7 +134,13 @@ jobs:
 
       # The check reads api-versions.xml out of an installed platform SDK, which is the
       # only reliable source for @since — the android.jar stubs do not carry it.
+      # The action's default packages are "tools platform-tools", and the old `tools`
+      # package no longer exists, so sdkmanager fails before the check can run. The runner
+      # image already has platforms with api-versions.xml installed, and AGP downloads
+      # compileSdk itself once the licenses are accepted.
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Check for API calls above minSdk
         run: >-
