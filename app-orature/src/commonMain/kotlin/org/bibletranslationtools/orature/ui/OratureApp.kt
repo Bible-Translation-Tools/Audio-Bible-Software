@@ -1,5 +1,10 @@
 package org.bibletranslationtools.orature.ui
 
+import org.bibletranslationtools.orature.ui.components.OratureAudioErrorDialog
+import org.bibletranslationtools.otter.common.device.AudioErrorType
+import org.bibletranslationtools.otter.common.device.AudioDeviceErrors
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -212,6 +217,14 @@ fun OratureApp(startWithSplash: Boolean = true) {
         }
     }
 
+    // A device that would not open (JVM: RootViewModel's audio error listener -> AudioErrorDialog).
+    // Held until the user closes the dialog; a repeat failure while it is up just keeps it up.
+    val audioDeviceErrors = remember { getKoin().get<AudioDeviceErrors>() }
+    var audioError by remember { mutableStateOf<AudioErrorType?>(null) }
+    LaunchedEffect(audioDeviceErrors) {
+        audioDeviceErrors.errors.collect { audioError = it.type }
+    }
+
     // Restore persisted preferences once at startup: apply the chosen UI locale and
     // re-select the remembered audio devices (mirrors the recorder's App.kt).
     LaunchedEffect(Unit) {
@@ -248,6 +261,10 @@ fun OratureApp(startWithSplash: Boolean = true) {
                     hostState = snackbarHostState,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
+            }
+
+            audioError?.let { type ->
+                OratureAudioErrorDialog(type = type, onClose = { audioError = null })
             }
 
             // Global crash overlay (JVM: OtterExceptionHandler -> ExceptionDialog). Sits above
