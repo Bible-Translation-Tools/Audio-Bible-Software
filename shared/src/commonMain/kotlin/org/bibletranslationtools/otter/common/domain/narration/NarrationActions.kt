@@ -42,7 +42,15 @@ internal interface NarrationAction {
  */
 internal class NewVerseAction(
     private val verseIndex: Int,
-    private val frameSizeInBytes: Int
+    private val frameSizeInBytes: Int,
+    /**
+     * Where the verse starts in the working audio, when the caller already knows: the byte after the
+     * verse before it, for a recording that ran straight on from that verse. Left null, the verse
+     * starts at the end of the working audio as it is on disk now — which, while the recording is
+     * still running, is later than where the previous verse ended, and everything recorded in
+     * between would belong to neither.
+     */
+    private val startIndex: Int? = null
 ) : NarrationAction {
     private val logger = LoggerFactory.getLogger(NarrationAction::class.java)
 
@@ -51,7 +59,8 @@ internal class NewVerseAction(
     override fun execute(
         totalVerses: MutableList<VerseNode>, workingAudio: AudioFile
     ) {
-        val start = (if (workingAudio.totalFrames == 0) 0 else workingAudio.totalFrames) * frameSizeInBytes
+        val start = startIndex
+            ?: ((if (workingAudio.totalFrames == 0) 0 else workingAudio.totalFrames) * frameSizeInBytes)
         val end = start
 
         logger.info("New marker added: ${totalVerses[verseIndex].marker.formattedLabel} at $start")

@@ -53,7 +53,8 @@ class AudioScene(
     fun getReRecordNarrationDrawable(
         location: Int,
         reRecordStart: Int,
-        nextVerseLocation: Int
+        nextVerseLocation: Int,
+        framesAheadOfTake: Int = 0
     ): Pair<FloatArray, List<IntRange>> {
         // if the first item is being re-recorded, both it and the next verse locations will be 0
         // which will break rendering of the subsequent verses. Thus, we max with 1.
@@ -78,16 +79,10 @@ class AudioScene(
             if (readerEnd in viewPortRange) {
                 // multiply by two because each pixel is a min and a max
                 val minMaxBufferStart = framesToPixels(readerEnd - viewPortRange.first, width, framesOnScreen) * 2
-                System.arraycopy(
-                    activeData,
-                    // due to how the ring buffer works, the oldest recorded data will begin at 0
-                    0,
-                    frameBuffer,
-                    minMaxBufferStart,
-                    (frameBuffer.size / 2) - minMaxBufferStart)
+                overlayActiveData(activeData, minMaxBufferStart)
             }
             else {
-                System.arraycopy(activeData, 0, frameBuffer, 0, activeData.size)
+                fillWithActiveData(activeData, framesAheadOfTake)
             }
 
             if (nextVerseLocation != null) {
@@ -103,13 +98,23 @@ class AudioScene(
         return Pair(frameBuffer, viewports)
     }
 
+    /**
+     * @param location the frame at the centre of the view: the write head while recording.
+     * @param framesAheadOfTake how far [location] has been carried past the end of the live take —
+     * a write head drawn between mic packets is ahead of the audio that has arrived. The take is
+     * drawn that far short of the centre, so it scrolls with the head instead of standing still
+     * until the next packet.
+     */
     fun getNarrationDrawable(
         location: Int,
         reRecordLocation: Int? = null,
-        followingVerseLocation: Int? = null
+        followingVerseLocation: Int? = null,
+        framesAheadOfTake: Int = 0
     ): Pair<FloatArray, List<IntRange>> {
         if (reRecordLocation != null && followingVerseLocation != null) {
-            return getReRecordNarrationDrawable(location, reRecordLocation, followingVerseLocation)
+            return getReRecordNarrationDrawable(
+                location, reRecordLocation, followingVerseLocation, framesAheadOfTake
+            )
         }
 
         Arrays.fill(frameBuffer, 0f)
@@ -132,19 +137,43 @@ class AudioScene(
             if (readerEnd in viewPortRange) {
                 // multiply by two because each pixel is a min and a max
                 val minMaxBufferStart = framesToPixels(readerEnd - viewPortRange.first, width, framesOnScreen) * 2
-                System.arraycopy(
-                    activeData,
-                    // due to how the ring buffer works, the oldest recorded data will begin at 0
-                    0,
-                    frameBuffer,
-                    minMaxBufferStart,
-                    (frameBuffer.size / 2) - minMaxBufferStart)
+                overlayActiveData(activeData, minMaxBufferStart)
             }
             else {
-                System.arraycopy(activeData, 0, frameBuffer, 0, activeData.size)
+                fillWithActiveData(activeData, framesAheadOfTake)
             }
         }
         return Pair(frameBuffer, viewports)
+    }
+
+    /**
+     * Draws the live take across the left half of the buffer, for a take that has outgrown it (the
+     * recorded audio it joins is off the left edge). Its newest audio sits at the centre, less
+     * however far the view has been carried ahead of it; the oldest columns fall off the left.
+     */
+    private fun fillWithActiveData(activeData: FloatArray, framesAheadOfTake: Int) {
+        val framesOnScreen = secondsOnScreen * recordingSampleRate
+        val shift = (framesToPixels(framesAheadOfTake.coerceAtLeast(0), width, framesOnScreen) * 2)
+            .coerceAtMost(activeData.size)
+        System.arraycopy(activeData, shift, frameBuffer, 0, activeData.size - shift)
+    }
+
+    /**
+     * Draws the live take over the recorded audio, from where the recorded audio ends up to the
+     * write head at the centre of the buffer.
+     *
+     * The length is clamped because the join is not always left of the centre. [framesToPixels]
+     * divides by a whole number of frames per pixel, so when the width does not divide the frames on
+     * screen evenly the join lands a few pixels late — past the centre at the instant a verse starts,
+     * when the take is still empty. Unclamped, that asked arraycopy for a negative length and the
+     * whole render failed, tick after tick, until enough audio had been recorded to pull the join
+     * back.
+     */
+    private fun overlayActiveData(activeData: FloatArray, minMaxBufferStart: Int) {
+        val length = ((frameBuffer.size / 2) - minMaxBufferStart).coerceAtMost(activeData.size)
+        if (minMaxBufferStart < 0 || length <= 0) return
+        // due to how the ring buffer works, the oldest recorded data will begin at 0
+        System.arraycopy(activeData, 0, frameBuffer, minMaxBufferStart, length)
     }
 
     /**

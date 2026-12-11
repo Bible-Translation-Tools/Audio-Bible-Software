@@ -18,6 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.recorder
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,8 +31,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.*
 import java.util.concurrent.atomic.AtomicBoolean
-
-const val RENDERER_BUFFER_SIZE = 1024
 
 class ActiveRecordingRenderer(
     private val stream: Flow<ByteArray>,
@@ -47,14 +46,11 @@ class ActiveRecordingRenderer(
     // double the width as for each pixel there will be a min and max value
     val floatBuffer = FloatRingBuffer(width * 2)
     private val pcmCompressor = PCMCompressor(floatBuffer, framesToCompress(width, secondsOnScreen))
-    val bb = ByteBuffer.allocate(RENDERER_BUFFER_SIZE)
 
     private var renderingJob: Job? = null
     private var statusJob: Job? = null
 
     init {
-        bb.order(ByteOrder.LITTLE_ENDIAN)
-
         statusJob = scope.launch {
             recordingStatus.collect {
                 isActive.set(it)
@@ -64,22 +60,22 @@ class ActiveRecordingRenderer(
         renderingJob = scope.launch(Dispatchers.IO) {
             try {
                 stream.collect { byteArray ->
-                    bb.put(byteArray)
-                    bb.position(0)
-                    while (bb.hasRemaining()) {
-                        // Handle potential buffer underflow if packet size isn't aligned with Short (2 bytes)
-                        if (bb.remaining() >= 2) {
-                            val short = bb.short
-                            if (isActive.get()) {
-                                pcmCompressor.add(short.toFloat())
-                            }
-                        } else {
-                            // Should not happen with standard audio buffers, but good to be safe
-                            break 
+                    // Read exactly the packet that arrived. This used to copy it into a fixed
+                    // 1024-byte buffer and then read that WHOLE buffer back: a shorter packet
+                    // re-rendered the previous packet's tail, and a longer one overflowed the
+                    // buffer, which ended this collector and froze the live waveform.
+                    val packet = ByteBuffer.wrap(byteArray).order(ByteOrder.LITTLE_ENDIAN)
+                    // A trailing odd byte is not a sample; standard audio buffers never have one.
+                    while (packet.remaining() >= 2) {
+                        val short = packet.short
+                        if (isActive.get()) {
+                            pcmCompressor.add(short.toFloat())
                         }
                     }
-                    bb.clear()
                 }
+            } catch (e: CancellationException) {
+                // close() cancels this collector; that is the normal way out, not an error.
+                throw e
             } catch (e: Exception) {
                 logger.error("Error in active renderer stream", e)
             }

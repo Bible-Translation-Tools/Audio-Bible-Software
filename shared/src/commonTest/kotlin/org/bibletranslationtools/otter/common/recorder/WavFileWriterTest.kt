@@ -9,6 +9,7 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class WavFileWriterTest {
@@ -51,6 +52,46 @@ class WavFileWriterTest {
             OratureAudioFile(tempWav).totalFrames > 0,
             "Expected finalized WAV header with non-zero frame count"
         )
+    }
+
+    /**
+     * Narration reads each verse boundary from the length of the file it is recording into. The
+     * stream buffers 8 KB, so until that fills the file is shorter than the recording; a flush has to
+     * close the gap exactly, or a boundary can only fall on a multiple of 8,192 bytes.
+     */
+    @Test
+    fun flushPutsEverythingRecordedSoFarInTheFile() = runTest {
+        val scratch = File.createTempFile("recorder-writer-flush-test", ".pcm")
+        scratch.deleteOnExit()
+
+        val stream = MutableSharedFlow<ByteArray>(extraBufferCapacity = 256)
+        val writer = WavFileWriter(
+            oratureAudioFile = OratureAudioFile(scratch),
+            audioStream = stream,
+            append = true,
+            onComplete = {},
+            scope = this
+        )
+        writer.listen()
+        writer.start()
+
+        // Three mic packets: well short of the 8 KB that would make the stream flush by itself.
+        val packetBytes = 1024
+        repeat(3) { stream.emit(ByteArray(packetBytes) { 1 }) }
+        delay(100)
+
+        writer.flush()
+        assertEquals(3L * packetBytes, scratch.length())
+
+        // And a pause followed by a flush is final: a packet arriving afterwards is not recorded.
+        writer.pause()
+        writer.flush()
+        stream.emit(ByteArray(packetBytes) { 1 })
+        delay(100)
+        writer.flush()
+        assertEquals(3L * packetBytes, scratch.length())
+
+        writer.closeAndJoin()
     }
 
     private fun sinePcm16le(
