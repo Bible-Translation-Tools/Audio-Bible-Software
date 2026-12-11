@@ -30,7 +30,7 @@ class Mp3CueMetadataTest {
             out.write(ByteArray(44_100 * 2))
         }
         val mp3 = File(dir, "tone.mp3")
-        AudioConverter().wavToMp3(wav, mp3).blockingAwait()
+        AudioConverter().wavToMp3(wav, mp3)
         assertTrue(mp3.exists() && mp3.length() > 0, "the fixture mp3 should have been encoded")
 
         val cue = File(dir, "tone.cue").apply { writeText(cueBody) }

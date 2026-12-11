@@ -24,6 +24,9 @@ import org.bibletranslationtools.otter.common.domain.audio.AudioConverter
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import java.lang.IllegalArgumentException
 
+/**
+ * Not called by either app today; kept for the screens still being ported.
+ */
 class PcmTakeTransformer(
     private val directoryProvider: ITempFileProvider,
     private val audioConverter: AudioConverter
@@ -45,7 +48,7 @@ class PcmTakeTransformer(
                 "take${take.number}",
                 ".${AudioFileFormat.WAV.extension}"
             )
-            audioConverter.pcmToWav(take.file, wav).blockingGet()
+            ignoringFailure { audioConverter.pcmToWav(take.file, wav) }
             return Take(
                 name = wav.name,
                 file = wav,
@@ -68,9 +71,24 @@ class PcmTakeTransformer(
         return originalTake?.let { origTake ->
             val format = AudioFileFormat.of(origTake.file.extension)
             if (format == AudioFileFormat.PCM) {
-                audioConverter.wavToPcm(take.file, origTake.file).blockingGet()
+                ignoringFailure { audioConverter.wavToPcm(take.file, origTake.file) }
             }
             origTake
         } ?: throw IllegalArgumentException("postTransform is called before preTransform")
+    }
+
+    /**
+     * Runs [convert] and drops any failure but a fatal one, as Completable.blockingGet did: it
+     * returned the error instead of throwing it, and this class never looked at what it returned.
+     */
+    private inline fun ignoringFailure(convert: () -> Unit) {
+        try {
+            convert()
+        } catch (e: VirtualMachineError) {
+            throw e
+        } catch (e: LinkageError) {
+            throw e
+        } catch (_: Throwable) {
+        }
     }
 }
