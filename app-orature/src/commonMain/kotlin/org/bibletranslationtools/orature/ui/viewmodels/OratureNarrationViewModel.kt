@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import org.bibletranslationtools.orature.resources.errUnknown
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeBookEdition
@@ -228,6 +229,7 @@ class OratureNarrationViewModel(
     private val verseMarkerEditor: OratureVerseMarkerEditor by inject()
     private val navigationLock: org.bibletranslationtools.orature.ui.OratureNavigationLock by inject()
     private val saveMessages: OratureSaveMessages by inject()
+    private val busyLock: BusyLock by inject()
 
     private val _uiState = MutableStateFlow(OratureNarrationUiState())
     val uiState: StateFlow<OratureNarrationUiState> = _uiState.asStateFlow()
@@ -1020,7 +1022,7 @@ class OratureNarrationViewModel(
      *  or take a navigation lock (unlike the plugin path), so this doesn't either. */
     fun importVerseAudio(index: Int, file: java.io.File) {
         val n = narration ?: return
-        launchLogged {
+        launchHolding(busyLock) {
             try {
                 withContext(ioDispatcher) { n.onEditVerse(index, file) }
                 refreshVerses()
@@ -1160,7 +1162,7 @@ class OratureNarrationViewModel(
     /** Import an existing audio file as the chapter narration (JVM: onImportChapterAudio). */
     fun onImportChapterAudio(path: String) {
         val n = narration ?: return
-        launchLogged {
+        launchHolding(busyLock) {
             try {
                 withContext(ioDispatcher) { n.importChapterAudioFile(java.io.File(path)) }
                 refreshVerses()

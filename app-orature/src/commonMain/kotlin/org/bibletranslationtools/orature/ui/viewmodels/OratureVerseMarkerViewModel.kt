@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import org.jetbrains.compose.resources.getString
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.errUnknown
@@ -75,6 +76,7 @@ data class OratureVerseMarkerUiState(
 class OratureVerseMarkerViewModel : ViewModel(), KoinComponent {
 
     private val editor: OratureVerseMarkerEditor by inject()
+    private val busyLock: BusyLock by inject()
     private val playerFactory: AudioPlayerConnectionFactory by inject()
 
     private val _uiState = MutableStateFlow(OratureVerseMarkerUiState())
@@ -274,7 +276,7 @@ class OratureVerseMarkerViewModel : ViewModel(), KoinComponent {
 
     /** Write the placed cues back into the take, run the host reload, then clear the handoff. */
     fun saveAndClose(onClosed: () -> Unit) {
-        launchLogged {
+        launchHolding(busyLock) {
             stopPlayback()
             withContext(Dispatchers.IO) { writeMarkersBlocking() }
             runCatching { request?.onSaved?.invoke() }

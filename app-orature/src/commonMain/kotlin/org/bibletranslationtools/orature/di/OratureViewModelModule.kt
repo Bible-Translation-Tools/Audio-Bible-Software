@@ -58,7 +58,7 @@ val oratureViewModelModule = module {
     // audioFileUtils, audioBouncer, recorder + player connection factories).
     single { OratureNarrationFactory(get(), get(), get(), get(), get(), get()) }
     // Factory: each drawer open gets a fresh VM; it re-scans devices and observes prefs.
-    factory { OratureSettingsViewModel(get(), get(), get()) }
+    factory { OratureSettingsViewModel(get(), get(), get(), busyLock = get()) }
     // Factory: the wizard resolves the shared use-cases/repos via KoinComponent; the caller
     // passes the onComplete callback (home reload) as a param. Each wizard entry is fresh.
     factory { (onComplete: () -> Unit) -> OratureProjectWizardViewModel(onComplete) }

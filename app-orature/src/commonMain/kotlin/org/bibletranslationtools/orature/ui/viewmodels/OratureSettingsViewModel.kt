@@ -1,5 +1,6 @@
 package org.bibletranslationtools.orature.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import org.jetbrains.compose.resources.getString
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.errUnknown
@@ -74,7 +75,9 @@ class OratureSettingsViewModel(
      * a Koin context. Production comes through the no-arg constructor below, which does resolve it — so
      * the app really does share the one instance, and a test really does get an inert copy.
      */
-    private val audioConfig: AudioConfig = AudioConfig()
+    private val audioConfig: AudioConfig = AudioConfig(),
+    /** Held while language names are updated; defaulted for tests like [audioConfig]. */
+    private val busyLock: BusyLock = BusyLock()
 ) : ViewModel(), KoinComponent {
 
     // Koin no-arg constructor for production; the injected constructor is used by tests.
@@ -82,7 +85,8 @@ class OratureSettingsViewModel(
         appPreferences = koinGet(),
         deviceSelector = koinGet(),
         importLanguages = koinGet(),
-        audioConfig = koinGet()
+        audioConfig = koinGet(),
+        busyLock = koinGet()
     )
 
     private val _uiState = MutableStateFlow(
@@ -163,7 +167,7 @@ class OratureSettingsViewModel(
     fun updateLanguageNames() {
         if (_uiState.value.langNamesUpdateState is OratureLangNamesUpdateState.InProgress) return
         val url = _uiState.value.langNamesUrl.ifBlank { DEFAULT_LANG_NAMES_URL }
-        launchLogged(ioDispatcher) {
+        launchHolding(busyLock, ioDispatcher) {
             withContext(Dispatchers.Main) {
                 _uiState.update { it.copy(langNamesUpdateState = OratureLangNamesUpdateState.InProgress) }
             }
