@@ -52,13 +52,15 @@ tasks.register("checkAndroidApiLevel") {
     val minSdk = rootProject.extensions.getByType<VersionCatalogsExtension>()
         .named("libs").findVersion("android-minSdk").get().requiredVersion.toInt()
     val allowlistFile = rootProject.file("gradle/android-api-level-allowlist.txt")
-    val desugarJars = configurations.findByName("coreLibraryDesugaring")
+    // Held as file collections, not Configurations: the configuration cache cannot store a
+    // Configuration, but it can store the files one resolves to.
+    val desugarJars = configurations.findByName("coreLibraryDesugaring")?.incoming?.files
     // Resolved separately: the runtime artifact carries the backported CLASSES, this one carries the
     // spec describing retargeted METHODS. Detached so it never joins any real classpath.
     val desugarSpecJars = configurations.detachedConfiguration(
         rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs")
             .findLibrary("desugar-jdk-libs-configuration-nio").get().get()
-    )
+    ).incoming.files
     val libsDir = rootProject.file("libs")
     val moduleClasses = layout.buildDirectory.dir("tmp/kotlin-classes/debug")
     val projectDir = rootProject.projectDir
@@ -99,7 +101,7 @@ tasks.register("checkAndroidApiLevel") {
 
         // ── what desugaring covers ─────────────────────────────────────────────────────
         val desugared = desugarJars
-            ?.let { runCatching { it.resolve() }.getOrDefault(emptySet()) }.orEmpty()
+            ?.let { runCatching { it.files }.getOrDefault(emptySet()) }.orEmpty()
             .flatMap { jar ->
                 runCatching {
                     java.util.zip.ZipFile(jar).use { zip ->
@@ -124,7 +126,7 @@ tasks.register("checkAndroidApiLevel") {
         // about them, and without this they read as three real API-26 violations when they are safe.
         // Keys look like "a$Path i$File#toPath()", where the prefixes are package codes.
         val retargeted = runCatching {
-            val spec = desugarSpecJars.resolve().firstNotNullOfOrNull { jar ->
+            val spec = desugarSpecJars.files.firstNotNullOfOrNull { jar ->
                 java.util.zip.ZipFile(jar).use { zip ->
                     zip.getEntry("META-INF/desugar/d8/desugar.json")
                         ?.let { zip.getInputStream(it).readBytes().toString(Charsets.UTF_8) }

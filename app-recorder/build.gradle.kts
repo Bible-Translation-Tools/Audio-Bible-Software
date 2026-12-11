@@ -26,7 +26,28 @@ kotlin {
         }
     }
 
-    jvm("desktop")
+    jvm("desktop") {
+        // A separate compilation for the UI tests, so `desktopTest` stays a fast unit-test task.
+        // They drive the whole app in a real Compose window and wait on real imports and audio:
+        // 7 tests took ~2 minutes, against ~20 seconds for the other ~60 tests in this module.
+        // Same pattern as :shared's integrationTest. associateWith(main) gives this compilation
+        // main's classpath and its internals.
+        compilations {
+            val main by getting
+            val uiTest by creating {
+                associateWith(main)
+                defaultSourceSet.dependencies {
+                    implementation(libs.kotlin.test)
+                    implementation(libs.kotlin.test.junit)
+                    implementation(this@kotlin.compose.desktop.currentOs)
+                    implementation(this@kotlin.compose.uiTest)
+                    implementation(libs.kotlinx.coroutines.test)
+                    implementation(libs.kotlinx.coroutines.swing)
+                    implementation(libs.koin.test)
+                }
+            }
+        }
+    }
 
     sourceSets {
 
@@ -273,6 +294,22 @@ tasks.withType<JavaExec>().configureEach {
     if (name == "run" && OperatingSystem.current().isMacOsX) {
         jvmArgs("-Xdock:name=BTT-Recorder")
     }
+}
+
+// ── UI test task ─────────────────────────────────────────────────────────────────────
+// Runs the `desktopUiTest` compilation (see the jvm("desktop") block). Deliberately NOT wired
+// into `check`, so the everyday `desktopTest` loop does not wait on it; CI runs it as its own step.
+tasks.register<Test>("uiTest") {
+    description = "Runs the recorder's UI tests: the whole app in a real Compose window."
+    group = "verification"
+
+    val compilation = kotlin.targets.getByName("desktop").compilations.getByName("uiTest")
+    testClassesDirs = compilation.output.classesDirs
+    classpath = files(compilation.output.allOutputs, compilation.runtimeDependencyFiles)
+
+    // kotlin-test-junit, matching the unit tests.
+    useJUnit()
+    testLogging { events("passed", "failed", "skipped") }
 }
 
 // Guards against calling java.*/javax.* APIs newer than minSdk — the class of bug that
