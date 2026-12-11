@@ -9,7 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.shared.ui.platform.canOpenInFileManager
 import org.bibletranslationtools.orature.resources.Res
@@ -271,7 +270,7 @@ class OratureExportProjectViewModel(
         }
         val result = exporterFor(type)
             .export(dir, wb, callback, chapters
-            ?.let { ExportOptions(it) }).await()
+            ?.let { ExportOptions(it) })
         return produced?.takeIf { result == ExportResult.SUCCESS && it.exists() }
     }
 

@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
@@ -265,7 +264,7 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
                     val tmp = File.createTempFile("import_", ".$ext", directoryProvider.tempDirectory)
                     tmp.writeBytes(platformFile.readBytes())
                     staged = tmp
-                    importProjectUseCase.import(tmp).await()
+                    importProjectUseCase.import(tmp)
                 }
                 when (result) {
                     ImportResult.SUCCESS, ImportResult.ALREADY_EXISTS -> {

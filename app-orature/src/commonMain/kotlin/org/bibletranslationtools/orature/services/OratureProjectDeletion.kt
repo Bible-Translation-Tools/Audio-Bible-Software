@@ -3,7 +3,6 @@ package org.bibletranslationtools.orature.services
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.rx2.await
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import org.bibletranslationtools.otter.common.domain.collections.DeleteProject
 import org.koin.core.component.KoinComponent
@@ -30,13 +29,13 @@ class OratureProjectDeletion : KoinComponent {
     /** Reset a single book to its initial state (JVM: deleteBook → DeleteProject.delete). */
     suspend fun deleteBook(descriptor: WorkbookDescriptor) {
         workbookDataStore.closeProject(descriptor)
-        deleteProject.delete(descriptor).await()
+        deleteProject.delete(descriptor)
     }
 
     /** Delete a whole project group and remove its descriptors (JVM: deleteProjects). */
     suspend fun deleteGroup(descriptors: List<WorkbookDescriptor>) {
         descriptors.forEach { workbookDataStore.closeProject(it) }
-        deleteProject.deleteProjects(descriptors).await()
+        deleteProject.deleteProjects(descriptors)
     }
 
     /** Suspend until no group delete is pending (JVM: waitForProjectDeletionFinishes). */

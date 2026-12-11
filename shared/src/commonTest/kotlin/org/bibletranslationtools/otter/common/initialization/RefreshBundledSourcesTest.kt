@@ -35,7 +35,7 @@ class RefreshBundledSourcesTest {
         coEvery { editionsOf(any(), any()) } returns listOf(mockk())
     }
     private val importer = mockk<ImportProjectUseCase> {
-        coEvery { importSuspend(any(), any(), any()) } returns ImportResult.SUCCESS
+        coEvery { import(any(), any(), any()) } returns ImportResult.SUCCESS
     }
     private val stamps = mockk<BundledSourceStamps>(relaxUnitFun = true) {
         every { isCurrent(any()) } returns false
@@ -59,7 +59,7 @@ class RefreshBundledSourcesTest {
     fun `a changed bundle of an installed source is imported, recorded and its temp file removed`() = runTest {
         initializer.exec {}
 
-        coVerify(exactly = 2) { importer.importSuspend(any(), null, any()) }
+        coVerify(exactly = 2) { importer.import(any(), null, any()) }
         verify(exactly = 1) { stamps.markImported("en_ulb") }
         verify(exactly = 1) { stamps.markImported("es_ulb") }
         assertTrue(temp.list().isNullOrEmpty())
@@ -71,7 +71,7 @@ class RefreshBundledSourcesTest {
 
         initializer.exec {}
 
-        coVerify(exactly = 1) { importer.importSuspend(any(), any(), any()) }
+        coVerify(exactly = 1) { importer.import(any(), any(), any()) }
         verify(exactly = 0) { stamps.markImported("en_ulb") }
     }
 
@@ -81,7 +81,7 @@ class RefreshBundledSourcesTest {
 
         initializer.exec {}
 
-        coVerify(exactly = 1) { importer.importSuspend(any(), any(), any()) }
+        coVerify(exactly = 1) { importer.import(any(), any(), any()) }
         verify(exactly = 0) { stamps.markImported("en_ulb") }
         verify(exactly = 1) { stamps.markImported("es_ulb") }
     }
@@ -89,12 +89,12 @@ class RefreshBundledSourcesTest {
     /** Never fails initialization: it is logged, not recorded, and tried again next launch. */
     @Test
     fun `a source that cannot be refreshed is not recorded and the rest go on`() = runTest {
-        coEvery { importer.importSuspend(any(), any(), any()) } returns ImportResult.IMPORT_ERROR andThenThrows
+        coEvery { importer.import(any(), any(), any()) } returns ImportResult.IMPORT_ERROR andThenThrows
             IllegalStateException("disk full")
 
         initializer.exec {}
 
-        coVerify(exactly = 2) { importer.importSuspend(any(), any(), any()) }
+        coVerify(exactly = 2) { importer.import(any(), any(), any()) }
         verify(exactly = 0) { stamps.markImported(any()) }
     }
 }

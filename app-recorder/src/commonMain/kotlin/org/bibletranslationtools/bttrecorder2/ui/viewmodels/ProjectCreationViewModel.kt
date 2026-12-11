@@ -4,7 +4,9 @@ import org.bibletranslationtools.otter.common.domain.resourcecontainer.DescribeS
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.SourceEditionSummary
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionOrder
 import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,17 +96,19 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
                 val (sources, available) = withContext(Dispatchers.IO) {
                     // One entry per source: the newest installed edition. Choosing among
                     // editions comes with the edition picker.
-                    val imported = resourceMetadataRepository.getAllSources().blockingGet()
+                    val imported = resourceMetadataRepository.getAllSourcesSuspend()
                         .sortedWith(EditionOrder.newestFirst)
                         .distinctBy { it.language.slug to it.identifier }
                     val importedLangs = imported.map { it.language.slug }.toSet()
-                    val available = languageRepository.getAvailableGatewaySources().blockingGet()
+                    val available = languageRepository.getAvailableGatewaySourcesSuspend()
                         .filter { it.slug !in importedLangs }
                     imported to available
                 }
                 _uiState.update {
                     it.copy(sources = sources, availableSources = available, isLoading = false)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logFailure("loading sources", e)
                 _uiState.update { it.copy(isLoading = false, error = e.message) }
@@ -115,8 +119,10 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
     private fun loadTargetLanguages() {
         launchLogged {
             try {
-                val languages = languageRepository.getAll().blockingGet() // Assuming getAll() derived from IRepository implies basic fetch
+                val languages = languageRepository.getAllSuspend()
                 _uiState.update { it.copy(targetLanguages = languages) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logFailure("loading target languages", e)
             }
@@ -164,15 +170,17 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
     /**
      * Selecting a not-yet-imported gateway source: sideload (import) its bundled zip, then
      * proceed as if the resulting source metadata had been picked. Mirrors Orature's wizard,
-     * where sources are imported on demand rather than all at app initialization.
+     * where sources are imported on demand rather than all at app initialization. The install
+     * runs to the end even if the user leaves the screen meanwhile, as it did when it blocked:
+     * stopped partway, it would leave the source uninstalled and its unpacked files behind.
      */
     fun selectAvailableSource(language: Language) {
         launchLogged {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val metadata = withContext(Dispatchers.IO) {
-                    importer.sideloadSource(language).blockingAwait()
-                    resourceMetadataRepository.getAllSources().blockingGet()
+                    withContext(NonCancellable) { importer.sideloadSource(language) }
+                    resourceMetadataRepository.getAllSourcesSuspend()
                         .filter { it.language.slug == language.slug }
                         .let(EditionOrder::newest)
                 }
@@ -190,6 +198,8 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
                     val msg = getString(Res.string.import_failed)
                     _uiState.update { it.copy(isLoading = false, error = msg) }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logFailure("selecting an available source", e)
                 _uiState.update { it.copy(isLoading = false, error = e.message) }
@@ -218,16 +228,18 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
                 // However, CreateProject logic often iterates root sources.
                 
                 // Strategy: Find the collection that corresponds to this source metadata.
-                val rootCollection = collectionRepository.getRootSources().blockingGet()
+                val rootCollection = collectionRepository.getRootSourcesSuspend()
                     .find { it.resourceContainer?.id == source.id }
                 
                 if (rootCollection != null) {
-                    val books = collectionRepository.getChildren(rootCollection).blockingGet()
+                    val books = collectionRepository.getChildrenSuspend(rootCollection)
                     _uiState.update { it.copy(availableBooks = books, isLoading = false) }
                 } else {
                      _uiState.update { it.copy(isLoading = false, error = getString(Res.string.err_source_collection_not_found)) }
                 }
 
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logFailure("loading available books", e)
                 _uiState.update { it.copy(isLoading = false, error = e.message) }
@@ -257,7 +269,9 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
         launchLogged {
             _uiState.update { it.copy(isLoading = true) }
             try {
-                withContext(Dispatchers.IO) {
+                // Runs to the end even if the user leaves the wizard meanwhile, as it did when it
+                // blocked; cancelled, a later failure of the write would have no one to go to.
+                withContext(Dispatchers.IO + NonCancellable) {
                     createProject.create(
                         sourceProject = source,
                         targetLanguage = targetLang,
@@ -273,9 +287,11 @@ class ProjectCreationViewModel : ViewModel(), KoinComponent {
                         // this call — but it passes its own argument, so it cannot catch this line
                         // changing.
                         deriveProjectFromVerses = true
-                    ).blockingGet()
+                    )
                 }
                 _uiState.update { it.copy(isLoading = false, isCreated = true) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logFailure("creating the workbook", e)
                  _uiState.update { it.copy(isLoading = false, error = e.message) }

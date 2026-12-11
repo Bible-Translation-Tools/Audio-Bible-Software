@@ -23,6 +23,7 @@ import io.reactivex.Completable
 import io.reactivex.Single
 import io.reactivex.rxkotlin.flatMapIterable
 import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.rx2.await
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository
 import org.bibletranslationtools.otter.common.data.primitives.Collection
@@ -45,12 +46,20 @@ class CreateProject(
      * @param resourceId Filters the source and linked RCs by this optional filter
      * @param deriveProjectFromVerses Derives Content/Chunks for Chapters based on the Verses parsed in the text.
      */
-    fun create(
+    suspend fun create(
         sourceProject: Collection,
         targetLanguage: Language,
         mode: ProjectMode? = null,
         resourceId: String? = null,
         deriveProjectFromVerses: Boolean = false
+    ): Collection = createRx(sourceProject, targetLanguage, mode, resourceId, deriveProjectFromVerses).await()
+
+    private fun createRx(
+        sourceProject: Collection,
+        targetLanguage: Language,
+        mode: ProjectMode?,
+        resourceId: String?,
+        deriveProjectFromVerses: Boolean
     ): Single<Collection> {
         // Find the source RC and its linked (help) RCs
         val sourceRc = sourceProject.resourceContainer
@@ -90,12 +99,22 @@ class CreateProject(
      * A book the language pair already has a project for, from any edition of that source, is left
      * alone: it keeps the edition it is on, and doesn't get a second, empty project.
      */
-    fun createAllBooks(
+    suspend fun createAllBooks(
         sourceLanguage: Language,
         targetLanguage: Language,
         projectMode: ProjectMode,
         resourceId: String? = null,
         edition: ResourceMetadata? = null
+    ) {
+        createAllBooksRx(sourceLanguage, targetLanguage, projectMode, resourceId, edition).await()
+    }
+
+    private fun createAllBooksRx(
+        sourceLanguage: Language,
+        targetLanguage: Language,
+        projectMode: ProjectMode,
+        resourceId: String?,
+        edition: ResourceMetadata?
     ): Completable {
         val isVerseByVerse = projectMode != ProjectMode.TRANSLATION
         // One action with plain blocking calls, not blocking calls inside an Rx chain's callbacks:

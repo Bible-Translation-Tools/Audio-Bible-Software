@@ -4,6 +4,7 @@ import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.rx2.rxSingle
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
 import org.bibletranslationtools.otter.common.data.AppInfo
@@ -77,7 +78,14 @@ class BurritoWrapperExporter(
     private val appName = appInfo.appName
     private val appVersion = appInfo.appVersion
 
-    override fun export(
+    override suspend fun export(
+        outputDirectory: File,
+        workbook: Workbook,
+        callback: ProjectExporterCallback?,
+        options: ExportOptions?
+    ): ExportResult = exportRx(outputDirectory, workbook, callback, options).await()
+
+    private fun exportRx(
         outputDirectory: File,
         workbook: Workbook,
         callback: ProjectExporterCallback?,

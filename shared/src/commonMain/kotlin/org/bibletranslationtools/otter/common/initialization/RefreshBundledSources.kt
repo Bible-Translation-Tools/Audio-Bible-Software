@@ -65,7 +65,7 @@ class RefreshBundledSources(
         val zip = tempFiles.createTempFile(name, ".zip")
         return try {
             zip.writeBytes(bundledContent.read(SOURCE_PATH_TEMPLATE.format(name)))
-            importUseCase.importSuspend(zip, callback = null)
+            importUseCase.import(zip, callback = null)
         } finally {
             zip.delete()
         }

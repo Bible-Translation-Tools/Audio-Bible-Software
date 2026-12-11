@@ -398,7 +398,7 @@ class IntegrationEnvironment private constructor(
         accessor.setProjectMode(descriptor.mode)
         val outDir = File(tempRoot, "backups-${System.nanoTime()}").apply { mkdirs() }
         var produced: File? = null
-        val result = koin.get<BackupProjectExporter>().export(
+        val result = runBlocking { koin.get<BackupProjectExporter>().export(
             outDir, workbook,
             object : ProjectExporterCallback {
                 override fun onNotifyProgress(percent: Double, messageKey: String?) = Unit
@@ -406,7 +406,7 @@ class IntegrationEnvironment private constructor(
                 override fun onError(project: Collection) = Unit
             },
             null
-        ).blockingGet()
+        ) }
         assertEquals(ExportResult.SUCCESS, result, "backing up ${project.slug}")
         runBlocking { koin.get<IWorkbookRepository>().closeWorkbook(workbook) }
         return produced!!
@@ -625,7 +625,7 @@ class IntegrationEnvironment private constructor(
     /** Deletes every project, as the app's project management does. */
     fun deleteAllProjects() {
         val descriptors = koin.get<IWorkbookDescriptorRepository>().getAll(computeSourceAudio = false).blockingGet()
-        koin.get<DeleteProject>().deleteProjects(descriptors).blockingAwait()
+        runBlocking { koin.get<DeleteProject>().deleteProjects(descriptors) }
     }
 
     /** The internal directory source editions live under. */
@@ -644,14 +644,14 @@ class IntegrationEnvironment private constructor(
         targetLanguage: Language,
         mode: ProjectMode? = null,
         deriveProjectFromVerses: Boolean = false
-    ): Collection = koin.get<CreateProject>()
-        .create(sourceProject, targetLanguage, mode, resourceId = null, deriveProjectFromVerses)
-        .blockingGet()
+    ): Collection = runBlocking {
+        koin.get<CreateProject>().create(sourceProject, targetLanguage, mode, resourceId = null, deriveProjectFromVerses)
+    }
 
     /** Creates every book of [source]'s source into [targetLanguage], as Orature's project wizard does. */
     fun createAllBooks(source: Int, targetLanguage: Language, mode: ProjectMode = ProjectMode.NARRATION) {
         val edition = editionMetadata(source)
-        koin.get<CreateProject>().createAllBooks(edition.language, targetLanguage, mode, edition = edition).blockingAwait()
+        runBlocking { koin.get<CreateProject>().createAllBooks(edition.language, targetLanguage, mode, edition = edition) }
     }
 
     val upgradeProjectEdition: UpgradeProjectEdition get() = koin.get()

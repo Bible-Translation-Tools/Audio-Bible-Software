@@ -21,6 +21,7 @@ package org.bibletranslationtools.otter.common.domain.project.exporter.resourcec
 import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.rx2.await
 import org.apache.commons.io.FileUtils
 import org.bibletranslationtools.otter.common.api.io.zip.IFileWriter
 import org.slf4j.LoggerFactory
@@ -51,7 +52,14 @@ class BackupProjectExporter(
 
     private val logger = LoggerFactory.getLogger(this.javaClass)
 
-    override fun export(
+    override suspend fun export(
+        outputDirectory: File,
+        workbook: Workbook,
+        callback: ProjectExporterCallback?,
+        options: ExportOptions?
+    ): ExportResult = exportRx(outputDirectory, workbook, callback, options).await()
+
+    private fun exportRx(
         outputDirectory: File,
         workbook: Workbook,
         callback: ProjectExporterCallback?,

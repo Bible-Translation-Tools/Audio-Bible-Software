@@ -126,9 +126,7 @@ class LayerBoundaryTest {
             rule = "data/ must not import RxJava or RxRelay — entities should not name an async library.",
             why = "While they do, both apps see RxJava through :shared's public API whether they " +
                 "want it or not.",
-            expected = setOf(
-                "workbook/WorkbookDescriptor.kt"   // progress: Single<Double>, outside the node tree
-            ),
+            expected = emptySet(),
             actual = violations
         )
     }

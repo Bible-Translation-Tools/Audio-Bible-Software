@@ -18,8 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.domain.model
 
-import io.reactivex.Completable
-import io.reactivex.Single
 import java.util.*
 import kotlin.reflect.KClass
 import org.slf4j.LoggerFactory
@@ -307,39 +305,38 @@ class MarkerPlacementModel(
     }
 
 
-    fun writeMarkers(): Completable {
-        return Single.fromCallable {
-            audio.clearMarkersOfType<BookMarker>()
-            audio.clearMarkersOfType<ChapterMarker>()
+    /** Writes the placed markers into the audio file, on the calling thread. */
+    fun writeMarkers() {
+        audio.clearMarkersOfType<BookMarker>()
+        audio.clearMarkersOfType<ChapterMarker>()
 
-            // Preserves the markers that aren't of the primary type so that they can coexist
-            when (primaryType) {
-                VerseMarker::class.java -> audio.clearMarkersOfType<VerseMarker>()
-                ChunkMarker::class.java -> audio.clearMarkersOfType<ChunkMarker>()
-            }
+        // Preserves the markers that aren't of the primary type so that they can coexist
+        when (primaryType) {
+            VerseMarker::class.java -> audio.clearMarkersOfType<VerseMarker>()
+            ChunkMarker::class.java -> audio.clearMarkersOfType<ChunkMarker>()
+        }
 
-            markerItems.forEach {
-                if (it.placed) {
-                    when (val marker = it.marker) {
-                        is BookMarker -> audio.addMarker<BookMarker>(marker.copy(location = it.frame))
-                        is ChapterMarker -> audio.addMarker<ChapterMarker>(marker.copy(location = it.frame))
-                        is VerseMarker -> {
-                            if (primaryType == VerseMarker::class.java) {
-                                audio.addMarker<VerseMarker>(marker.copy(location = it.frame))
-                            }
+        markerItems.forEach {
+            if (it.placed) {
+                when (val marker = it.marker) {
+                    is BookMarker -> audio.addMarker<BookMarker>(marker.copy(location = it.frame))
+                    is ChapterMarker -> audio.addMarker<ChapterMarker>(marker.copy(location = it.frame))
+                    is VerseMarker -> {
+                        if (primaryType == VerseMarker::class.java) {
+                            audio.addMarker<VerseMarker>(marker.copy(location = it.frame))
                         }
+                    }
 
-                        is ChunkMarker -> {
-                            if (primaryType == ChunkMarker::class.java) {
-                                audio.addMarker<ChunkMarker>(marker.copy(location = it.frame))
-                            }
+                    is ChunkMarker -> {
+                        if (primaryType == ChunkMarker::class.java) {
+                            audio.addMarker<ChunkMarker>(marker.copy(location = it.frame))
                         }
                     }
                 }
             }
+        }
 
-            audio.update()
-        }.ignoreElement()
+        audio.update()
     }
 
     private abstract inner class MarkerOperation(val markerId: Int) : IUndoable

@@ -62,7 +62,12 @@ class ImportLanguages(
         withContext(Dispatchers.IO) { updateRegions(inputStream).await() }
     }
 
-    fun update(url: String): Completable {
+    /** Fetches the language names at [url] and saves them. */
+    suspend fun update(url: String) {
+        updateRx(url).await()
+    }
+
+    private fun updateRx(url: String): Completable {
         return languageDataSource.fetchLanguageNames(url)
             .flatMapCompletable {
                 languageRepo.upsertAll(it)

@@ -21,6 +21,7 @@ package org.bibletranslationtools.otter.common.domain.project.exporter
 import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.rx2.rxSingle
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
@@ -40,7 +41,14 @@ class AudioProjectExporter(
 
     private val logger = LoggerFactory.getLogger(this.javaClass)
 
-    override fun export(
+    override suspend fun export(
+        outputDirectory: File,
+        workbook: Workbook,
+        callback: ProjectExporterCallback?,
+        options: ExportOptions?
+    ): ExportResult = exportRx(outputDirectory, workbook, callback, options).await()
+
+    private fun exportRx(
         outputDirectory: File,
         workbook: Workbook,
         callback: ProjectExporterCallback?,

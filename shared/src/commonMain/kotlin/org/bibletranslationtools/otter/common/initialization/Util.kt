@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.initialization
 
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.ProgressStatus
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 import org.bibletranslationtools.otter.common.domain.project.importer.ImportCallbackParameter
@@ -34,12 +33,12 @@ internal fun setupImportCallback(
     onProgress: (ProgressStatus) -> Unit
 ): ProjectImporterCallback {
     return object : ProjectImporterCallback {
-        override fun onRequestUserInput(): Single<ImportOptions> {
+        override suspend fun onRequestUserInput(): ImportOptions {
             throw NotImplementedError("no op")
         }
 
-        override fun onRequestUserInput(parameter: ImportCallbackParameter): Single<ImportOptions> {
-            return Single.just(ImportOptions(chapters = parameter.options))
+        override suspend fun onRequestUserInput(parameter: ImportCallbackParameter): ImportOptions {
+            return ImportOptions(chapters = parameter.options)
         }
 
         override fun onNotifySuccess(language: String?, project: String?, workbookDescriptor: WorkbookDescriptor?) {

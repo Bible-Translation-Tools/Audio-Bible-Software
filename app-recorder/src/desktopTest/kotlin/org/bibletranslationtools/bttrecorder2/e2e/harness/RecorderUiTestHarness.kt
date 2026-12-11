@@ -118,12 +118,14 @@ object RecorderUiTestHarness {
         val root = collectionRepository.getRootSources().blockingGet()
             .first { it.resourceContainer?.id == sourceMeta.id }
         val gen = collectionRepository.getChildren(root).blockingGet().first { it.slug == "gen" }
-        val targetBook = createProject.create(
-            sourceProject = gen,
-            targetLanguage = target,
-            mode = org.bibletranslationtools.otter.common.data.primitives.ProjectMode.NARRATION,
-            deriveProjectFromVerses = true
-        ).blockingGet()
+        val targetBook = kotlinx.coroutines.runBlocking {
+            createProject.create(
+                sourceProject = gen,
+                targetLanguage = target,
+                mode = org.bibletranslationtools.otter.common.data.primitives.ProjectMode.NARRATION,
+                deriveProjectFromVerses = true
+            )
+        }
         // Single-book create does not insert a Translation row; workbook open needs it.
         createTranslation.create(sourceLang, target).blockingGet()
         kotlinx.coroutines.runBlocking {

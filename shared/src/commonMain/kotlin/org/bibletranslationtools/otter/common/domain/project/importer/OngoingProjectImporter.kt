@@ -772,22 +772,22 @@ class OngoingProjectImporter(
         mode: ProjectMode,
         verseByVerse: Boolean
     ): Collection {
-        val project = createProjectUseCase.create(
-            sourceCollection,
-            language,
-            mode,
-            deriveProjectFromVerses = verseByVerse
-        ).doOnError {
+        // Bridged until this importer is rewritten as suspend code.
+        val project = rxSingle(Dispatchers.IO) {
+            createProjectUseCase.create(sourceCollection, language, mode, deriveProjectFromVerses = verseByVerse)
+        }.doOnError {
             logger.error("Error while deriving project(s) during import", it)
         }.blockingGet()
 
         // populate all books when importing a project, from the edition the project is on
-        createProjectUseCase.createAllBooks(
-            sourceCollection.resourceContainer!!.language,
-            language,
-            mode,
-            edition = sourceCollection.resourceContainer
-        ).blockingAwait()
+        rxCompletable(Dispatchers.IO) {
+            createProjectUseCase.createAllBooks(
+                sourceCollection.resourceContainer!!.language,
+                language,
+                mode,
+                edition = sourceCollection.resourceContainer
+            )
+        }.blockingAwait()
 
         return project
     }
