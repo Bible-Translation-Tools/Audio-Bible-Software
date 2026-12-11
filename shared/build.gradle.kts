@@ -298,6 +298,13 @@ tasks.register("downloadGLSources") {
     inputs.property("recheck", recheckGlSources)
     outputs.dir(glContentDir)
     outputs.file(glUnavailableCache)
+    // Local copies: doLast must not reach the script's own vals, or the configuration cache
+    // cannot store the task.
+    val glSourcesManifest = glSourcesManifest
+    val glContentDir = glContentDir
+    val glUnavailableCache = glUnavailableCache
+    val recheckGlSources = recheckGlSources
+    val mandatoryGlSources = mandatoryGlSources
     doLast {
         val jsonFile = glSourcesManifest
         if (!jsonFile.exists()) {
@@ -394,6 +401,10 @@ tasks.register("generateEmbeddedSourcesManifest") {
     dependsOn("downloadGLSources")
     outputs.file(embeddedManifest)
     outputs.file(embeddedChecksums)
+    // Local copies, for the configuration cache (see downloadGLSources).
+    val glContentDir = glContentDir
+    val embeddedManifest = embeddedManifest
+    val embeddedChecksums = embeddedChecksums
     doLast {
         val zips = (glContentDir.listFiles() ?: emptyArray())
             .filter { it.isFile && it.extension == "zip" }

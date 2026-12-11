@@ -57,8 +57,9 @@ jobs:
           path: '**/build/reports/detekt/'
 
   # ── tests ─────────────────────────────────────────────────────────────────
-  # Desktop unit tests plus the integration tier (real SQLite, real resource
-  # containers). Both are headless-safe: the audio unit tests drive a
+  # Desktop unit tests, the integration tier (real SQLite, real resource
+  # containers) and the recorder UI tests. The UI tests ran inside desktopTest
+  # here before they were split out. The first two are headless-safe: the audio unit tests drive a
   # FakeSourceDataLine, and the two real-audio integration tests self-skip when
   # the machine has no output line, which is the case on a runner.
   test:
@@ -94,6 +95,12 @@ jobs:
       # (~64 s for 13 tests). Worth paying for in CI, which is what it was split out for.
       - name: Integration tests
         run: ./gradlew :shared:integrationTest
+
+      # The recorder's UI tests drive the whole app in a real Compose window. Split out of
+      # desktopTest for the same reason as the integration tier: about 2 minutes, and they would
+      # otherwise dominate the everyday unit-test loop.
+      - name: Recorder UI tests
+        run: ./gradlew :app-recorder:uiTest
 
       - name: Upload test reports
         if: always()
