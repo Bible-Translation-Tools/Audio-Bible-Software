@@ -1,7 +1,6 @@
 package org.bibletranslationtools.otter.common.io.zip
 
 import org.bibletranslationtools.otter.common.api.io.zip.IFileReader
-import io.reactivex.Observable
 import java.io.File
 import java.io.InputStream
 import java.nio.file.FileSystem
@@ -26,10 +25,12 @@ class NioDirectoryFileReader(
         source: String,
         destinationDirectory: File,
         filter: (String) -> Boolean
-    ): Observable<String> {
+    ): List<String> {
         val sourcePath = getAbsolutePath(source)
         val destPath = destinationDirectory.toPath()
-        return sourcePath.copyDirectoryTo(destPath, filter)
+        val copy = sourcePath.copyDirectoryTo(destPath, filter)
+        copy.walkError?.let { throw it }
+        return copy.paths
     }
 
     override fun list(directory: String): Sequence<String> {

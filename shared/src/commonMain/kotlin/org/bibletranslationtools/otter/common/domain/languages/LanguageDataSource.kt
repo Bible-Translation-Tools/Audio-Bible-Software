@@ -18,37 +18,34 @@
  */
 package org.bibletranslationtools.otter.common.domain.languages
 
-import io.reactivex.Observable
 import org.bibletranslationtools.otter.common.api.persistence.ILanguageDataSource
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.api.persistence.LanguagesApi
 import retrofit2.Retrofit
-import retrofit2.adapter.rxjava2.RxJava2CallAdapterFactory
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import okhttp3.MediaType
 import java.io.File
 import org.bibletranslationtools.otter.common.OTTER_JSON
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class LanguageDataSource() : ILanguageDataSource {
-    override fun fetchLanguageNames(url: String): Observable<List<Language>> {
-        return if (File(url).exists()) {
+    override suspend fun fetchLanguageNames(url: String): List<Language> = withContext(Dispatchers.IO) {
+        if (File(url).exists()) {
             fetchLocalFile(url)
         } else {
             fetchEndpoint(url)
         }
     }
 
-    private fun fetchLocalFile(path: String): Observable<List<Language>> {
-        return Observable
-            .fromCallable {
-                OTTER_JSON.decodeFromString(
-                    ListSerializer(Language.serializer()), File(path).readText()
-                )
-            }
+    private fun fetchLocalFile(path: String): List<Language> {
+        return OTTER_JSON.decodeFromString(
+            ListSerializer(Language.serializer()), File(path).readText()
+        )
     }
 
-    private fun fetchEndpoint(url: String): Observable<List<Language>> {
+    private suspend fun fetchEndpoint(url: String): List<Language> {
         // Using localhost as a base url is a workaround, because retrofit always requires base url to be set,
         // even for full dynamic urls like in this case.
         // When retrofit sees that base url and target url are different (scheme, domain),
@@ -59,7 +56,6 @@ class LanguageDataSource() : ILanguageDataSource {
             .addConverterFactory(// MediaType.get, not the "…".toMediaType() extension: that is okhttp 4, and
             // Retrofit 2.9.0 brings okhttp 3.14.9.
             OTTER_JSON.asConverterFactory(MediaType.get("application/json")))
-            .addCallAdapterFactory(RxJava2CallAdapterFactory.create())
             .build()
             .create(LanguagesApi::class.java)
 

@@ -1,7 +1,6 @@
 package org.bibletranslationtools.otter.common.io.zip
 
 import org.bibletranslationtools.otter.common.api.io.zip.IFileReader
-import io.reactivex.Observable
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStream
@@ -60,24 +59,16 @@ class AndroidZipFileReader(
     }
 
     /**
-     * Copies EAGERLY, then returns the results as an already-complete Observable.
-     *
-     * That laziness distinction is the whole point. NioDirectoryFileReader (via copyDirectoryTo)
-     * performs its copy before it returns and hands back a cached Observable, so a caller that
-     * never subscribes still gets the files. This used to be `Observable.create { … }`, which does
-     * nothing at all until subscribed — and most callers of IFileReader.copyDirectory do not
-     * subscribe. On desktop that is invisible; on Android it silently copied nothing, which is how
-     * the bundled ULB import ended up failing with "Missing manifest.yaml" against an empty
-     * directory.
-     *
-     * Matching the Nio semantics fixes every one of those call sites at once, rather than leaving
-     * the interface with two contradictory contracts.
+     * Copies before it returns, as the port says. This used to be `Observable.create { … }`, which
+     * did nothing until subscribed, and most callers never subscribed: on Android it silently
+     * copied nothing, which is how the bundled ULB import ended up failing with "Missing
+     * manifest.yaml" against an empty directory. Returning the list rules that out.
      */
     override fun copyDirectory(
         source: String,
         destinationDirectory: File,
         filter: (String) -> Boolean
-    ): Observable<String> {
+    ): List<String> {
         val normalizedSource = normalizePath(source).let { if (it.endsWith("/")) it else "$it/" }
         val copied = mutableListOf<String>()
 
@@ -104,7 +95,7 @@ class AndroidZipFileReader(
             }
         }
 
-        return Observable.fromIterable(copied).cache()
+        return copied
     }
 
     override fun close() {

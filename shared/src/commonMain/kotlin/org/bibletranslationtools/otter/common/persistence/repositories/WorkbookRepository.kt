@@ -73,6 +73,9 @@ import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import org.bibletranslationtools.otter.common.utils.portMaybe
+import org.bibletranslationtools.otter.common.utils.portObservable
+import org.bibletranslationtools.otter.common.utils.portSingle
 
 class WorkbookRepository(
     private val directoryProvider: IDirectoryProvider,
@@ -159,10 +162,10 @@ class WorkbookRepository(
      * opened without one.
      */
     private fun ensureTranslation(source: Language, target: Language) {
-        db.getTranslation(source, target)
+        portSingle { db.getTranslation(source, target) }
             .map { it.id }
             .onErrorResumeNext {
-                db.insertTranslation(Translation(source = source, target = target, modifiedTs = LocalDateTime.now()))
+                portSingle { db.insertTranslation(Translation(source = source, target = target, modifiedTs = LocalDateTime.now())) }
             }
             .subscribeOn(Schedulers.io())
             .subscribe({}, { e ->
@@ -183,12 +186,8 @@ class WorkbookRepository(
         open.filterKeys { (_, target) -> target == projectBookId }.values.forEach { closeWorkbook(it) }
     }
 
-    private fun getSoftDeletedTakesRx(book: Book): Single<List<ModelTake>> {
-        return db.getSoftDeletedTakes(book.resourceMetadata, book.slug)
-    }
-
     private fun getProjectsRx(): Single<List<Workbook>> {
-        return db.getDerivedProjects()
+        return portSingle { db.getDerivedProjects() }
             .map { projects ->
                 projects.filter {
                     it.resourceContainer?.type == ContainerType.Book
@@ -200,13 +199,13 @@ class WorkbookRepository(
     }
 
     private fun getProjectsRx(translation: Translation): Single<List<Workbook>> {
-        return db.getDerivedProjects()
+        return portSingle { db.getDerivedProjects() }
             .map { projects ->
                 projects
                     .filter { it.resourceContainer?.type == ContainerType.Book }
                     .filter { it.resourceContainer?.language == translation.target }
                     .filter {
-                        val sourceProject = db.getSourceProject(it).blockingGet()
+                        val sourceProject = portMaybe { db.getSourceProject(it) }.blockingGet()
                         sourceProject.resourceContainer?.language == translation.source
                     }
             }
@@ -216,14 +215,14 @@ class WorkbookRepository(
     }
 
     private fun getWorkbookRx(project: Collection): Maybe<Workbook> {
-        return db.getSourceProject(project)
+        return portMaybe { db.getSourceProject(project) }
             .map { sourceProject ->
                 get(sourceProject, project)
             }
     }
 
     override suspend fun getSoftDeletedTakes(book: Book): List<ModelTake> {
-        return getSoftDeletedTakesRx(book).await()
+        return db.getSoftDeletedTakes(book.resourceMetadata, book.slug)
     }
 
     override suspend fun getProjects(): List<Workbook> {
@@ -259,14 +258,14 @@ class WorkbookRepository(
     /** Builds the chapters concurrently, in order, as main's concatMapEager did. */
     private suspend fun constructBookChapters(bookCollection: Collection, writer: WorkbookWriter): List<Chapter> {
         return withContext(Dispatchers.IO) {
-            db.getChildren(bookCollection).await()
+            db.getChildren(bookCollection)
                 .map { async { constructChapter(it, writer) } }
                 .awaitAll()
         }
     }
 
     private suspend fun constructChapter(chapterCollection: Collection, writer: WorkbookWriter): Chapter {
-        val metaContent = db.getCollectionMetaContent(chapterCollection).await()
+        val metaContent = db.getCollectionMetaContent(chapterCollection)
         val chapterId = ChapterId(chapterCollection.id)
         // The chapter's active chunk layout, as last loaded or saved; null while it has only one. It
         // changes inside the writer, so a chunk's change checks its layout against what is saved.
@@ -379,7 +378,7 @@ class WorkbookRepository(
         val content = contentStub(chunk.contentRaw)
         return constructResourceGroups(
             resourceMetadataList = db.getResourceMetadata(content),
-            getResourceContents = { db.getResources(content, it) },
+            getResourceContents = { portObservable { db.getResources(content, it) } },
             writer = writer
         )
     }
@@ -389,7 +388,7 @@ class WorkbookRepository(
         writer: WorkbookWriter
     ) = constructResourceGroups(
         resourceMetadataList = db.getResourceMetadata(collection),
-        getResourceContents = { db.getResources(collection, it) },
+        getResourceContents = { portObservable { db.getResources(collection, it) } },
         writer = writer
     )
 

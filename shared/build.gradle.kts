@@ -54,7 +54,6 @@ kotlin {
     val rxrelayVer = "2.1.0"
     val kotlinVer = "1.9.23"
     val retrofitVer = "2.9.0"
-    val retrofitRxJava2Ver = "2.9.0"
     val kotlinresourcecontainerVer = "0.12.0"
     val kotlinscriptureburritoVer = "1.0.1"
     val slf4jApiVer = "2.0.13"
@@ -127,7 +126,6 @@ kotlin {
                 // The converter factory takes an okhttp MediaType; Retrofit pulls okhttp in
                 // transitively but does not put it on our compile classpath.
                 implementation("com.squareup.okhttp3:okhttp:3.14.9")
-                implementation("com.squareup.retrofit2:adapter-rxjava2:$retrofitRxJava2Ver")
 
                 // commons-io, declared directly. It used to arrive transitively through
                 // tika-core, which is gone now that :libs:resource-container and

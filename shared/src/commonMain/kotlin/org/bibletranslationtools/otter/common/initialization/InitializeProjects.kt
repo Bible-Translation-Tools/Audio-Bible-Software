@@ -132,11 +132,11 @@ class InitializeProjects(
                         when {
                             entries.size == 1 -> {
                                 // root is a directory, copy its content to avoid nested dirs
-                                reader.copyDirectorySuspend(entries.first(), targetDir)
+                                reader.copyDirectory(entries.first(), targetDir)
                             }
 
                             else -> {
-                                reader.copyDirectorySuspend("/", targetDir)
+                                reader.copyDirectory("/", targetDir)
                             }
                         }
                     }

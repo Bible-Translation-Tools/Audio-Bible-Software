@@ -19,7 +19,6 @@
 package org.bibletranslationtools.otter.common.domain.resourcecontainer.project
 
 import kotlinx.coroutines.runInterruptible
-import io.reactivex.Observable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.rx2.rxSingle
@@ -453,15 +452,12 @@ class ProjectFilesAccessor(
             .filter(fileReader::exists)
             .map { File(it).normalize().path }
             .distinct()
-        return Observable.fromIterable(audioDirsInRc.withIndex())
-            .concatMap { (index, audioDirInRc) ->
-                val root = File(destination, index.toString())
-                fileReader.copyDirectory(audioDirInRc, root) {
-                    isAudioFile(it) && filter(it)
-                }.map { StagedTake(root, File(it)) }
-            }
-            .toList()
-            .blockingGet()
+        return audioDirsInRc.withIndex().flatMap { (index, audioDirInRc) ->
+            val root = File(destination, index.toString())
+            fileReader.copyDirectory(audioDirInRc, root) {
+                isAudioFile(it) && filter(it)
+            }.map { StagedTake(root, File(it)) }
+        }
     }
 
     fun copyTakeFiles(
@@ -488,7 +484,7 @@ class ProjectFilesAccessor(
         fileReader: IFileReader,
         manifestProject: Project
     ): List<String> {
-        return Observable.just(RcConstants.TAKE_DIR, manifestProject.path)
+        return listOf(RcConstants.TAKE_DIR, manifestProject.path)
             .filter(fileReader::exists)
             .flatMap { audioDirInRc ->
                 val normalized = File(audioDirInRc).normalize().path
@@ -496,8 +492,6 @@ class ProjectFilesAccessor(
                     isInProgressNarrationFile(it)
                 }
             }
-            .toList()
-            .blockingGet()
     }
 
     fun copyInProgressNarrationFiles(
