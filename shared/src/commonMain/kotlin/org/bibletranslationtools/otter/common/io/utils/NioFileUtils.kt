@@ -1,6 +1,5 @@
 package org.bibletranslationtools.otter.common.io.utils
 
-import io.reactivex.Observable
 import io.reactivex.exceptions.OnErrorNotImplementedException
 import io.reactivex.plugins.RxJavaPlugins
 import java.io.File
@@ -74,17 +73,25 @@ internal fun Path.copyDirectoryTo(dest: Path, filter: (String) -> Boolean): Dire
     return DirectoryCopy(pairsOfFilesToCopy.map { (_, toFile) -> toFile.toString() }, walkError)
 }
 
-/** Copy a File, possibly to another [java.nio.file.FileSystem] */
-internal fun Path.copyFileTo(dest: Path): Observable<String> {
+/**
+ * Copy a File, possibly to another [java.nio.file.FileSystem]. Returns the destination path.
+ *
+ * Keeps the outcome of the Rx forEach that copied: a failed copy goes to RxJavaPlugins, and the
+ * destination path is still returned.
+ */
+internal fun Path.copyFileTo(dest: Path): String {
     val sourceRoot = toAbsolutePath().parent
     val fromFile = this
     val relativePath = sourceRoot.relativize(fromFile).toString()
     val toFile = dest.resolve(relativePath)
     toFile.createParentDirectories()
-    val pairsOfFilesToCopy = Observable.just(Pair(fromFile, toFile)).cache()
-    pairsOfFilesToCopy.forEach { (fromFile, toFile) ->
+    try {
         toFile.createParentDirectories()
         Files.copy(fromFile, toFile, StandardCopyOption.REPLACE_EXISTING)
+    } catch (e: Throwable) {
+        // As Rx did, a fatal JVM error still propagates.
+        if (e is VirtualMachineError || e is ThreadDeath || e is LinkageError) throw e
+        RxJavaPlugins.onError(OnErrorNotImplementedException(e))
     }
-    return pairsOfFilesToCopy.map { (_, toFile) -> toFile.toString() }
+    return toFile.toString()
 }

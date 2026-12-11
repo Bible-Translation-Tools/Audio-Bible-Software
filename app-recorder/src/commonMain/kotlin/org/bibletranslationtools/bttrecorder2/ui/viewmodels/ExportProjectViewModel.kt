@@ -428,7 +428,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
      * `project_mode.json` (the original failure: BackupProjectExporter.copyProjectModeFile
      * threw FileNotFoundException at 99%).
      */
-    private fun ensureProjectInitialized(workbook: Workbook, mode: ProjectMode) {
+    private suspend fun ensureProjectInitialized(workbook: Workbook, mode: ProjectMode) {
         val accessor = workbook.projectFilesAccessor
 
         // 1. The resource container in the project dir (isInitialized precondition).

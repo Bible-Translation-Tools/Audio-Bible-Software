@@ -1,5 +1,6 @@
 package org.bibletranslationtools.otter.common.domain.project.importer
 
+import kotlinx.coroutines.test.runTest
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -100,7 +101,7 @@ class SourceStructurePlannerTest {
     // ── verses ───────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `a verse missing inside a chapter gets an empty row`() {
+    fun `a verse missing inside a chapter gets an empty row`() = runTest {
         val parsed = root(book("mrk", chapter("mrk", 1, verse(1), verse(2), verse(4))))
 
         val chapter = fill(parsed, FakeVersification(mapOf("mrk" to listOf(4)))).child("mrk").child("mrk_1")
@@ -110,7 +111,7 @@ class SourceStructurePlannerTest {
     }
 
     @Test
-    fun `a missing verse 1 is filled and the chapter chunk widened to it`() {
+    fun `a missing verse 1 is filled and the chapter chunk widened to it`() = runTest {
         val parsed = root(book("gen", chapter("gen", 1, meta(2, 3), verse(2), verse(3))))
 
         val chapter = fill(parsed, FakeVersification(mapOf("gen" to listOf(3)))).child("gen").child("gen_1")
@@ -121,7 +122,7 @@ class SourceStructurePlannerTest {
 
     /** Acts 19 in the English ULB ends at 40; `eng` says 41. No empty 41 is added. */
     @Test
-    fun `verses after the text's last verse are never added`() {
+    fun `verses after the text's last verse are never added`() = runTest {
         val parsed = root(book("act", chapter("act", 19, verse(39), verse(40))))
         val eng = FakeVersification(mapOf("act" to List(18) { 1 } + 41))
 
@@ -132,7 +133,7 @@ class SourceStructurePlannerTest {
 
     /** Russian text numbered past what the versification declares must not lose those verses. */
     @Test
-    fun `text beyond the versification's count is kept`() {
+    fun `text beyond the versification's count is kept`() = runTest {
         val parsed = root(book("num", chapter("num", 1, verse(1), verse(2), verse(3))))
 
         val chapter = fill(parsed, FakeVersification(mapOf("num" to listOf(2)))).child("num").child("num_1")
@@ -142,7 +143,7 @@ class SourceStructurePlannerTest {
     }
 
     @Test
-    fun `a bridge covers its verses, so nothing is added inside it`() {
+    fun `a bridge covers its verses, so nothing is added inside it`() = runTest {
         val parsed = root(book("jhn", chapter("jhn", 1, verse(1), verse(2, 4), verse(5))))
 
         val chapter = fill(parsed, FakeVersification(mapOf("jhn" to listOf(5)))).child("jhn").child("jhn_1")
@@ -151,7 +152,7 @@ class SourceStructurePlannerTest {
     }
 
     @Test
-    fun `a complete chapter is passed through unchanged`() {
+    fun `a complete chapter is passed through unchanged`() = runTest {
         val complete = chapter("gen", 1, verse(1), verse(2))
         val parsed = root(book("gen", complete))
 
@@ -163,7 +164,7 @@ class SourceStructurePlannerTest {
     // ── chapters and books ───────────────────────────────────────────────────────────────
 
     @Test
-    fun `a chapter missing inside a book gets an empty chapter`() {
+    fun `a chapter missing inside a book gets an empty chapter`() = runTest {
         val parsed = root(book("gen", chapter("gen", 1, verse(1)), chapter("gen", 3, verse(1))))
 
         val book = fill(parsed, FakeVersification(mapOf("gen" to listOf(1, 2, 1, 1)))).child("gen")
@@ -173,7 +174,7 @@ class SourceStructurePlannerTest {
     }
 
     @Test
-    fun `chapters after the book's last chapter are never added`() {
+    fun `chapters after the book's last chapter are never added`() = runTest {
         val parsed = root(book("mal", chapter("mal", 1, verse(1)), chapter("mal", 3, verse(1))))
 
         val book = fill(parsed, FakeVersification(mapOf("mal" to listOf(1, 1, 1, 6)))).child("mal")
@@ -182,7 +183,7 @@ class SourceStructurePlannerTest {
     }
 
     @Test
-    fun `books the text lacks get templates only from the template list`() {
+    fun `books the text lacks get templates only from the template list`() = runTest {
         val parsed = root(book("mat", chapter("mat", 1, verse(1))))
         val versification = FakeVersification(mapOf("mat" to listOf(1), "gen" to listOf(1), "tob" to listOf(1)))
 
@@ -192,7 +193,7 @@ class SourceStructurePlannerTest {
     }
 
     @Test
-    fun `the parsed tree is not changed`() {
+    fun `the parsed tree is not changed`() = runTest {
         val parsed = root(book("mrk", chapter("mrk", 1, verse(1), verse(3))))
 
         fill(parsed, FakeVersification(mapOf("mrk" to listOf(3))))
@@ -212,7 +213,7 @@ class SourceStructurePlannerTest {
     }
 
     @Test
-    fun `a container that names no versification is imported as parsed`() {
+    fun `a container that names no versification is imported as parsed`() = runTest {
         val parsed = root(book("gen", chapter("gen", 1, verse(1), verse(3))))
 
         val plan = planner.plan(container(versification = ""), parsed)
@@ -222,7 +223,7 @@ class SourceStructurePlannerTest {
     }
 
     @Test
-    fun `the closest standard versification is used, not the declared one`() {
+    fun `the closest standard versification is used, not the declared one`() = runTest {
         coEvery { repository.getVersification(any()) } returns null
         coEvery { repository.getVersification("eng") } returns FakeVersification(mapOf("gen" to listOf(5)))
         coEvery { repository.getVersification("rsc") } returns FakeVersification(mapOf("gen" to listOf(3)))
