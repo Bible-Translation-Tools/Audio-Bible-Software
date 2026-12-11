@@ -1,8 +1,6 @@
 package org.bibletranslationtools.otter.common.persistence.database
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
-import io.reactivex.Completable
-import io.reactivex.Single
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -14,14 +12,12 @@ import org.bibletranslationtools.otter.common.persistence.entities.LanguageEntit
 import java.io.File
 import java.util.Collections
 import java.util.Properties
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * [DatabaseWriter] against a real file database with foreign keys on, the way desktop opens it:
@@ -88,50 +84,14 @@ class DatabaseWriterTest {
     }
 
     @Test
-    fun `Rx and coroutine writes run in the order they were submitted`() = runBlocking {
+    fun `writes run in the order they were submitted`() = runBlocking {
         val order = Collections.synchronizedList(mutableListOf<Int>())
 
         val jobs = (1..20).map { n ->
-            if (n % 2 == 0) {
-                launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) { writer.write { order += n } }
-            } else {
-                Completable.fromAction { order += n }.subscribeOn(writer.scheduler).subscribe()
-                null
-            }
+            launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) { writer.write { order += n } }
         }
-        jobs.filterNotNull().forEach { it.join() }
-        writer.write { }
+        jobs.forEach { it.join() }
 
         assertEquals((1..20).toList(), order.toList())
-    }
-
-    /**
-     * An Rx write delivers its result on the queue's thread, inside the same task, so code chained
-     * after it (the bundled-source import marking itself installed) runs holding the queue. A
-     * blocking write there used to queue itself behind the task waiting for it, and hang.
-     */
-    @Test
-    fun `a blocking write downstream of an Rx write runs instead of hanging`() = runBlocking {
-        val done = Single.fromCallable { db.languageDao.insert(language("rx")) }
-            .subscribeOn(writer.scheduler)
-            .map { writer.writeBlocking { db.languageDao.insert(language("after")) } }
-            .timeout(10, TimeUnit.SECONDS)
-            .blockingGet()
-
-        assertTrue(done > 0)
-        val slugs = db.languageDao.fetchAll().map { it.slug }
-        assertTrue("rx" in slugs && "after" in slugs, "both writes committed: $slugs")
-        assertTrue(writer.write { true }, "the queue still works afterwards")
-    }
-
-    @Test
-    fun `an Rx write can still chain another Rx write`() {
-        val second = Completable.fromAction { db.languageDao.insert(language("one")) }
-            .subscribeOn(writer.scheduler)
-            .andThen(Single.fromCallable { db.languageDao.insert(language("two")) }.subscribeOn(writer.scheduler))
-            .timeout(10, TimeUnit.SECONDS)
-            .blockingGet()
-
-        assertTrue(second > 0)
     }
 }

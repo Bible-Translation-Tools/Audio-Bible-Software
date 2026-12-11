@@ -19,12 +19,8 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
-import io.reactivex.Completable
-import io.reactivex.Maybe
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.rx2.awaitSingleOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.domain.versification.ParatextVersification
 import org.bibletranslationtools.otter.common.domain.versification.Versification
@@ -45,28 +41,17 @@ class VersificationRepository(
 
     private val versificationDao = database.versificationDao
 
-    private fun getVersificationRx(slug: String): Maybe<Versification> {
-        return Maybe
-            .fromCallable {
-                directoryProvider.versificationDirectory.mkdirs()
-                val vrsFileName = versificationDao.fetchVersificationFile(slug)
-                val vrsFile = File(directoryProvider.versificationDirectory, vrsFileName)
-                val versification = OTTER_JSON.decodeFromString(ParatextVersification.serializer(), vrsFile.readText())
-                if (versification is Versification) Maybe.just(versification as Versification) else Maybe.empty()
-            }
-            .flatMap { it }
-            .subscribeOn(Schedulers.io())
+    // Neither is logged, as before.
+    override suspend fun getVersification(slug: String): Versification? = withContext(Dispatchers.IO) {
+        directoryProvider.versificationDirectory.mkdirs()
+        val vrsFileName = versificationDao.fetchVersificationFile(slug)
+        val vrsFile = File(directoryProvider.versificationDirectory, vrsFileName)
+        OTTER_JSON.decodeFromString(ParatextVersification.serializer(), vrsFile.readText())
     }
 
-    private fun insertVersificationRx(slug: String, path: File): Completable {
-        return Single
-            .fromCallable {
-                versificationDao.upsert(slug, path.name)
-            }
-            .ignoreElement()
-            .subscribeOn(databaseWriter.scheduler)
+    override suspend fun insertVersification(slug: String, path: File) {
+        databaseWriter.write {
+            versificationDao.upsert(slug, path.name)
+        }
     }
-
-    override suspend fun getVersification(slug: String): Versification? = getVersificationRx(slug).awaitSingleOrNull()
-    override suspend fun insertVersification(slug: String, path: File) = insertVersificationRx(slug, path).await()
 }

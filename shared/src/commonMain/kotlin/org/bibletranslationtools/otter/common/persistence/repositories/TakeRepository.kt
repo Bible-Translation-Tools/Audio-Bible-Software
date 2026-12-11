@@ -19,10 +19,8 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
-import io.reactivex.Completable
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
-import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
@@ -53,224 +51,133 @@ class TakeRepository(
     private val contentTypeDao = database.contentTypeDao
 
     /** Delete the DB record. Instead of this, consider using {@see markDeleted} to set the deleted timestamp. */
-    private fun deleteRx(obj: Take): Completable {
-        return Completable
-            .fromAction {
-                takeDao.delete(takeMapper.mapToEntity(obj))
-            }
-            .doOnError { e ->
-                logger.error("Error in delete with take: $obj", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    private fun deleteForContentRx(content: Content): Completable {
-        return Completable
-            .fromAction {
-                takeDao
-                    .fetchByContentId(content.id, true)
-                    .forEach {
-                        takeDao.delete(it)
-                    }
-            }
-            .doOnError { e ->
-                logger.error("Error in deleteForContent: $content\n", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    /** Set the deleted timestamp to now. */
-    private fun markDeletedRx(take: Take): Completable {
-        return Completable
-            .fromAction {
-                val withDeletionFlag = take.copy(deleted = LocalDate.now())
-                takeDao.update(takeMapper.mapToEntity(withDeletionFlag))
-            }
-            .doOnError { e ->
-                logger.error("Error in markDeleted with take: $take", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    private fun getAllRx(): Single<List<Take>> {
-        return Single
-            .fromCallable {
-                takeDao
-                    .fetchAll()
-                    .map(this::buildTake)
-            }
-            .doOnError { e ->
-                logger.error("Error in getAll", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
-
-    private fun getByContentRx(content: Content, includeDeleted: Boolean): Single<List<Take>> {
-        return Single
-            .fromCallable {
-                takeDao
-                    .fetchByContentId(content.id, includeDeleted)
-                    .map(this::buildTake)
-            }
-            .doOnError { e ->
-                logger.error("Error in getByContent for content: $content, includeDeleted: $includeDeleted", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
-
-    private fun insertForContentRx(take: Take, content: Content): Single<Int> {
-        return Single
-            .fromCallable {
-                val takeId = takeDao.insert(takeMapper.mapToEntity(take, content.id))
-                // Insert the markers
-                take.markers.forEach {
-                    val entity = markerMapper.mapToEntity(it, takeId)
-                    entity.id = 0
-                    markerDao.insert(entity)
-                }
-                takeId
-            }
-            .doOnError { e ->
-                logger.error("Error in insertForContent with take: $take and content $content", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    private fun updateRx(obj: Take): Completable {
-        return Completable
-            .fromAction {
-                val existing = takeDao.fetchById(obj.id)
-                val entity = takeMapper.mapToEntity(obj, existing.contentFk)
-                takeDao.update(entity)
-
-                // Delete and replace markers
-                markerDao
-                    .fetchByTakeId(obj.id)
-                    .forEach {
-                        markerDao.delete(it)
-                    }
-
-                obj.markers.forEach {
-                    val markerEntity = markerMapper.mapToEntity(it, obj.id)
-                    markerEntity.id = 0
-                    markerDao.insert(markerEntity)
-                }
-            }
-            .doOnError { e ->
-                logger.error("Error in update for take: $obj", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    private fun removeNonExistentTakesRx(): Completable {
-        return Completable
-            .fromAction {
-                database.transaction {
-                    val takes = takeDao.fetchAll()
-                    for (take in takes) {
-                        val takeFile = File(take.filepath)
-                        if (!takeFile.exists()) {
-                            // Take does not exist anymore
-                            // Reset the selected take if necessary to satisfy foreign key constraints
-                            val content = contentDao.fetchById(take.contentFk)
-                            if (content.selectedTakeFk == take.id) content.selectedTakeFk = null
-                            contentDao.update(content)
-                            // Remove the take from the database
-                            takeDao.delete(take)
-                        }
-                    }
-                }
-            }
-            .doOnError { e ->
-                logger.error("Error in removeNonExistentTakes", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    private fun getSoftDeletedTakesRx(project: Collection): Single<List<Take>> {
-        return Single
-            .fromCallable {
-                takeDao.fetchSoftDeletedTakes(collectionMapper.mapToEntity(project))
-                    .map(this::buildTake)
-            }
-            .doOnError { e ->
-                logger.error("Error in getSoftDeletedTakes for collection: $project", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
-
-    private fun deleteExpiredTakesRx(expiry: Int): Completable {
-        return Completable
-            .fromAction {
-                val takes = takeDao.fetchSoftDeletedTakes()
-                val expired = LocalDate.now().minusDays(expiry.toLong())
-                logger.info("Deleting soft deleted takes on or before: $expired")
-                takes.forEach { take ->
-                    take.deletedTs?.let { timestamp ->
-                        val parsed = LocalDate.parse(timestamp)
-                        if (parsed.isBefore(expired) || parsed.isEqual(expired)) {
-                            logger.info("Deleting: ${take.filename}, soft delete date is: ${take.deletedTs}")
-                            File(take.filepath).delete()
-                            takeDao.delete(take)
-                        }
-                    }
-                }
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    private fun getByCollectionRx(chapterCollection: Collection, includeDeleted: Boolean): Single<List<Take>> {
-        return Single
-            .fromCallable {
-                takeDao
-                    .fetchByCollectionId(chapterCollection.id, includeDeleted)
-                    .map(this::buildTake)
-            }
-            .doOnError { e ->
-                logger.error("Error in getByCollection for collection: $chapterCollection, includeDeleted: $includeDeleted", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
-
-    private fun getContentTypeRx(take: Take): Single<ContentType> {
-        return Single
-            .fromCallable {
-                val contentId = takeDao.fetchById(take.id).contentFk
-                val content = contentDao.fetchById(contentId)
-                contentTypeDao.fetchForId(content.type_fk)
-            }
-    }
-
-    override suspend fun getAll(): List<Take> = getAllRx().await()
-    override suspend fun update(obj: Take) = updateRx(obj).await()
-    override suspend fun delete(obj: Take) = deleteRx(obj).await()
-
-    override suspend fun insertForContent(take: Take, content: Content): Int =
-        insertForContentRx(take, content).await()
-
-    override suspend fun getByContent(content: Content, includeDeleted: Boolean): List<Take> =
-        getByContentRx(content, includeDeleted).await()
+    override suspend fun delete(obj: Take) =
+        databaseWriter.loggedWrite(logger, { "Error in delete with take: $obj" }) {
+            takeDao.delete(takeMapper.mapToEntity(obj))
+        }
 
     override suspend fun deleteForContent(content: Content) =
-        deleteForContentRx(content).await()
+        databaseWriter.loggedWrite(logger, { "Error in deleteForContent: $content\n" }) {
+            takeDao
+                .fetchByContentId(content.id, true)
+                .forEach {
+                    takeDao.delete(it)
+                }
+        }
+
+    /** Set the deleted timestamp to now. */
+    override suspend fun markDeleted(take: Take) =
+        databaseWriter.loggedWrite(logger, { "Error in markDeleted with take: $take" }) {
+            val withDeletionFlag = take.copy(deleted = LocalDate.now())
+            takeDao.update(takeMapper.mapToEntity(withDeletionFlag))
+        }
+
+    override suspend fun getAll(): List<Take> = logger.loggedRead({ "Error in getAll" }) {
+        takeDao
+            .fetchAll()
+            .map(this::buildTake)
+    }
+
+    override suspend fun getByContent(content: Content, includeDeleted: Boolean): List<Take> =
+        logger.loggedRead({ "Error in getByContent for content: $content, includeDeleted: $includeDeleted" }) {
+            takeDao
+                .fetchByContentId(content.id, includeDeleted)
+                .map(this::buildTake)
+        }
+
+    override suspend fun insertForContent(take: Take, content: Content): Int =
+        databaseWriter.loggedWrite(logger, { "Error in insertForContent with take: $take and content $content" }) {
+            val takeId = takeDao.insert(takeMapper.mapToEntity(take, content.id))
+            // Insert the markers
+            take.markers.forEach {
+                val entity = markerMapper.mapToEntity(it, takeId)
+                entity.id = 0
+                markerDao.insert(entity)
+            }
+            takeId
+        }
+
+    override suspend fun update(obj: Take) =
+        databaseWriter.loggedWrite(logger, { "Error in update for take: $obj" }) {
+            val existing = takeDao.fetchById(obj.id)
+            val entity = takeMapper.mapToEntity(obj, existing.contentFk)
+            takeDao.update(entity)
+
+            // Delete and replace markers
+            markerDao
+                .fetchByTakeId(obj.id)
+                .forEach {
+                    markerDao.delete(it)
+                }
+
+            obj.markers.forEach {
+                val markerEntity = markerMapper.mapToEntity(it, obj.id)
+                markerEntity.id = 0
+                markerDao.insert(markerEntity)
+            }
+        }
 
     override suspend fun removeNonExistentTakes() =
-        removeNonExistentTakesRx().await()
-
-    override suspend fun markDeleted(take: Take) =
-        markDeletedRx(take).await()
+        databaseWriter.loggedWrite(logger, { "Error in removeNonExistentTakes" }) {
+            val takes = takeDao.fetchAll()
+            for (take in takes) {
+                val takeFile = File(take.filepath)
+                if (!takeFile.exists()) {
+                    // Take does not exist anymore
+                    // Reset the selected take if necessary to satisfy foreign key constraints
+                    val content = contentDao.fetchById(take.contentFk)
+                    if (content.selectedTakeFk == take.id) content.selectedTakeFk = null
+                    contentDao.update(content)
+                    // Remove the take from the database
+                    takeDao.delete(take)
+                }
+            }
+        }
 
     override suspend fun getSoftDeletedTakes(project: Collection): List<Take> =
-        getSoftDeletedTakesRx(project).await()
+        logger.loggedRead({ "Error in getSoftDeletedTakes for collection: $project" }) {
+            takeDao.fetchSoftDeletedTakes(collectionMapper.mapToEntity(project))
+                .map(this::buildTake)
+        }
 
-    override suspend fun deleteExpiredTakes(expiry: Int) =
-        deleteExpiredTakesRx(expiry).await()
+    /**
+     * Not logged, as before. Now one transaction: if a row can't be deleted, the rows already
+     * deleted come back, though their files are gone. A take whose file is missing is cleared by
+     * [removeNonExistentTakes].
+     */
+    override suspend fun deleteExpiredTakes(expiry: Int) = databaseWriter.write {
+        val takes = takeDao.fetchSoftDeletedTakes()
+        val expired = LocalDate.now().minusDays(expiry.toLong())
+        logger.info("Deleting soft deleted takes on or before: $expired")
+        takes.forEach { take ->
+            take.deletedTs?.let { timestamp ->
+                val parsed = LocalDate.parse(timestamp)
+                if (parsed.isBefore(expired) || parsed.isEqual(expired)) {
+                    logger.info("Deleting: ${take.filename}, soft delete date is: ${take.deletedTs}")
+                    File(take.filepath).delete()
+                    takeDao.delete(take)
+                }
+            }
+        }
+    }
 
     override suspend fun getByCollection(chapterCollection: Collection, includeDeleted: Boolean): List<Take> =
-        getByCollectionRx(chapterCollection, includeDeleted).await()
+        logger.loggedRead(
+            { "Error in getByCollection for collection: $chapterCollection, includeDeleted: $includeDeleted" }
+        ) {
+            takeDao
+                .fetchByCollectionId(chapterCollection.id, includeDeleted)
+                .map(this::buildTake)
+        }
 
-    override suspend fun getContentType(take: Take): ContentType =
-        getContentTypeRx(take).await()
+    // Not logged, as before.
+    override suspend fun getContentType(take: Take): ContentType = withContext(Dispatchers.IO) {
+        val contentId = takeDao.fetchById(take.id).contentFk
+        val content = contentDao.fetchById(contentId)
+        // Rx failed a null result with a NullPointerException too.
+        contentTypeDao.fetchForId(content.type_fk)
+            ?: throw NullPointerException("No content type ${content.type_fk} for take ${take.id}")
+    }
 
     private fun buildTake(entity: TakeEntity): Take {
         val markers = markerDao

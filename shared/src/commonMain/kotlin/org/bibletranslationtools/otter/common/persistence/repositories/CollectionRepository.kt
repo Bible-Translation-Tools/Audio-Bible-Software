@@ -19,12 +19,9 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
-import io.reactivex.Completable
-import io.reactivex.Maybe
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.rx2.awaitSingleOrNull
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ContainerType
@@ -74,25 +71,19 @@ class CollectionRepository(
     private val workbookTypeDao = database.workbookTypeDao
 
 
-    private fun deleteRx(obj: Collection): Completable {
-        return Completable
-            .fromAction {
-                collectionDao.delete(collectionMapper.mapToEntity(obj))
-            }
-            .doOnError { e ->
-                log.error("Error in delete for collection $obj", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
+    override suspend fun delete(obj: Collection) =
+        databaseWriter.loggedWrite(log, { "Error in delete for collection $obj" }) {
+            collectionDao.delete(collectionMapper.mapToEntity(obj))
+        }
 
-    private fun deleteProjectRx(project: Collection, deleteAudio: Boolean): Completable {
-        return Maybe
-            .fromCallable<File> {
+    override suspend fun deleteProject(project: Collection, deleteAudio: Boolean) =
+        logFailure(log, { "Error in delete project, collection: $project, deleteAudio: $deleteAudio" }) {
+            val folder = databaseWriter.write {
                 // 1. Delete the project collection from the database. The associated chunks, takes, and links
                 //    should be cascade deleted
                 collectionDao.delete(collectionMapper.mapToEntity(project))
                 // 2. Load the resource container
-                val metadata = project.resourceContainer ?: return@fromCallable null
+                val metadata = project.resourceContainer ?: return@write null
                 try {
                     ResourceContainer.load(metadata.path).use { container ->
                         // 3. Remove the project from the manifest
@@ -116,151 +107,63 @@ class CollectionRepository(
                     null
                 }
             }
-            .subscribeOn(databaseWriter.scheduler)
             // The folder can hold a project's audio and take minutes to delete; saves elsewhere
             // must not wait behind it. Rows first, then files, as everywhere else.
-            .observeOn(Schedulers.io())
-            .doOnSuccess { folder -> folder.deleteRecursively() }
-            .ignoreElement()
-            .doOnError { e ->
-                log.error("Error in delete project, collection: $project, deleteAudio: $deleteAudio", e)
-            }
+            if (folder != null) withContext(Dispatchers.IO) { folder.deleteRecursively() }
+            Unit
+        }
+
+    override suspend fun deleteResources(project: Collection, deleteAudio: Boolean) =
+        databaseWriter.loggedWrite(log, { "Error in deleteResources for collection: $project, deleteAudio: $deleteAudio" }) {
+            takeDao.deleteResourceTakesForProject(project.id, project.slug)
+        }
+
+    // Not logged, as before.
+    override suspend fun collectionsWithoutTakes(project: Collection): List<Collection> = withContext(Dispatchers.IO) {
+        collectionDao
+            .collectionsWithoutTakes(collectionMapper.mapToEntity(project))
+            .map { collectionMapper.mapFromEntity(it, project.resourceContainer) }
     }
 
-    private fun deleteResourcesRx(project: Collection, deleteAudio: Boolean): Completable {
-        return Completable
-            .fromAction {
-                database.transaction {
-                    takeDao.deleteResourceTakesForProject(project.id, project.slug)
-                }
-            }
-            .doOnError { e ->
-                log.error("Error in deleteResources for collection: $project, deleteAudio: $deleteAudio", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
+    override suspend fun getAll(): List<Collection> = log.loggedRead({ "Error in getAll" }) {
+        collectionDao
+            .fetchAll()
+            .map(this::buildCollection)
     }
 
-    private fun collectionsWithoutTakesRx(project: Collection): Single<List<Collection>> {
-        return Single.fromCallable {
+    /**
+     * Any failure reads as "not found", as it did under Rx (onErrorComplete). A failure other than
+     * a NullPointerException is logged.
+     */
+    override suspend fun getDerivedProject(sourceProject: Collection): Collection? = withContext(Dispatchers.IO) {
+        try {
             collectionDao
-                .collectionsWithoutTakes(collectionMapper.mapToEntity(project))
-                .map {
-                    val collection = collectionMapper.mapFromEntity(it, project.resourceContainer)
-                    collection
-                }
+                .fetchByLabel("project")
+                .find { it.sourceFk == sourceProject.id }
+                ?.let(this@CollectionRepository::buildCollection)
+        } catch (e: Throwable) {
+            if (e !is NullPointerException) {
+                log.error("Error in getDerivedProject", e)
+            }
+            null
         }
     }
 
-    override suspend fun getAll(): List<Collection> = getAllRx().await()
-    override suspend fun update(obj: Collection) = updateRx(obj).await()
-    override suspend fun delete(obj: Collection) = deleteRx(obj).await()
-
-    override suspend fun insert(collection: Collection): Int = insertRx(collection).await()
-    override suspend fun getProject(id: Int): Collection? = getProjectRx(id).awaitSingleOrNull()
-    override suspend fun getDerivedProject(sourceProject: Collection): Collection? =
-        getDerivedProjectRx(sourceProject).awaitSingleOrNull()
-
-    override suspend fun getDerivedProjects(): List<Collection> = getDerivedProjectsRx().await()
-    override suspend fun getSourceProjects(): List<Collection> = getSourceProjectsRx().await()
-    override suspend fun getRootSources(): List<Collection> = getRootSourcesRx().await()
-    override suspend fun getSource(project: Collection): Collection? = getSourceRx(project).awaitSingleOrNull()
-    override suspend fun getChildren(collection: Collection): List<Collection> = getChildrenRx(collection).await()
-    override suspend fun getProjectBySlugAndMetadata(slug: String, metadata: ResourceMetadata): Collection =
-        getProjectBySlugAndMetadataRx(slug, metadata).await()
-
-    override suspend fun updateSource(collection: Collection, newSource: Collection) =
-        updateSourceRx(collection, newSource).await()
-
-    override suspend fun updateParent(collection: Collection, newParent: Collection) =
-        updateParentRx(collection, newParent).await()
-
-    override suspend fun deriveProject(
-        sourceMetadatas: List<ResourceMetadata>,
-        sourceCollection: Collection,
-        language: Language,
-        verseByVerse: Boolean,
-        mode: ProjectMode
-    ): Collection = deriveProjectRx(sourceMetadatas, sourceCollection, language, verseByVerse, mode).await()
-
-    override suspend fun deriveProjects(
-        rootCollection: Collection,
-        language: Language,
-        verseByVerse: Boolean,
-        mode: ProjectMode
-    ): List<Collection> = deriveProjectsRx(rootCollection, language, verseByVerse, mode).await()
-
-    override suspend fun deleteProject(project: Collection, deleteAudio: Boolean) =
-        deleteProjectRx(project, deleteAudio).await()
-
-    override suspend fun deleteResources(project: Collection, deleteAudio: Boolean) =
-        deleteResourcesRx(project, deleteAudio).await()
-
-    override suspend fun collectionsWithoutTakes(project: Collection): List<Collection> =
-        collectionsWithoutTakesRx(project).await()
-
-    private fun getAllRx(): Single<List<Collection>> {
-        return Single
-            .fromCallable {
-                collectionDao
-                    .fetchAll()
-                    .map(this::buildCollection)
-            }
-            .doOnError { e ->
-                log.error("Error in getAll", e)
-            }
-            .subscribeOn(Schedulers.io())
+    override suspend fun getDerivedProjects(): List<Collection> = log.loggedRead({ "Error in getDerivedProjects" }) {
+        collectionDao
+            .fetchByLabel("project")
+            .filter { it.sourceFk != null }
+            .map(this::buildCollection)
     }
 
-    private fun getDerivedProjectRx(sourceProject: Collection): Maybe<Collection> {
-        return Maybe
-            .fromCallable {
-                collectionDao
-                    .fetchByLabel("project")
-                    .find { it.sourceFk == sourceProject.id }
-                    ?.let(this::buildCollection)!!
-            }
-            .doOnError { e ->
-                if (e !is java.lang.NullPointerException) {
-                    log.error("Error in getDerivedProject", e)
-                }
-            }
-            .onErrorComplete()
-            .subscribeOn(Schedulers.io())
+    override suspend fun getProject(id: Int): Collection? = log.loggedRead({ "Error in getProject, id: $id" }) {
+        buildCollection(
+            collectionDao.fetchById(id)
+        )
     }
 
-    private fun getDerivedProjectsRx(): Single<List<Collection>> {
-        return Single
-            .fromCallable {
-                collectionDao
-                    .fetchByLabel("project")
-                    .filter { it.sourceFk != null }
-                    .map(this::buildCollection)
-            }
-            .doOnError { e ->
-                log.error("Error in getDerivedProjects", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
-
-    private fun getProjectRx(id: Int): Maybe<Collection> {
-        return Maybe
-            .fromCallable {
-                buildCollection(
-                    collectionDao.fetchById(id)
-                )
-            }
-            .doOnError { e ->
-                log.error("Error in getProject, id: $id", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
-
-    private fun getProjectsRx(ids: List<Int>): Single<Map<Int, Collection>> {
-        return Single
-            .fromCallable { buildCollections(ids) }
-            .doOnError { e -> log.error("Error in getProjects", e) }
-            .subscribeOn(Schedulers.io())
-    }
+    override suspend fun getProjects(ids: List<Int>): Map<Int, Collection> =
+        log.loggedRead({ "Error in getProjects" }) { buildCollections(ids) }
 
     /**
      * Build many collections in ~3 queries instead of ~3-per-id. Batch-fetch the collection rows,
@@ -286,216 +189,160 @@ class CollectionRepository(
         }
     }
 
-    private fun getSourceProjectsRx(): Single<List<Collection>> {
-        return Single
-            .fromCallable {
-                collectionDao
-                    .fetchByLabel("project")
-                    .filter { it.sourceFk == null }
-                    .map(this::buildCollection)
-            }
-            .doOnError { e ->
-                log.error("Error in getSourceProjects", e)
-            }
-            .subscribeOn(Schedulers.io())
+    override suspend fun getSourceProjects(): List<Collection> = log.loggedRead({ "Error in getSourceProjects" }) {
+        collectionDao
+            .fetchByLabel("project")
+            .filter { it.sourceFk == null }
+            .map(this::buildCollection)
     }
 
-    private fun getRootSourcesRx(): Single<List<Collection>> {
-        return Single
-            .fromCallable {
-                collectionDao
-                    .fetchAll()
-                    .filter { it.parentFk == null && it.sourceFk == null }
-                    .map(this::buildCollection)
-            }
-            .doOnError { e ->
-                log.error("Error in getRootSources", e)
-            }
-            .subscribeOn(Schedulers.io())
+    override suspend fun getRootSources(): List<Collection> = log.loggedRead({ "Error in getRootSources" }) {
+        collectionDao
+            .fetchAll()
+            .filter { it.parentFk == null && it.sourceFk == null }
+            .map(this::buildCollection)
     }
 
-    private fun getSourceRx(project: Collection): Maybe<Collection> {
-        return Maybe
-            .fromCallable {
-                collectionDao.fetchSource(collectionDao.fetchById(project.id))?.let {
-                    buildCollection(it)
-                }
+    /** Any failure is logged and reads as "not found", as it did under Rx (onErrorComplete). */
+    override suspend fun getSource(project: Collection): Collection? = withContext(Dispatchers.IO) {
+        try {
+            collectionDao.fetchSource(collectionDao.fetchById(project.id))?.let {
+                buildCollection(it)
             }
-            .doOnError { e ->
-                log.error("Error in getSource for collection: $project", e)
-            }
-            .onErrorComplete()
-            .subscribeOn(Schedulers.io())
+        } catch (e: Throwable) {
+            log.error("Error in getSource for collection: $project", e)
+            null
+        }
     }
 
-    private fun getChildrenRx(collection: Collection): Single<List<Collection>> {
-        return Single
-            .fromCallable {
-                collectionDao
-                    .fetchChildren(collectionMapper.mapToEntity(collection))
-                    .map(this::buildCollection)
-            }
-            .doOnError { e ->
-                log.error("Error in getChildren for collection: $collection", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
+    override suspend fun getChildren(collection: Collection): List<Collection> =
+        log.loggedRead({ "Error in getChildren for collection: $collection" }) {
+            collectionDao
+                .fetchChildren(collectionMapper.mapToEntity(collection))
+                .map(this::buildCollection)
+        }
 
-    private fun getProjectBySlugAndMetadataRx(slug: String, metadata: ResourceMetadata): Single<Collection> {
-        return Single
-            .fromCallable {
-                collectionDao.fetch(slug, metadata.id)?.let {
-                    buildCollection(it)
-                } ?: throw NullPointerException(
-                    "A collection matching slug: $slug and metadata: [$metadata] was not found."
-                )
-            }
-            .doOnError { e ->
-                log.error("Error in getProjectBySlugAndMetadata for slug: $slug and metadata $metadata", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
+    override suspend fun getProjectBySlugAndMetadata(slug: String, metadata: ResourceMetadata): Collection =
+        log.loggedRead({ "Error in getProjectBySlugAndMetadata for slug: $slug and metadata $metadata" }) {
+            collectionDao.fetch(slug, metadata.id)?.let {
+                buildCollection(it)
+            } ?: throw NullPointerException(
+                "A collection matching slug: $slug and metadata: [$metadata] was not found."
+            )
+        }
 
-    private fun updateSourceRx(collection: Collection, newSource: Collection): Completable {
-        return Completable
-            .fromAction {
-                val entity = collectionDao.fetchById(collection.id)
-                entity.sourceFk = newSource.id
-                collectionDao.update(entity)
-            }
-            .doOnError { e ->
-                log.error("Error in update source for collection: $collection, new source: $newSource", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
+    override suspend fun updateSource(collection: Collection, newSource: Collection) =
+        databaseWriter.loggedWrite(
+            log,
+            { "Error in update source for collection: $collection, new source: $newSource" }
+        ) {
+            val entity = collectionDao.fetchById(collection.id)
+            entity.sourceFk = newSource.id
+            collectionDao.update(entity)
+        }
 
-    private fun updateParentRx(collection: Collection, newParent: Collection): Completable {
-        return Completable
-            .fromAction {
-                val entity = collectionDao.fetchById(collection.id)
-                entity.parentFk = newParent.id
-                collectionDao.update(entity)
-            }
-            .doOnError { e ->
-                log.error("Error in updateParent for collection: $collection, new parent: $collection", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
+    override suspend fun updateParent(collection: Collection, newParent: Collection) =
+        databaseWriter.loggedWrite(
+            log,
+            { "Error in updateParent for collection: $collection, new parent: $collection" }
+        ) {
+            val entity = collectionDao.fetchById(collection.id)
+            entity.parentFk = newParent.id
+            collectionDao.update(entity)
+        }
 
-    private fun insertRx(collection: Collection): Single<Int> {
-        return Single
-            .fromCallable {
-                collectionDao.insert(collectionMapper.mapToEntity(collection))
-            }
-            .doOnError { e ->
-                log.error("Error in insert for collection: $collection", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
+    override suspend fun insert(collection: Collection): Int =
+        databaseWriter.loggedWrite(log, { "Error in insert for collection: $collection" }) {
+            collectionDao.insert(collectionMapper.mapToEntity(collection))
+        }
 
-    private fun updateRx(obj: Collection): Completable {
-        return Completable
-            .fromAction {
-                val entity = collectionDao.fetchById(obj.id)
-                val newEntity = collectionMapper.mapToEntity(obj, entity.parentFk, entity.sourceFk)
-                collectionDao.update(newEntity)
-            }
-            .doOnError { e ->
-                log.error("Error in update for collection: $obj", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
+    override suspend fun update(obj: Collection) =
+        databaseWriter.loggedWrite(log, { "Error in update for collection: $obj" }) {
+            val entity = collectionDao.fetchById(obj.id)
+            val newEntity = collectionMapper.mapToEntity(obj, entity.parentFk, entity.sourceFk)
+            collectionDao.update(newEntity)
+        }
 
-    private fun deriveProjectsRx(
+    /** One book at a time, in order, as before. */
+    override suspend fun deriveProjects(
         rootCollection: Collection,
         language: Language,
         verseByVerse: Boolean,
         mode: ProjectMode
-    ): Single<List<Collection>> {
-        return getChildrenRx(rootCollection)
-            .flattenAsObservable {
-                it
-            }
-            .map { sourceCollection ->
-                val sourceMetadata = sourceCollection.resourceContainer!!
-                deriveProjectRx(
-                    listOf(sourceMetadata),
-                    sourceCollection,
-                    language,
-                    verseByVerse,
-                    mode
-                ).blockingGet()
-            }
-            .toList()
+    ): List<Collection> = getChildren(rootCollection).map { sourceCollection ->
+        val sourceMetadata = sourceCollection.resourceContainer!!
+        deriveProject(
+            listOf(sourceMetadata),
+            sourceCollection,
+            language,
+            verseByVerse,
+            mode
+        )
     }
 
-    private fun deriveProjectRx(
+    override suspend fun deriveProject(
         sourceMetadatas: List<ResourceMetadata>,
         sourceCollection: Collection,
         language: Language,
         verseByVerse: Boolean,
         mode: ProjectMode
-    ): Single<Collection> {
-        return Single
-            .fromCallable {
-                database.transactionResult {
+    ): Collection = try {
+        databaseWriter.write {
+            val derivedMetadata = deriveAndLinkMetadata(sourceMetadatas, language)
+            val mainDerivedMetadata = derivedMetadata.first()
 
-                    val derivedMetadata = deriveAndLinkMetadata(sourceMetadatas, language)
-                    val mainDerivedMetadata = derivedMetadata.first()
-
-                    val sourceCollectionEntity = collectionDao.fetchById(sourceCollection.id)
-                    // Try to find existent project
-                    var projectEntity = findProjectCollection(sourceCollectionEntity, mainDerivedMetadata)
-                    projectEntity?.let {
-                        it.modifiedTs = LocalDateTime.now().toString()
-                        collectionDao.update(it)
-                    }
-
-                    if (projectEntity == null) {
-                        // Insert the derived project
-                        projectEntity = deriveProjectCollection(sourceCollectionEntity, mainDerivedMetadata)
-
-                        // Copy the chapters
-                        copyChapters(sourceCollectionEntity.id, projectEntity.id, mainDerivedMetadata.id)
-
-                        val metadataSourceToDerivedMap = sourceMetadatas.zip(derivedMetadata).associate { it }
-                        copyResourceLinks(projectEntity, metadataSourceToDerivedMap)
-
-                        addToDerivedManifest(mainDerivedMetadata, projectEntity)
-                    }
-
-                    val workbookDescriptor = database.workbookDescriptorDao.fetch(
-                        sourceCollection.id,
-                        projectEntity.id,
-                        workbookTypeDao.fetchId(mode)
-                    )
-                    if (workbookDescriptor == null) {
-                        // copy the content under chapter-level
-                        if (verseByVerse) {
-                            copyContent(sourceCollectionEntity.id, mainDerivedMetadata.id)
-                            linkDerivativeContent(sourceCollectionEntity.id, projectEntity.id)
-                        } else {
-                            copyMetaContent(sourceCollectionEntity.id, mainDerivedMetadata.id)
-                        }
-                        insertWorkbookDescriptor(sourceCollection.id, projectEntity.id, mode)
-                    }
-
-
-                    return@transactionResult collectionMapper.mapFromEntity(
-                        projectEntity,
-                        metadataMapper.mapFromEntity(mainDerivedMetadata, language)
-                    )
-                }
+            val sourceCollectionEntity = collectionDao.fetchById(sourceCollection.id)
+            // Try to find existent project
+            var projectEntity = findProjectCollection(sourceCollectionEntity, mainDerivedMetadata)
+            projectEntity?.let {
+                it.modifiedTs = LocalDateTime.now().toString()
+                collectionDao.update(it)
             }
-            .doOnError { e ->
-                log.error("Error in deriveProject for source collection: $sourceCollection, language: $language")
-                log.error("With:")
-                sourceMetadatas.forEach {
-                    log.error("Metadata: $it")
-                }
-                log.error("End Metadata", e)
+
+            if (projectEntity == null) {
+                // Insert the derived project
+                projectEntity = deriveProjectCollection(sourceCollectionEntity, mainDerivedMetadata)
+
+                // Copy the chapters
+                copyChapters(sourceCollectionEntity.id, projectEntity.id, mainDerivedMetadata.id)
+
+                val metadataSourceToDerivedMap = sourceMetadatas.zip(derivedMetadata).associate { it }
+                copyResourceLinks(projectEntity, metadataSourceToDerivedMap)
+
+                addToDerivedManifest(mainDerivedMetadata, projectEntity)
             }
-            .subscribeOn(databaseWriter.scheduler)
+
+            val workbookDescriptor = database.workbookDescriptorDao.fetch(
+                sourceCollection.id,
+                projectEntity.id,
+                workbookTypeDao.fetchId(mode)
+            )
+            if (workbookDescriptor == null) {
+                // copy the content under chapter-level
+                if (verseByVerse) {
+                    copyContent(sourceCollectionEntity.id, mainDerivedMetadata.id)
+                    linkDerivativeContent(sourceCollectionEntity.id, projectEntity.id)
+                } else {
+                    copyMetaContent(sourceCollectionEntity.id, mainDerivedMetadata.id)
+                }
+                insertWorkbookDescriptor(sourceCollection.id, projectEntity.id, mode)
+            }
+
+            collectionMapper.mapFromEntity(
+                projectEntity,
+                metadataMapper.mapFromEntity(mainDerivedMetadata, language)
+            )
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        log.error("Error in deriveProject for source collection: $sourceCollection, language: $language")
+        log.error("With:")
+        sourceMetadatas.forEach {
+            log.error("Metadata: $it")
+        }
+        log.error("End Metadata", e)
+        throw e
     }
 
     /** Adds project book [book] to derived container [derived]'s manifest, if it isn't listed yet. */
@@ -720,6 +567,4 @@ class CollectionRepository(
 
         return collectionMapper.mapFromEntity(entity, metadata)
     }
-
-    override suspend fun getProjects(ids: List<Int>): Map<Int, Collection> = getProjectsRx(ids).await()
 }

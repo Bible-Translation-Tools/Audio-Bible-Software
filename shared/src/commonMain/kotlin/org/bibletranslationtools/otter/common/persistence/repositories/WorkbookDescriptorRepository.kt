@@ -19,7 +19,6 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
-import io.reactivex.Completable
 import io.reactivex.Maybe
 import io.reactivex.Single
 import io.reactivex.schedulers.Schedulers
@@ -128,20 +127,14 @@ class WorkbookDescriptorRepository(
         return out
     }
 
-    private fun deleteRx(list: List<WorkbookDescriptor>): Completable {
-        return Completable
-            .fromAction {
-                list
-                    .map(::mapToEntity)
-                    .forEach {
-                        workbookDescriptorDao.delete(it)
-                    }
-            }
-            .subscribeOn(databaseWriter.scheduler)
-            .doOnError {
-                logger.error("Error deleting workbook descriptors.", it)
-            }
-    }
+    override suspend fun delete(list: List<WorkbookDescriptor>) =
+        databaseWriter.loggedWrite(logger, { "Error deleting workbook descriptors." }) {
+            list
+                .map(::mapToEntity)
+                .forEach {
+                    workbookDescriptorDao.delete(it)
+                }
+        }
 
     private fun buildWorkbookDescriptor(
         entity: WorkbookDescriptorEntity,
@@ -224,7 +217,6 @@ class WorkbookDescriptorRepository(
         getAllRx(computeSourceAudio).await()
     override suspend fun getSourceAudio(descriptors: List<WorkbookDescriptor>): Map<Int, Boolean> =
         resolveSourceAudio(descriptors).await()
-    override suspend fun delete(list: List<WorkbookDescriptor>) = deleteRx(list).await()
 
     private fun mapToEntity(obj: WorkbookDescriptor): WorkbookDescriptorEntity {
         return WorkbookDescriptorEntity(

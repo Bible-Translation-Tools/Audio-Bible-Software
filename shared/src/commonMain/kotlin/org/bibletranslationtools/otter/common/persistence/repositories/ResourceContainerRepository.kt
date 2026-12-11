@@ -23,9 +23,7 @@ import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionOr
 import org.bibletranslationtools.otter.common.persistence.entities.ResourceMetadataEntity
 import java.io.File
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionFingerprint
-import io.reactivex.Completable
-import io.reactivex.Single
-import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.collections.OtterTree
 import org.bibletranslationtools.otter.common.collections.OtterTreeNode
@@ -43,7 +41,6 @@ import org.bibletranslationtools.otter.common.persistence.repositories.mapping.C
 import org.bibletranslationtools.otter.common.persistence.repositories.mapping.LanguageMapper
 import org.bibletranslationtools.otter.common.persistence.repositories.mapping.ResourceMetadataMapper
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
-import org.bibletranslationtools.otter.common.utils.portSingle
 
 class ResourceContainerRepository(
     private val database: DaoProvider,
@@ -63,50 +60,66 @@ class ResourceContainerRepository(
     private val resourceLinkDao = database.resourceLinkDao
     private val contentMapper = ContentMapper(contentTypeDao)
 
-    private fun importResourceContainerRx(
+    /**
+     * Any failure becomes a result: the one an [ImportException] carries, or LOAD_RC_ERROR. [rc] is
+     * closed afterwards either way.
+     */
+    override suspend fun importResourceContainer(
         rc: ResourceContainer,
         rcTree: OtterTree<CollectionOrContent>,
         languageSlug: String,
         fingerprint: EditionFingerprint?
-    ): Single<ImportResult> {
+    ): ImportResult {
         val dublinCore = rc.manifest.dublinCore
-        return Completable
-            .fromAction {
-                database.transaction {
-                    val languageEntity = languageDao.fetchBySlug(languageSlug)
-                        ?: throw NullPointerException("Could not find language with slug $languageSlug.")
-                    val language = LanguageMapper().mapFromEntity(languageEntity)
-                    val metadata = dublinCore.mapToMetadata(rc.file, language)
-                        .let {
-                            insertMetadataOrThrow(it, fingerprint)
-                        }
-                    fingerprint?.let { database.storeEditionFingerprint(metadata.id, it) }
+        return try {
+            databaseWriter.write {
+                val languageEntity = languageDao.fetchBySlug(languageSlug)
+                    ?: throw NullPointerException("Could not find language with slug $languageSlug.")
+                val language = LanguageMapper().mapFromEntity(languageEntity)
+                val metadata = dublinCore.mapToMetadata(rc.file, language)
+                    .let {
+                        insertMetadataOrThrow(it, fingerprint)
+                    }
+                fingerprint?.let { database.storeEditionFingerprint(metadata.id, it) }
 
-                    val relatedDublinCoreIds: List<Int> =
-                        linkRelatedResourceContainers(metadata, dublinCore.relation, dublinCore.creator)
+                val relatedDublinCoreIds: List<Int> =
+                    linkRelatedResourceContainers(metadata, dublinCore.relation, dublinCore.creator)
 
-                    if (ContainerType.of(rc.type()) == ContainerType.Help) {
-                        if (relatedDublinCoreIds.isEmpty()) {
-                            logger.error("Unmatched help for ${rc.manifest.dublinCore.identifier}")
-                            throw ImportException(ImportResult.UNMATCHED_HELP)
-                        }
-                        relatedDublinCoreIds.forEach { relatedId ->
-                            val ih = ImportHelper(metadata, relatedId)
-                            ih.import(rcTree)
-                        }
-                    } else {
-                        val ih = ImportHelper(metadata, null)
+                if (ContainerType.of(rc.type()) == ContainerType.Help) {
+                    if (relatedDublinCoreIds.isEmpty()) {
+                        logger.error("Unmatched help for ${rc.manifest.dublinCore.identifier}")
+                        throw ImportException(ImportResult.UNMATCHED_HELP)
+                    }
+                    relatedDublinCoreIds.forEach { relatedId ->
+                        val ih = ImportHelper(metadata, relatedId)
                         ih.import(rcTree)
                     }
+                } else {
+                    val ih = ImportHelper(metadata, null)
+                    ih.import(rcTree)
                 }
             }
-            .toSingleDefault(ImportResult.SUCCESS)
-            .onErrorReturn { e ->
-                logger.error("Error in importResourceContainer for rc: $rc, language: $languageSlug", e)
-                e.castOrFindImportException()?.result ?: ImportResult.LOAD_RC_ERROR
-            }
-            .doFinally { rc.close() }
-            .subscribeOn(databaseWriter.scheduler)
+            ImportResult.SUCCESS
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error("Error in importResourceContainer for rc: $rc, language: $languageSlug", e)
+            e.castOrFindImportException()?.result ?: ImportResult.LOAD_RC_ERROR
+        } finally {
+            closeKeepingResult(rc)
+        }
+    }
+
+    /**
+     * Closes [rc] without letting a failure replace the call's result. Rx's doFinally sent such a
+     * failure to the global error handler instead; it is logged here.
+     */
+    private fun closeKeepingResult(rc: ResourceContainer) {
+        try {
+            rc.close()
+        } catch (e: Throwable) {
+            logger.error("Error closing resource container: $rc", e)
+        }
     }
 
     /** The installed source (not a derived row) stored at [file], if any. */
@@ -178,68 +191,45 @@ class ResourceContainerRepository(
         return candidates.firstOrNull { it.id == newest?.id }
     }
 
-    private fun removeResourceContainerRx(
-        resourceContainer: ResourceContainer
-    ): Single<DeleteResult> {
-        return Single.fromCallable {
-            var result = DeleteResult.SUCCESS
-
-            database.transaction {
-                val metadataEntity = sourceEntityAt(resourceContainer.file)
-
-                val derivedRcExists = resourceMetadataDao.fetchAll().any {
-                    it.derivedFromFk != null && it.derivedFromFk == metadataEntity?.id
-                }
-
-                when {
-                    metadataEntity == null -> {
-                        result = DeleteResult.NOT_FOUND
-                        return@transaction
-                    }
-
-                    derivedRcExists -> {
-                        result = DeleteResult.DEPENDENCY_EXISTS
-                        return@transaction
-                    }
-
-                    else -> metadataEntity!!
-                }
-
-                // delete entities with foreign keys refer to rc first
-                collectionDao.fetchAll()
-                    .filter { it.dublinCoreFk == metadataEntity.id }
-                    .forEach {
-                        collectionDao.delete(it)
-                    }
-
-                resourceMetadataDao.delete(metadataEntity)
-            }
-
-            result
-        }
-            .doOnError { e ->
-                logger.error("Error in removeResourceContainer.", e)
-            }
-            .doFinally { resourceContainer.close() }
-            .subscribeOn(databaseWriter.scheduler)
-    }
-
-    override suspend fun importResourceContainer(
-        rc: ResourceContainer,
-        rcTree: OtterTree<CollectionOrContent>,
-        languageSlug: String,
-        fingerprint: EditionFingerprint?
-    ): ImportResult = importResourceContainerRx(rc, rcTree, languageSlug, fingerprint).await()
-
     override suspend fun removeResourceContainer(
         resourceContainer: ResourceContainer
-    ): DeleteResult = removeResourceContainerRx(resourceContainer).await()
+    ): DeleteResult = try {
+        databaseWriter.loggedWrite(logger, { "Error in removeResourceContainer." }) {
+            val metadataEntity = sourceEntityAt(resourceContainer.file)
 
-    private fun findRootCollectionsForRc(dublinCoreId: Int): List<Collection> {
-        return portSingle { collectionRepository
-            .getRootSources() }
-            .blockingGet()
-            .filter { it.resourceContainer?.id == dublinCoreId }
+            val derivedRcExists = resourceMetadataDao.fetchAll().any {
+                it.derivedFromFk != null && it.derivedFromFk == metadataEntity?.id
+            }
+
+            when {
+                metadataEntity == null -> DeleteResult.NOT_FOUND
+                derivedRcExists -> DeleteResult.DEPENDENCY_EXISTS
+                else -> {
+                    // delete entities with foreign keys refer to rc first
+                    collectionDao.fetchAll()
+                        .filter { it.dublinCoreFk == metadataEntity.id }
+                        .forEach {
+                            collectionDao.delete(it)
+                        }
+
+                    resourceMetadataDao.delete(metadataEntity)
+                    DeleteResult.SUCCESS
+                }
+            }
+        }
+    } finally {
+        closeKeepingResult(resourceContainer)
+    }
+
+    /**
+     * The ids of the root collections (books of a bundle) installed from container [dublinCoreId]:
+     * what getRootSources() gave, filtered to that container, read here inside the import's
+     * transaction instead of waiting on a read from it.
+     */
+    private fun findRootCollectionsForRc(dublinCoreId: Int): List<Int> {
+        return collectionDao.fetchAll()
+            .filter { it.parentFk == null && it.sourceFk == null && it.dublinCoreFk == dublinCoreId }
+            .map { it.id }
     }
 
     inner class ImportHelper(
@@ -251,7 +241,6 @@ class ResourceContainerRepository(
 
             relatedBundleDublinCoreId
                 ?.let(::findRootCollectionsForRc)
-                ?.map { it.id }
                 ?.forEach(resourceRepository::calculateAndSetSubtreeHasResources)
         }
 
