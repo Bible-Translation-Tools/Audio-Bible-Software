@@ -89,6 +89,7 @@ class WorkbookDatabaseAccessor(
         resourceRepo.getResources(collection, metadata)
 
     override fun getResourceMetadata(content: Content) = resourceRepo.getResourceMetadata(content)
+    override fun getResourceMetadata(contents: List<Content>) = resourceRepo.getResourceMetadata(contents)
     override fun getResourceMetadata(collection: Collection) = resourceRepo.getResourceMetadata(collection)
 
     // Blocking, like the other metadata lookups: a workbook's book is built by blocking code.

@@ -72,6 +72,14 @@ class ResourceRepository(
             .map(this::mapToResourceMetadata)
     }
 
+    override fun getResourceMetadata(contents: List<Content>): Map<Int, List<ResourceMetadata>> {
+        val byContent = resourceMetadataDao.resourceMetadataByContents(contents.map { it.id })
+        // Each distinct row is mapped once: the mapping looks its language up.
+        val mapped = byContent.values.flatten().distinctBy { it.id }
+            .associate { it.id to mapToResourceMetadata(it) }
+        return byContent.mapValues { (_, rows) -> rows.map { mapped.getValue(it.id) } }
+    }
+
     override fun getResourceMetadata(collection: Collection): List<ResourceMetadata> {
         return resourceMetadataDao
             .resourceMetadataByCollection(collection.id)

@@ -36,6 +36,7 @@ interface IWorkbookDatabaseAccessors {
     suspend fun getResources(content: Content, metadata: ResourceMetadata): List<Content>
     suspend fun getResources(collection: Collection, metadata: ResourceMetadata): List<Content>
     fun getResourceMetadata(content: Content): List<ResourceMetadata>
+    fun getResourceMetadata(contents: List<Content>): Map<Int, List<ResourceMetadata>>
     fun getResourceMetadata(collection: Collection): List<ResourceMetadata>
     fun getLinkedResourceMetadata(metadata: ResourceMetadata): List<ResourceMetadata>
     fun getSubtreeResourceMetadata(collection: Collection): List<ResourceMetadata>
