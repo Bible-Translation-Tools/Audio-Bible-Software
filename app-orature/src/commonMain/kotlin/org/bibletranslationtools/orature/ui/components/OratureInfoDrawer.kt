@@ -95,7 +95,7 @@ fun OratureInfoDrawer(
             modifier = Modifier
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
-                .padding(if (isCompactWidth()) 16.dp else 40.dp),
+                .padding(if (isMobileLayout()) 16.dp else 40.dp),
             verticalArrangement = Arrangement.spacedBy(30.dp)
         ) {
             // ── Header ──────────────────────────────────────────────────────

@@ -92,7 +92,7 @@ import org.bibletranslationtools.orature.ui.components.OratureSheetAction
 import org.bibletranslationtools.orature.ui.components.OratureSheetTitle
 import org.bibletranslationtools.orature.ui.components.OratureTimeBadge
 import org.bibletranslationtools.orature.ui.components.clockText
-import org.bibletranslationtools.orature.ui.components.isCompactWidth
+import org.bibletranslationtools.orature.ui.components.isMobileLayout
 import org.bibletranslationtools.orature.ui.viewmodels.OratureMarkerInfo
 import org.bibletranslationtools.orature.ui.viewmodels.OratureVerseMarkerUiState
 import org.bibletranslationtools.orature.ui.viewmodels.OratureVerseMarkerViewModel
@@ -212,8 +212,8 @@ fun OratureVerseMarkerScreen(
  * text with the current verse outlined; the take as a [waveform] with its markers; then previous /
  * play / next, Add Verse and Continue.
  *
- * A phone-width window stacks these. A wider one puts the source text beside the waveform and the
- * controls on one row, as the desktop editor always had.
+ * The mobile layout (under 840dp) stacks these. A wider window puts the source text beside the
+ * waveform and the controls on one row, as the desktop editor always had.
  */
 @Composable
 fun OratureVerseMarkerContent(
@@ -221,7 +221,7 @@ fun OratureVerseMarkerContent(
     actions: VerseMarkerActions,
     waveform: @Composable (Modifier) -> Unit
 ) {
-    val wide = !isCompactWidth()
+    val wide = !isMobileLayout()
 
     Column(modifier = Modifier.fillMaxSize().background(OratureColors.Background)) {
         Row(

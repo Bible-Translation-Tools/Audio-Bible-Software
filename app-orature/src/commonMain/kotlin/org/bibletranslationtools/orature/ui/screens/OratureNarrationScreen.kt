@@ -76,7 +76,7 @@ import org.bibletranslationtools.orature.ui.components.OratureSheetTitle
 import org.bibletranslationtools.orature.ui.components.OratureTeleprompter
 import org.bibletranslationtools.orature.ui.components.OratureTimeBadge
 import org.bibletranslationtools.orature.ui.components.TeleprompterActions
-import org.bibletranslationtools.orature.ui.components.isCompactWidth
+import org.bibletranslationtools.orature.ui.components.isMobileLayout
 import org.bibletranslationtools.orature.ui.viewmodels.OratureNarrationUiState
 import org.bibletranslationtools.orature.ui.viewmodels.OratureNarrationViewModel
 import org.bibletranslationtools.otter.common.domain.narration.teleprompter.NarrationStateType
@@ -234,8 +234,8 @@ fun OratureNarrationScreen(
  * chapter selector; the waveform ([workspace]); the transport row — over the verse list, with the
  * record bar at the bottom.
  *
- * A phone-width window stacks the header as in the design. A wider one puts the title, chapter
- * selector and actions on one row and gives the waveform a third of the height, as the desktop app
+ * The mobile layout (under 840dp) stacks the header as in the design. A wider window puts the
+ * title, chapter selector and actions on one row and gives the waveform a third of the height, as the desktop app
  * always had. In a window too short for both, the waveform and transport scroll with the verses.
  */
 @Composable
@@ -248,7 +248,7 @@ fun OratureNarrationContent(
     verseActions: TeleprompterActions,
     workspace: @Composable (Modifier) -> Unit
 ) {
-    val wide = !isCompactWidth()
+    val wide = !isMobileLayout()
     val short = !currentWindowAdaptiveInfo().windowSizeClass
         .isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
 

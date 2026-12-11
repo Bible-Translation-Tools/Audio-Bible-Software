@@ -102,7 +102,7 @@ import org.bibletranslationtools.orature.ui.components.OratureProjectWizardSecti
 import org.bibletranslationtools.orature.ui.components.OratureSheet
 import org.bibletranslationtools.orature.ui.components.OratureSheetAction
 import org.bibletranslationtools.orature.ui.components.OratureSheetTitle
-import org.bibletranslationtools.orature.ui.components.isCompactWidth
+import org.bibletranslationtools.orature.ui.components.isMobileLayout
 import org.bibletranslationtools.orature.ui.components.projectModeLabel
 import org.bibletranslationtools.orature.ui.components.sections
 import org.bibletranslationtools.orature.ui.viewmodels.OratureBookUiModel
@@ -123,7 +123,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * Orature's home: the Projects list and the selected project's books (or the new-project wizard).
  * A wide window shows them side by side, like HomePage2's borderpane(left = projects, center =
- * BookSection); a phone-width one shows Projects first and opens the books over it.
+ * BookSection); the mobile layout shows Projects first and opens the books over it.
  */
 @Composable
 fun OratureHomeScreen(
@@ -139,7 +139,7 @@ fun OratureHomeScreen(
     var centerMode by remember { mutableStateOf(CenterPaneMode.BOOK_TABLE) }
     // The project-import modal (JVM: ImportProjectDialog), opened from the home import button.
     var showImport by remember { mutableStateOf(false) }
-    val compact = isCompactWidth()
+    val compact = isMobileLayout()
 
     // When the wizard finishes creating (or matching) a project, close it, return to the
     // book table, and reselect the created group — mirrors Orature's onNavigateBack
@@ -246,11 +246,11 @@ fun OratureHomeContent(
         )
     }
 
-    // List-detail: Projects, then the selected project's books (or the new-project wizard). A
-    // phone-width window shows one at a time with back; a wide one shows them side by side, flush.
+    // List-detail: Projects, then the selected project's books (or the new-project wizard). The
+    // mobile layout shows one at a time with back; the desktop one shows them side by side, flush.
     val navigator = rememberListDetailPaneScaffoldNavigator<Any>(
         scaffoldDirective = calculatePaneScaffoldDirective(currentWindowAdaptiveInfo())
-            .copy(horizontalPartitionSpacerSize = 0.dp)
+            .copy(maxHorizontalPartitions = if (isMobileLayout()) 1 else 2, horizontalPartitionSpacerSize = 0.dp)
     )
     val singlePane = navigator.scaffoldDirective.maxHorizontalPartitions == 1
     val scope = rememberCoroutineScope()

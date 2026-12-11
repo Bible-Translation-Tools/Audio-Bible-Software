@@ -125,7 +125,7 @@ fun OratureExportProjectDialog(
                     }
                 } else {
                     // ---- Body: the export kinds and the chapter table ----
-                    val compact = isCompactWidth()
+                    val compact = isMobileLayout()
                     val kinds: @Composable () -> Unit = {
                         val kindNames = listOf(
                             ExportType.BACKUP to Res.string.backup,

@@ -36,19 +36,22 @@ import androidx.compose.ui.window.Dialog
 import androidx.window.core.layout.WindowSizeClass
 import org.bibletranslationtools.orature.ui.OratureColors
 
-/** True in a phone-width window (under 600dp): one pane, bottom bar, bottom sheets. */
+/**
+ * True in a window under 840dp wide (phone, small tablet in portrait): the mobile design — one
+ * pane, bottom bar, bottom sheets. Wider windows get the desktop design.
+ */
 @Composable
-fun isCompactWidth(): Boolean = !currentWindowAdaptiveInfo().windowSizeClass
-    .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+fun isMobileLayout(): Boolean = !currentWindowAdaptiveInfo().windowSizeClass
+    .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
 
 /**
- * A short list of details or actions over the current screen: a bottom sheet in a phone-width
- * window (the mobile design), a centered dialog in wider ones. Same [content] in both.
+ * A short list of details or actions over the current screen: a bottom sheet in the mobile
+ * layout, a centered dialog in the desktop one. Same [content] in both.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OratureSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    if (isCompactWidth()) {
+    if (isMobileLayout()) {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             // Open at full height: a half-open sheet would hide the last actions.

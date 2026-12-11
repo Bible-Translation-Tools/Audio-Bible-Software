@@ -168,7 +168,7 @@ private fun WizardHeader(
     onSearchQueryChange: ((String) -> Unit)? = null
 ) {
     // A phone has no room for the search field beside the title, so it goes underneath.
-    val compact = isCompactWidth()
+    val compact = isMobileLayout()
     val search: @Composable (Modifier) -> Unit = { fieldModifier ->
         if (searchQuery != null && onSearchQueryChange != null) {
             OutlinedTextField(
