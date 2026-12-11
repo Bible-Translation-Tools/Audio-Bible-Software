@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -96,6 +97,7 @@ fun ChapterUiModel.shownTake(shownNumber: Int?): Take? =
 class ChapterListViewModel : ViewModel(), KoinComponent {
 
     private val workbookRepository: IWorkbookRepository by inject()
+    private val busyLock: BusyLock by inject()
     private val collectionRepository: ICollectionRepository by inject()
     private val appPreferences: IAppPreferences by inject()
     private val audioConnectionFactory: AudioPlayerConnectionFactory by inject()
@@ -337,7 +339,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         if (!row.canCompile || state.compilingChapterSort != null) return
 
         _uiState.update { it.copy(compilingChapterSort = chapter.sort, error = null) }
-        launchLogged {
+        launchHolding(busyLock) {
             try {
                 val result = chapterTranslationBuilder.getOrCompile(workbook, chapter)
                 result.notSavedMessage()?.let { message -> _uiState.update { it.copy(saveError = message) } }

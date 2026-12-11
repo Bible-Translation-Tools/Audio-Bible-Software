@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.structure.ReferenceAlignment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -89,7 +90,9 @@ class PlaybackViewModel(
     private val writeTakeMarkers: WriteTakeMarkers,
     private val audioBouncer: AudioBouncer,
     private val audioRecorderFactory: AudioRecorderConnectionFactory,
-    referenceAlignment: ReferenceAlignment
+    referenceAlignment: ReferenceAlignment,
+    /** Held while edits or markers are saved. Koin passes the app's; the default suits tests. */
+    private val busyLock: BusyLock = BusyLock()
 ) : ViewModel() {
 
     data class TargetUiState(
@@ -644,7 +647,7 @@ class PlaybackViewModel(
             return
         }
 
-        launchLogged(Dispatchers.IO) {
+        launchHolding(busyLock, Dispatchers.IO) {
             runCatching {
                 val tempEditedWav = File.createTempFile("edited_", ".wav")
                 val reader = buildReaderForTake(take)
@@ -744,7 +747,7 @@ class PlaybackViewModel(
         audioPlayer.pause()
         clock.advancing = false
 
-        launchLogged(Dispatchers.IO) {
+        launchHolding(busyLock, Dispatchers.IO) {
             runCatching {
                 // ALL_CUE_TYPES matches what the local clearMarkers() call did — it replaces the
                 // file's marker metadata wholesale, including any CHUNK/LICENSE cues. Narration

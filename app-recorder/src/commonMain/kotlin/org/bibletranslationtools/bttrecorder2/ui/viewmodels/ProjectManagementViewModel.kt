@@ -295,7 +295,7 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
     }
 
     fun deleteWorkbook(workbook: WorkbookDescriptor) {
-        launchLogged {
+        launchHolding(busyLock) {
             try {
                 withContext(Dispatchers.IO) {
                     // Closed first: an open workbook saves what it has and refuses later changes,

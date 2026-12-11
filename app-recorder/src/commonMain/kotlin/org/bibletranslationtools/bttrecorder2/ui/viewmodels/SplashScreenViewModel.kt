@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,6 +23,7 @@ import org.koin.core.component.inject
 class SplashScreenViewModel: ViewModel(), KoinComponent {
 
     private val initApp: InitializeApp by inject()
+    private val busyLock: BusyLock by inject()
 
     var progressTitle by mutableStateOf("")
     var progressBody by mutableStateOf("")
@@ -39,7 +41,7 @@ class SplashScreenViewModel: ViewModel(), KoinComponent {
      */
     fun startInit() {
         if (initJob != null) return
-        initJob = launchLogged {
+        initJob = launchHolding(busyLock) {
             runCatching { initApp.initApp(::onProgress) }.onFailure {
                 if (it is CancellationException) ensureActive()
                 logFailure("initializing the app", it)

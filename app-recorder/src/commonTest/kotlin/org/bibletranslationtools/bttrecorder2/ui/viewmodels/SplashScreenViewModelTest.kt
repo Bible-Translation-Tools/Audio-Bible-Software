@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -31,11 +32,12 @@ class SplashScreenViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
     private val initApp = mockk<InitializeApp>()
+    private val busyLock = BusyLock()
 
     @BeforeTest
     fun setup() {
         Dispatchers.setMain(testDispatcher)
-        startKoin { modules(module { single { initApp } }) }
+        startKoin { modules(module { single { initApp }; single { busyLock } }) }
     }
 
     @AfterTest

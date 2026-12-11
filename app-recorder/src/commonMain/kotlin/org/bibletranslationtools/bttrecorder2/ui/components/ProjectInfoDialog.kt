@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.components
 
+import org.bibletranslationtools.shared.ui.BusyLock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -108,6 +109,7 @@ fun ProjectInfoDialog(
     onChangeEdition: () -> Unit = {}
 ) {
     val importer = remember { getKoin().get<SourceAudioImporter>() }
+    val busyLock = remember { getKoin().get<BusyLock>() }
     val scope = rememberCoroutineScope()
 
     var pendingDelete by remember { mutableStateOf(false) }
@@ -134,14 +136,20 @@ fun ProjectInfoDialog(
         val files = selectedFiles.orEmpty()
         if (files.isEmpty()) return@rememberFilePickerLauncher
         isImporting = true
+        // Held until the import ends: nothing outside this dialog can be used meanwhile, and the
+        // dialog itself stays open (see its dismiss handling below).
+        busyLock.acquire()
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                importer.importForWorkbook(workbook, files)
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    importer.importForWorkbook(workbook, files)
+                }
+                hasUserImportedAudio = importer.hasUserImportedSourceAudio(workbook)
+                importStatus = ImportStatus.from(result)
+            } finally {
+                isImporting = false
             }
-            hasUserImportedAudio = importer.hasUserImportedSourceAudio(workbook)
-            importStatus = ImportStatus.from(result)
-            isImporting = false
-        }
+        }.invokeOnCompletion { busyLock.release() }
     }
 
     if (pendingDelete) {
@@ -170,8 +178,14 @@ fun ProjectInfoDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        // While source audio is imported the dialog can't be closed: not by back, Escape, a click
+        // outside or its own buttons, so the import finishes before the user leaves.
+        onDismissRequest = { if (!isImporting) onDismiss() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !isImporting,
+            dismissOnClickOutside = !isImporting
+        )
     ) {
         Surface(
             modifier = Modifier
@@ -228,7 +242,7 @@ fun ProjectInfoDialog(
                             label = stringResource(Res.string.info_row_source_edition),
                             value = sourceEditionText(summary.edition, summary.distinguishingCode),
                             onEdit = onChangeEdition,
-                            editEnabled = !isExportingThisWorkbook
+                            editEnabled = !isExportingThisWorkbook && !isImporting
                         )
                         summary.newerEdition?.let { newer ->
                             InfoRow(
@@ -294,7 +308,7 @@ fun ProjectInfoDialog(
                     ) {
                         IconButton(
                             onClick = { pendingDelete = true },
-                            enabled = !isExportingThisWorkbook
+                            enabled = !isExportingThisWorkbook && !isImporting
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Delete,
@@ -305,7 +319,7 @@ fun ProjectInfoDialog(
                         }
                         IconButton(
                             onClick = onBackup,
-                            enabled = !isExportingThisWorkbook
+                            enabled = !isExportingThisWorkbook && !isImporting
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
@@ -314,11 +328,12 @@ fun ProjectInfoDialog(
                             )
                         }
                         Spacer(modifier = Modifier.weight(1f))
-                        TextButton(onClick = onDismiss) {
+                        TextButton(onClick = onDismiss, enabled = !isImporting) {
                             Text(
                                 stringResource(Res.string.action_close),
                                 style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface
+                                // Dimmed like the other disabled buttons while an import runs.
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isImporting) 0.38f else 1f)
                             )
                         }
                     }
