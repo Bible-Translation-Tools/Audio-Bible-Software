@@ -21,19 +21,15 @@ package org.bibletranslationtools.otter.common.domain.narration
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.data.workbook.SaveResult
-import io.reactivex.Completable
 import kotlinx.coroutines.flow.Flow
-import io.reactivex.disposables.CompositeDisposable
-import io.reactivex.disposables.Disposable
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.rx2.asFlow
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import org.slf4j.LoggerFactory
@@ -87,7 +83,6 @@ class Narration(
     // so during recording we anchor to this known frame instead of reading the player.
     private var recordingAnchorFrame = 0
 
-    private val disposables = CompositeDisposable()
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     /**
@@ -143,7 +138,7 @@ class Narration(
      * collects.
      */
     val onActiveVersesUpdated: Flow<List<AudioMarker>>
-        get() = chapterRepresentation.onActiveVersesUpdated.asFlow()
+        get() = chapterRepresentation.onActiveVersesUpdated
 
     private val firstVerse: AudioMarker
 
@@ -158,25 +153,20 @@ class Narration(
     }
 
     /** Loads the chapter: its selected take when narration has no audio yet, then the saved verses. */
-    suspend fun initialize() {
-        initializeRx().await()
-    }
-
-    private fun initializeRx(): Completable {
-        return restoreFromExistingChapterAudio()
-            .andThen {
-                chapterRepresentation.loadFromSerializedVerses()
-                disposables.add(resetUncommittedFramesOnUpdatedVerses())
-                loadChapterIntoPlayer()
-                takeToModify = chapter.getSelectedTake()
-                it.onComplete()
-            }
+    suspend fun initialize() = withContext(Dispatchers.IO) {
+        // Cancelling the caller interrupts the restore and skips the rest, as disposing the Rx chain did.
+        runInterruptible { restoreFromExistingChapterAudio() }
+        ensureActive()
+        chapterRepresentation.loadFromSerializedVerses()
+        resetUncommittedFramesOnUpdatedVerses()
+        loadChapterIntoPlayer()
+        takeToModify = chapter.getSelectedTake()
     }
 
     fun startMicrophone() {
         val writer = initializeWavWriter()
         recorder.start()
-        disposables.addAll(activeRecordingFrameCounter(writer))
+        countActiveRecordingFrames(writer)
     }
 
     fun lockToVerse(verseIndex: Int?) {
@@ -185,40 +175,30 @@ class Narration(
     }
 
     /**
-     * Counts the number of audio frames that have been recorded since activating a recording
+     * Counts the number of audio frames that have been recorded since activating a recording, until
+     * [close].
      */
-    private fun activeRecordingFrameCounter(writer: WavFileWriter): Disposable {
+    private fun countActiveRecordingFrames(writer: WavFileWriter) {
         // Count EVERY mic packet — the count drives the live-take draw position, so it must track
         // real time exactly. `combine` conflates its faster source (drops intermediate packets when
         // they arrive faster than the combine loop iterates), which undercounted frames by ~20% and
         // made the waveform lag ~1s behind the voice. A plain collect gated on isWriting.value sees
         // every packet, same as the WavFileWriter that actually captures the audio.
-        val job = scope.launch {
+        scope.launch {
             getRecorderAudioStream().collect { bytes ->
                 if (writer.isWriting.value) {
                     uncommittedRecordedFrames.addAndGet(bytes.size / DEFAULT_FRAME_SIZE_BYTES)
                 }
             }
         }
-
-        return object : Disposable {
-            override fun dispose() {
-                job.cancel()
-            }
-
-            override fun isDisposed(): Boolean {
-                return !job.isActive
-            }
-        }
     }
 
     /**
-     * Resets the count of recorded frames when the writer pauses and thus the active verse list gets updated
+     * Resets the count of recorded frames when the writer pauses and thus the active verse list gets
+     * updated, until [close]. It runs as the verses change, before anything collecting them hears it.
      */
-    private fun resetUncommittedFramesOnUpdatedVerses(): Disposable {
-        return chapterRepresentation.onActiveVersesUpdated.subscribe {
-            uncommittedRecordedFrames.set(0)
-        }
+    private fun resetUncommittedFramesOnUpdatedVerses() {
+        chapterRepresentation.activeVersesListener = { uncommittedRecordedFrames.set(0) }
     }
 
     private fun getFirstVerseMarker(): AudioMarker {
@@ -231,26 +211,20 @@ class Narration(
      * verses half replaced.
      */
     suspend fun loadFromSelectedChapterFile() {
-        withContext(NonCancellable) { restoreFromExistingChapterAudio(true).await() }
+        withContext(NonCancellable + Dispatchers.IO) { restoreFromExistingChapterAudio(true) }
     }
 
 
     /**
      * Places the verses marked in [chapterAudioFile], as an undoable change. Runs on the calling
      * thread. Once started it finishes even if the caller is cancelled, and a failure still reaches
-     * the caller: cancelled, the error would have no one to go to.
+     * the caller: stopped between its steps, the scratch audio and the verses would disagree.
      */
     suspend fun importChapterAudioFile(chapterAudioFile: File) {
-        withContext(NonCancellable) { importChapterAudioFileRx(chapterAudioFile).await() }
-    }
-
-    private fun importChapterAudioFileRx(chapterAudioFile: File): Completable {
-
-        return Completable.fromAction {
-
+        withContext(NonCancellable) {
             if (!chapterAudioFile.exists()) {
                 logger.error("Tried to import a chapter file that does not exists.")
-                return@fromAction
+                return@withContext
             }
 
             var newSegments = splitAudioOnCues.execute(chapterAudioFile, firstVerse)
@@ -387,15 +361,10 @@ class Narration(
     /**
      * Replaces verse [verseIndex]'s audio with [editedFile], as an undoable change. Runs on the
      * calling thread. Once started it finishes even if the caller is cancelled, and a failure still
-     * reaches the caller: cancelled, the error would have no one to go to.
+     * reaches the caller: stopped between its steps, the scratch audio and the verses would disagree.
      */
     suspend fun onEditVerse(verseIndex: Int, editedFile: File) {
-        withContext(NonCancellable) { onEditVerseRx(verseIndex, editedFile).await() }
-    }
-
-    private fun onEditVerseRx(verseIndex: Int, editedFile: File): Completable {
-
-        return Completable.fromAction {
+        withContext(NonCancellable) {
             val scratchAudio = chapterRepresentation.scratchAudio
             val start = if (scratchAudio.totalFrames == 0) 0 else scratchAudio.totalFrames
             audioFileUtils.appendFile(chapterRepresentation.scratchAudio, editedFile)
@@ -595,27 +564,28 @@ class Narration(
         chapterRepresentation.onVersesUpdated()
     }
 
-    private fun restoreFromExistingChapterAudio(forceUpdate: Boolean = false): Completable {
-        return Completable
-            .fromAction {
-                val chapterFile = chapter.getSelectedTake()?.file
-                val chapterFileExists = chapterFile?.exists() ?: false
+    /** Blocking; logs a failure and rethrows it. */
+    private fun restoreFromExistingChapterAudio(forceUpdate: Boolean = false) {
+        try {
+            val chapterFile = chapter.getSelectedTake()?.file
+            val chapterFileExists = chapterFile?.exists() ?: false
 
-                val narrationEmpty = chapterRepresentation.scratchAudio.totalFrames == 0
-                val narrationFromChapter = chapterFileExists && narrationEmpty
+            val narrationEmpty = chapterRepresentation.scratchAudio.totalFrames == 0
+            val narrationFromChapter = chapterFileExists && narrationEmpty
 
-                if (narrationFromChapter || forceUpdate) {
-                    val segments = splitAudioOnCues.execute(chapterFile!!, firstVerse)
-                    val verseNodes = createVersesFromVerseSegments(segments)
-                    appendVerseSegmentsToScratchAudio(segments)
-                    onChapterEdited(verseNodes)
-                    if (!forceUpdate) {
-                        history.clear()
-                    }
+            if (narrationFromChapter || forceUpdate) {
+                val segments = splitAudioOnCues.execute(chapterFile!!, firstVerse)
+                val verseNodes = createVersesFromVerseSegments(segments)
+                appendVerseSegmentsToScratchAudio(segments)
+                onChapterEdited(verseNodes)
+                if (!forceUpdate) {
+                    history.clear()
                 }
             }
-            .doOnError { logger.error("Error while restoring chapter audio.", it) }
-            .subscribeOn(Schedulers.io())
+        } catch (e: Throwable) {
+            logger.error("Error while restoring chapter audio.", e)
+            throw e
+        }
     }
 
     private fun appendVerseSegmentsToScratchAudio(segments: VerseSegments) {
@@ -775,7 +745,7 @@ class Narration(
 
     fun close() {
         scope.cancel()
-        disposables.dispose()
+        chapterRepresentation.activeVersesListener = null
         player.stop()
         player.close()
         recorder.stop()

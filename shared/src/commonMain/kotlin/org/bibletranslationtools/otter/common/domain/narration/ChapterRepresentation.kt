@@ -18,8 +18,10 @@
  */
 package org.bibletranslationtools.otter.common.domain.narration
 
-import io.reactivex.rxkotlin.toObservable
-import io.reactivex.subjects.PublishSubject
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.device.AudioFileReader
@@ -45,6 +47,9 @@ import kotlinx.serialization.json.Json
 
 private const val ACTIVE_VERSES_FILE_NAME = "active_verses.json"
 private const val CHAPTER_NARRATION_FILE_NAME = "chapter_narration.pcm"
+
+// What Rx's asFlow() buffered for a slow collector before it blocked the update instead.
+private const val ACTIVE_VERSES_BUFFER = 64
 
 internal class ChapterRepresentation(
     private val workbook: Workbook,
@@ -93,7 +98,23 @@ internal class ChapterRepresentation(
     // key, which is derived and no longer written.
     private val activeVersesJson = Json { ignoreUnknownKeys = true }
 
-    val onActiveVersesUpdated = PublishSubject.create<List<AudioMarker>>()
+    private val activeVersesUpdates = MutableSharedFlow<List<AudioMarker>>(
+        extraBufferCapacity = ACTIVE_VERSES_BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    /**
+     * The active verses, each time they change. A collector hears only the changes made while it
+     * collects. One more than [ACTIVE_VERSES_BUFFER] updates behind loses the oldest.
+     */
+    val onActiveVersesUpdated: SharedFlow<List<AudioMarker>> = activeVersesUpdates.asSharedFlow()
+
+    /**
+     * Hears the active verses each time they change, on the thread that changed them and before
+     * [onActiveVersesUpdated]'s collectors do.
+     */
+    @Volatile
+    internal var activeVersesListener: ((List<AudioMarker>) -> Unit)? = null
 
     // Represents an ever growing tape of audio. This tape may have "dirty" sectors corresponding to outdated
     // content, which needs to be removed before finalizing the audio.
@@ -192,7 +213,8 @@ internal class ChapterRepresentation(
             }
         } else listOf()
 
-        onActiveVersesUpdated.onNext(updatedVerses)
+        activeVersesListener?.invoke(updatedVerses)
+        activeVersesUpdates.tryEmit(updatedVerses)
     }
 
     /**
