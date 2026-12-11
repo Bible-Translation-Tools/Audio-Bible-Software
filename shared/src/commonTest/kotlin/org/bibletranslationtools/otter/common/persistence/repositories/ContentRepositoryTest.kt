@@ -1,9 +1,10 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import io.mockk.*
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.persistence.database.dao.DaoProvider
 import org.bibletranslationtools.otter.common.data.primitives.Collection
@@ -17,6 +18,7 @@ import org.bibletranslationtools.otter.common.persistence.entities.ContentEntity
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class ContentRepositoryTest {
 
@@ -31,9 +33,6 @@ class ContentRepositoryTest {
 
     @BeforeTest
     fun setup() {
-        mockkStatic(Schedulers::class)
-        every { Schedulers.io() } returns Schedulers.trampoline()
-
         every { db.contentDao } returns contentDao
         every { db.takeDao } returns takeDao
         every { db.markerDao } returns markerDao
@@ -89,5 +88,36 @@ class ContentRepositoryTest {
 
         repository.update(content)
         verify { contentDao.update(any()) }
+    }
+
+    private fun chapter() = mockk<Collection>(relaxed = true) { every { id } returns 1 }
+
+    private fun row() = mockk<ContentEntity>(relaxed = true) { every { selectedTakeFk } returns null }
+
+    // As with the relay: a failed first load is logged and leaves the connection with nothing.
+    @Test
+    fun `a failed first load leaves the connection empty`() = runBlocking {
+        every { contentDao.fetchByCollectionId(any()) } throws IllegalStateException("database closed")
+
+        val flow = repository.getByCollectionFlow(chapter())
+
+        assertNull(withTimeoutOrNull(500) { flow.first() })
+    }
+
+    @Test
+    fun `inserting into a chapter updates its connection`() = runBlocking {
+        val chapter = chapter()
+        every { contentDao.fetchByCollectionId(any()) } returnsMany listOf(listOf(row()), listOf(row(), row()))
+        every { contentDao.insert(any()) } returns 5
+        val flow = repository.getByCollectionFlow(chapter)
+        withTimeout(10_000) { flow.first() }
+
+        repository.insertForCollection(
+            listOf(Content(sort = 2, labelKey = "verse", start = 2, end = 2, text = null, format = null,
+                type = org.bibletranslationtools.otter.common.data.primitives.ContentType.TEXT, draftNumber = 1)),
+            chapter
+        )
+
+        assertEquals(2, withTimeout(10_000) { flow.first() }.size)
     }
 }

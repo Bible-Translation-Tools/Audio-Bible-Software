@@ -19,13 +19,14 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
-import com.jakewharton.rxrelay2.BehaviorRelay
-import io.reactivex.Observable
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.rx2.asFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
@@ -45,7 +46,14 @@ class ContentRepository(
 ) : IContentRepository {
     private val logger = LoggerFactory.getLogger(ContentRepository::class.java)
 
-    private val activeConnections = mutableMapOf<Collection, BehaviorRelay<List<Content>>>()
+    /**
+     * The persistent connections, by chapter. Each replays its latest list and emits every update,
+     * equal or not, and has nothing until its first load, as the BehaviorRelay it replaces did.
+     */
+    private val activeConnections = mutableMapOf<Collection, MutableSharedFlow<List<Content>>>()
+
+    /** Where a connection's first load runs: nothing waits for it, as nothing waited for its subscribe(). */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val contentDao = database.contentDao
     private val takeDao = database.takeDao
@@ -67,27 +75,34 @@ class ContentRepository(
 
     private fun getByCollectionError(collection: Collection) = "Error in getByCollection for collection: $collection"
 
-    override fun getByCollectionFlow(collection: Collection): Flow<List<Content>> =
-        getByCollectionWithPersistentConnectionRx(collection).asFlow()
-
-    // The relay goes in its own change; until then it still loads on Rx's io pool, and a failed
-    // load still leaves it empty.
-    private fun getByCollectionWithPersistentConnectionRx(collection: Collection): Observable<List<Content>> {
+    override fun getByCollectionFlow(collection: Collection): Flow<List<Content>> {
         activeConnections.getOrDefault(collection, null)?.let { return it }
 
-        val connection = BehaviorRelay.create<List<Content>>()
+        val connection = connection()
         activeConnections[collection] = connection
-        Single
-            .fromCallable { loadByCollection(collection) }
-            .doOnError { e -> logger.error(getByCollectionError(collection), e) }
-            .map {
-                connection.accept(it)
+        // A failed load is logged, and leaves the connection empty.
+        background.launch {
+            try {
+                connection.tryEmit(loadByCollection(collection))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logger.error(getByCollectionError(collection), e)
             }
-            .subscribeOn(Schedulers.io())
-            .subscribe()
+        }
 
         return connection
     }
+
+    /** Keeps only the latest list for a slow collector, so an update never waits on one. */
+    private fun connection() = MutableSharedFlow<List<Content>>(
+        replay = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    /** The connection's current list, as BehaviorRelay.value gave it: null before the first load. */
+    private val MutableSharedFlow<List<Content>>.current: List<Content>?
+        get() = replayCache.lastOrNull()
 
     override suspend fun getCollectionMetaContent(collection: Collection): Content =
         logger.loggedRead({ "Error in getByCollectionMetaContent for collection: $collection" }) {
@@ -132,7 +147,7 @@ class ContentRepository(
         }
 
         activeConnections.getOrDefault(chapterCollection, null)
-            ?.let { it.value?.forEach { chunk -> chunk.draftNumber = -1 } }
+            ?.let { it.current?.forEach { chunk -> chunk.draftNumber = -1 } }
 
         databaseWriter.write {
             contentDao.deleteForCollection(
@@ -179,7 +194,7 @@ class ContentRepository(
                 }
             }
         activeConnections.getOrDefault(collection, null)
-            ?.accept(contentsAfterInsertion)
+            ?.tryEmit(contentsAfterInsertion)
 
         return contentsAfterInsertion
     }
@@ -233,7 +248,7 @@ class ContentRepository(
     ) {
         activeConnections.keys.find { it.id == collectionId }?.let { collection ->
             activeConnections[collection]?.let { connection ->
-                connection.value?.find {
+                connection.current?.find {
                     it.id == newContent.id
                 }?.let { contentInRelay ->
                     contentInRelay.apply {
