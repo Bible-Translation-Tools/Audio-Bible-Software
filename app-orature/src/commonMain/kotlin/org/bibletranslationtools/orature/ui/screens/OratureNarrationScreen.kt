@@ -201,6 +201,7 @@ fun OratureNarrationScreen(
                     markerInfos = uiState.markerInfos,
                     volumeProvider = viewModel::currentVolume,
                     positionProvider = viewModel::currentAudioPosition,
+                    totalFramesProvider = viewModel::currentTotalFrames,
                     timelineProvider = viewModel::currentTimeline,
                     peakCacheFor = viewModel::peakCacheFor,
                     clock = viewModel.clock,

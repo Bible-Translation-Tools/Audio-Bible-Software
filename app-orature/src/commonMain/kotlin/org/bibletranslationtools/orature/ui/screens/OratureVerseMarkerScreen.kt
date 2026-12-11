@@ -47,9 +47,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -127,6 +129,10 @@ fun OratureVerseMarkerScreen(
     // System back leaves like the header's back arrow does, so the editor is closed properly.
     PlatformBackHandler(enabled = true) { viewModel.cancel(onClose) }
 
+    // Redraws the scrollbar thumb each frame, as the playhead moves.
+    var frameTick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) withFrameNanos { frameTick = it } }
+
     // The marker whose sheet is open, or null.
     var sheetMarkerId by remember { mutableStateOf<Int?>(null) }
     uiState.markers.firstOrNull { it.verseIndex == sheetMarkerId }?.let { marker ->
@@ -151,42 +157,50 @@ fun OratureVerseMarkerScreen(
             onNext = viewModel::seekNext
         ),
         waveform = { modifier ->
-            Box(modifier = modifier) {
-                OratureSourceWaveform(
-                    timelineProvider = viewModel::currentTimeline,
-                    peakCacheFor = viewModel::peakCacheFor,
-                    clock = viewModel.clock,
-                    sampleRate = viewModel.waveformSampleRate(),
-                    totalFramesProvider = viewModel::currentTotalFrames,
-                    markers = uiState.markers,
-                    editable = true,
-                    onSeek = viewModel::seekToFrame,
-                    onClick = viewModel::pause,
-                    onMoveMarker = viewModel::moveMarker,
-                    onMarkerClick = { sheetMarkerId = it }
-                )
-                // Figma: how many markers are placed, and where the playhead is in the take.
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp)
-                        .background(OratureColors.SurfaceSecondary, CircleShape)
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = OratureColors.Primary, modifier = Modifier.size(16.dp))
-                    Text(
-                        "${uiState.placedCount}/${uiState.totalCount}", fontSize = 14.sp, lineHeight = 14.sp,
-                        fontWeight = FontWeight.SemiBold, color = OratureColors.RegularText
+            Column(modifier = modifier) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    OratureSourceWaveform(
+                        timelineProvider = viewModel::currentTimeline,
+                        peakCacheFor = viewModel::peakCacheFor,
+                        clock = viewModel.clock,
+                        sampleRate = viewModel.waveformSampleRate(),
+                        totalFramesProvider = viewModel::currentTotalFrames,
+                        markers = uiState.markers,
+                        editable = true,
+                        onSeek = viewModel::seekToFrame,
+                        onClick = viewModel::pause,
+                        onMoveMarker = viewModel::moveMarker,
+                        onMarkerClick = { sheetMarkerId = it }
+                    )
+                    // Figma: how many markers are placed, and where the playhead is in the take.
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(12.dp)
+                            .background(OratureColors.SurfaceSecondary, CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = OratureColors.Primary, modifier = Modifier.size(16.dp))
+                        Text(
+                            "${uiState.placedCount}/${uiState.totalCount}", fontSize = 14.sp, lineHeight = 14.sp,
+                            fontWeight = FontWeight.SemiBold, color = OratureColors.RegularText
+                        )
+                    }
+                    OratureTimeBadge(
+                        positionProvider = viewModel::currentPosition,
+                        sampleRate = viewModel.waveformSampleRate(),
+                        totalFramesProvider = viewModel::currentTotalFrames,
+                        containerColor = OratureColors.SurfaceSecondary,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                     )
                 }
-                OratureTimeBadge(
+                WaveformScrollbarReadOnly(
                     positionProvider = viewModel::currentPosition,
-                    sampleRate = viewModel.waveformSampleRate(),
                     totalFramesProvider = viewModel::currentTotalFrames,
-                    containerColor = OratureColors.SurfaceSecondary,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                    onSeekToFrame = viewModel::seekToFrame,
+                    frameClock = { frameTick }
                 )
             }
         }
