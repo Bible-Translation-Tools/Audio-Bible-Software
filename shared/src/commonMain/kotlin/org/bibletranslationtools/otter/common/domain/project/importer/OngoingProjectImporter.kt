@@ -45,6 +45,7 @@ import org.bibletranslationtools.otter.common.domain.project.BackupEditions
 import org.bibletranslationtools.otter.common.domain.project.BackupHeldChapter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -182,9 +183,13 @@ class OngoingProjectImporter(
         }
     }
 
-    /** Closes the workbook of the project the backup was merged into, if one was opened meanwhile. */
+    /**
+     * Closes the workbook of the project the backup was merged into, if one was opened meanwhile.
+     * Not cancellable: it follows a merge that finishes even when the caller is cancelled.
+     */
     private suspend fun closeMergedProject() {
-        existingProjectBookId?.let { workbookRepository.closeOpenWorkbook(it) }
+        val bookId = existingProjectBookId ?: return
+        withContext(NonCancellable) { workbookRepository.closeOpenWorkbook(bookId) }
     }
 
     private fun isResumableProject(rcFile: File): Boolean {
@@ -296,18 +301,23 @@ class OngoingProjectImporter(
                         manifest.dublinCore.mapToMetadata(resourceContainer, language)
                     }
 
-                val derived = importResumableProject(
-                    fileReader, metadata, manifestProject, sourceCollection, callback,
-                    heldBack = editionRecord.takeIf { existingProjectSource == null }?.heldBack.orEmpty()
-                )
-                val workbookDescriptor = workbookDescriptorRepository.getAll().firstOrNull {
-                    it.targetCollection.id == derived.id && it.sourceCollection.id == sourceCollection.id
+                // Once the project is being created, the restore finishes even if the caller is
+                // cancelled (the user leaving the screen): stopped partway, it left the project
+                // without its recordings. Before this point a cancel leaves no project.
+                withContext(NonCancellable) {
+                    val derived = importResumableProject(
+                        fileReader, metadata, manifestProject, sourceCollection, callback,
+                        heldBack = editionRecord.takeIf { existingProjectSource == null }?.heldBack.orEmpty()
+                    )
+                    val workbookDescriptor = workbookDescriptorRepository.getAll().firstOrNull {
+                        it.targetCollection.id == derived.id && it.sourceCollection.id == sourceCollection.id
+                    }
+                    callback?.onNotifySuccess(
+                        manifest.dublinCore.language.title,
+                        manifestProject.title,
+                        workbookDescriptor
+                    )
                 }
-                callback?.onNotifySuccess(
-                    manifest.dublinCore.language.title,
-                    manifestProject.title,
-                    workbookDescriptor
-                )
             }
 
             ImportResult.SUCCESS
