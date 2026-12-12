@@ -45,6 +45,7 @@ import org.bibletranslationtools.otter.common.domain.project.BackupEditions
 import org.bibletranslationtools.otter.common.domain.project.BackupHeldChapter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -184,7 +185,8 @@ class OngoingProjectImporter(
 
     /** Closes the workbook of the project the backup was merged into, if one was opened meanwhile. */
     private suspend fun closeMergedProject() {
-        existingProjectBookId?.let { workbookRepository.closeOpenWorkbook(it) }
+        val bookId = existingProjectBookId ?: return
+        withContext(NonCancellable) { workbookRepository.closeOpenWorkbook(bookId) }
     }
 
     private fun isResumableProject(rcFile: File): Boolean {
@@ -296,17 +298,9 @@ class OngoingProjectImporter(
                         manifest.dublinCore.mapToMetadata(resourceContainer, language)
                     }
 
-                val derived = importResumableProject(
-                    fileReader, metadata, manifestProject, sourceCollection, callback,
+                restoreProjectEvenIfCancelled(
+                    fileReader, manifest, metadata, manifestProject, sourceCollection, callback,
                     heldBack = editionRecord.takeIf { existingProjectSource == null }?.heldBack.orEmpty()
-                )
-                val workbookDescriptor = workbookDescriptorRepository.getAll().firstOrNull {
-                    it.targetCollection.id == derived.id && it.sourceCollection.id == sourceCollection.id
-                }
-                callback?.onNotifySuccess(
-                    manifest.dublinCore.language.title,
-                    manifestProject.title,
-                    workbookDescriptor
                 )
             }
 
@@ -318,6 +312,26 @@ class OngoingProjectImporter(
         } catch (e: Exception) {
             logger.error("Failed to import in-progress project", e)
             ImportResult.FAILED
+        }
+    }
+
+    private suspend fun restoreProjectEvenIfCancelled(
+        fileReader: IFileReader,
+        manifest: Manifest,
+        metadata: ResourceMetadata,
+        manifestProject: Project,
+        sourceCollection: Collection,
+        callback: ProjectImporterCallback?,
+        heldBack: List<BackupHeldChapter>
+    ) {
+        withContext(NonCancellable) {
+            val derived = importResumableProject(
+                fileReader, metadata, manifestProject, sourceCollection, callback, heldBack
+            )
+            val workbookDescriptor = workbookDescriptorRepository.getAll().firstOrNull {
+                it.targetCollection.id == derived.id && it.sourceCollection.id == sourceCollection.id
+            }
+            callback?.onNotifySuccess(manifest.dublinCore.language.title, manifestProject.title, workbookDescriptor)
         }
     }
 
