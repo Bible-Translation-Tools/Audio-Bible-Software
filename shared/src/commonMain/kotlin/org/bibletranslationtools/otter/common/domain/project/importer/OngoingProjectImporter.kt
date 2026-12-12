@@ -183,10 +183,7 @@ class OngoingProjectImporter(
         }
     }
 
-    /**
-     * Closes the workbook of the project the backup was merged into, if one was opened meanwhile.
-     * Not cancellable: it follows a merge that finishes even when the caller is cancelled.
-     */
+    /** Closes the workbook of the project the backup was merged into, if one was opened meanwhile. */
     private suspend fun closeMergedProject() {
         val bookId = existingProjectBookId ?: return
         withContext(NonCancellable) { workbookRepository.closeOpenWorkbook(bookId) }
@@ -301,23 +298,10 @@ class OngoingProjectImporter(
                         manifest.dublinCore.mapToMetadata(resourceContainer, language)
                     }
 
-                // Once the project is being created, the restore finishes even if the caller is
-                // cancelled (the user leaving the screen): stopped partway, it left the project
-                // without its recordings. Before this point a cancel leaves no project.
-                withContext(NonCancellable) {
-                    val derived = importResumableProject(
-                        fileReader, metadata, manifestProject, sourceCollection, callback,
-                        heldBack = editionRecord.takeIf { existingProjectSource == null }?.heldBack.orEmpty()
-                    )
-                    val workbookDescriptor = workbookDescriptorRepository.getAll().firstOrNull {
-                        it.targetCollection.id == derived.id && it.sourceCollection.id == sourceCollection.id
-                    }
-                    callback?.onNotifySuccess(
-                        manifest.dublinCore.language.title,
-                        manifestProject.title,
-                        workbookDescriptor
-                    )
-                }
+                restoreProjectEvenIfCancelled(
+                    fileReader, manifest, metadata, manifestProject, sourceCollection, callback,
+                    heldBack = editionRecord.takeIf { existingProjectSource == null }?.heldBack.orEmpty()
+                )
             }
 
             ImportResult.SUCCESS
@@ -328,6 +312,26 @@ class OngoingProjectImporter(
         } catch (e: Exception) {
             logger.error("Failed to import in-progress project", e)
             ImportResult.FAILED
+        }
+    }
+
+    private suspend fun restoreProjectEvenIfCancelled(
+        fileReader: IFileReader,
+        manifest: Manifest,
+        metadata: ResourceMetadata,
+        manifestProject: Project,
+        sourceCollection: Collection,
+        callback: ProjectImporterCallback?,
+        heldBack: List<BackupHeldChapter>
+    ) {
+        withContext(NonCancellable) {
+            val derived = importResumableProject(
+                fileReader, metadata, manifestProject, sourceCollection, callback, heldBack
+            )
+            val workbookDescriptor = workbookDescriptorRepository.getAll().firstOrNull {
+                it.targetCollection.id == derived.id && it.sourceCollection.id == sourceCollection.id
+            }
+            callback?.onNotifySuccess(manifest.dublinCore.language.title, manifestProject.title, workbookDescriptor)
         }
     }
 
