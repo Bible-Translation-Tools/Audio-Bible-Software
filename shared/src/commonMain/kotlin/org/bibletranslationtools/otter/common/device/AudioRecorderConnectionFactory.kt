@@ -17,7 +17,7 @@ import org.bibletranslationtools.shared.logging.launchLogged
  *   under a loaded suite (~40% of full runs) while passing alone.
  */
 class AudioRecorderConnectionFactory(
-    private var source: AudioSource,
+    source: AudioSource,
     private val recorderScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 ) {
     private val recorder = AudioRecorder(source, recorderScope)
@@ -71,26 +71,8 @@ class AudioRecorderConnectionFactory(
             release?.join()
         }
 
-    /**
-     * Updated to suspend and safely update the recorder worker.
-     */
     suspend fun updateHardwareSource(newSource: AudioSource) = mutex.withLock {
-        val wasRecording = recorder.isRecording()
-
-        // 1. Shutdown old hardware
-        source.stop()
-        source.close()
-
-        // 2. Update local reference
-        this.source = newSource
-
-        // 3. Update the internal worker's reference safely
-        recorder.setSource(newSource)
-
-        // 4. Restart if we were mid-session using the stored spec
-        if (wasRecording) {
-            recorder.start(recorder.currentSpec)
-        }
+        recorder.replaceSource(newSource)
     }
 
     fun getRecorderWorker() = recorder

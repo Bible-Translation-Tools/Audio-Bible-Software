@@ -29,8 +29,15 @@ class AudioRecorder(
     @Volatile
     private var pendingRelease: Job? = null
 
-    suspend fun setSource(newSource: AudioSource) = mutex.withLock {
-        _source = newSource
+    /**
+     * Releases the current source and records from [newSource] from now on. A running recorder keeps
+     * running on the new source; a paused or stopped one opens it on its next [start].
+     */
+    suspend fun replaceSource(newSource: AudioSource) {
+        val wasRecording = isRecording()
+        stop()
+        mutex.withLock { _source = newSource }
+        if (wasRecording) start(currentSpec)
     }
 
     suspend fun start(spec: AudioSpec) {
