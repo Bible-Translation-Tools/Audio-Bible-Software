@@ -1,74 +1,93 @@
 package org.bibletranslationtools.orature.ui.components
 
-import org.bibletranslationtools.otter.common.domain.collections.EditionRelation
-import org.bibletranslationtools.orature.resources.sameDateEdition
-import org.bibletranslationtools.orature.ui.viewmodels.OratureEditionOption
-import org.bibletranslationtools.orature.resources.selectSourceEditionStep
-import org.bibletranslationtools.orature.resources.selectSourceEditionHint
-import org.bibletranslationtools.orature.resources.newestEdition
-import org.bibletranslationtools.orature.resources.olderEdition
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.bibletranslationtools.otter.common.data.primitives.Language
-import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
+import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.anglicized
 import org.bibletranslationtools.orature.resources.code
 import org.bibletranslationtools.orature.resources.dialect
 import org.bibletranslationtools.orature.resources.dialectDesc
+import org.bibletranslationtools.orature.resources.gateway
 import org.bibletranslationtools.orature.resources.goBack
 import org.bibletranslationtools.orature.resources.language
 import org.bibletranslationtools.orature.resources.narration
 import org.bibletranslationtools.orature.resources.narrationDesc
+import org.bibletranslationtools.orature.resources.newestEdition
+import org.bibletranslationtools.orature.resources.no
+import org.bibletranslationtools.orature.resources.olderEdition
 import org.bibletranslationtools.orature.resources.oralTranslation
 import org.bibletranslationtools.orature.resources.oralTranslationDesc
+import org.bibletranslationtools.orature.resources.resource
+import org.bibletranslationtools.orature.resources.sameDateEdition
 import org.bibletranslationtools.orature.resources.search
+import org.bibletranslationtools.orature.resources.select
 import org.bibletranslationtools.orature.resources.selectProjectTypeStep1
+import org.bibletranslationtools.orature.resources.selectSourceEditionHint
+import org.bibletranslationtools.orature.resources.selectSourceEditionStep
 import org.bibletranslationtools.orature.resources.selectSourceLanguageStep2
 import org.bibletranslationtools.orature.resources.selectSourceVersionStep4
 import org.bibletranslationtools.orature.resources.selectTargetLanguageStep3
+import org.bibletranslationtools.orature.resources.yes
 import org.bibletranslationtools.orature.ui.OratureColors
+import org.bibletranslationtools.orature.ui.viewmodels.OratureEditionOption
 import org.bibletranslationtools.orature.ui.viewmodels.OratureResourceVersion
 import org.bibletranslationtools.orature.ui.viewmodels.WizardStep
 import org.bibletranslationtools.orature.ui.viewmodels.WizardUiState
+import org.bibletranslationtools.otter.common.data.primitives.Language
+import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
+import org.bibletranslationtools.otter.common.domain.collections.EditionRelation
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Orature's project-creation wizard, docked in the home center pane in place of the book
- * table (ported from the JVM `ProjectWizardSection`). Each step renders a header (back arrow
- * + title, plus a search field for the language steps) over a body; the container reads the
- * whole flow from [WizardUiState].
+ * Orature's project-creation wizard, docked in the home center pane in place of the book table
+ * (Figma desktop: New Project; JVM `ProjectWizardSection`). Each step has a header (back, the step
+ * title and, for the language steps, a search field) over a white card: the project types, or a
+ * table to pick from. There is no mobile frame, so phones get the same look, the search under the
+ * title and the narrow columns left out.
  */
 @Composable
 fun OratureProjectWizardSection(
@@ -82,339 +101,269 @@ fun OratureProjectWizardSection(
     onTargetSearchQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(OratureColors.Background)
-    ) {
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize().background(OratureColors.Background)) {
+        // Figma: 48dp sides at 1920; narrower windows keep more room for the table.
+        val sides = if (maxWidth >= 1000.dp) 48.dp else 16.dp
+        // Figma: the search takes up to 400dp at the end, the title the rest (at least half).
+        val searchWidth = minOf(400.dp, (maxWidth - sides * 2) / 2)
+        Column(
+            modifier = Modifier.fillMaxSize().padding(start = sides, end = sides, top = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            val card = Modifier.weight(1f).fillMaxWidth()
             when (state.step) {
                 WizardStep.SELECT_TYPE -> {
-                    WizardHeader(title = Res.string.selectProjectTypeStep1, onBack = onBack)
-                    Spacer(Modifier.height(16.dp))
-                    SelectTypeBody(onModeSelected = onModeSelected)
+                    WizardHeader(Res.string.selectProjectTypeStep1, onBack)
+                    WizardCard(card) { ProjectTypes(onModeSelected) }
                 }
-
                 WizardStep.SELECT_SOURCE_LANGUAGE -> {
-                    WizardHeader(
-                        title = Res.string.selectSourceLanguageStep2,
-                        onBack = onBack,
-                        searchQuery = state.sourceLanguageSearchQuery,
-                        onSearchQueryChange = onSourceSearchQueryChange
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    LanguageTable(
-                        languages = state.visibleSourceLanguages,
-                        onLanguageSelected = onLanguageSelected
-                    )
+                    WizardHeader(Res.string.selectSourceLanguageStep2, onBack, searchWidth, state.sourceLanguageSearchQuery, onSourceSearchQueryChange)
+                    WizardCard(card) { LanguageTable(state.visibleSourceLanguages, onLanguageSelected) }
                 }
-
                 WizardStep.SELECT_TARGET_LANGUAGE -> {
-                    WizardHeader(
-                        title = Res.string.selectTargetLanguageStep3,
-                        onBack = onBack,
-                        searchQuery = state.targetLanguageSearchQuery,
-                        onSearchQueryChange = onTargetSearchQueryChange
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    LanguageTable(
-                        languages = state.visibleTargetLanguages,
-                        onLanguageSelected = onLanguageSelected
-                    )
+                    WizardHeader(Res.string.selectTargetLanguageStep3, onBack, searchWidth, state.targetLanguageSearchQuery, onTargetSearchQueryChange)
+                    WizardCard(card) { LanguageTable(state.visibleTargetLanguages, onLanguageSelected) }
                 }
-
                 WizardStep.SELECT_VERSION -> {
-                    WizardHeader(title = Res.string.selectSourceVersionStep4, onBack = onBack)
-                    Spacer(Modifier.height(16.dp))
-                    ResourceVersionTable(
-                        versions = state.resourceVersions,
-                        onVersionSelected = onResourceVersionSelected
-                    )
+                    WizardHeader(Res.string.selectSourceVersionStep4, onBack)
+                    WizardCard(card) {
+                        PickTable(
+                            headers = listOf(stringResource(Res.string.resource), stringResource(Res.string.code)),
+                            rows = state.resourceVersions,
+                            key = { it.slug },
+                            cells = { listOf(it.title, it.slug.uppercase()) },
+                            onPick = onResourceVersionSelected
+                        )
+                    }
                 }
-
                 WizardStep.SELECT_EDITION -> {
-                    WizardHeader(title = Res.string.selectSourceEditionStep, onBack = onBack)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(Res.string.selectSourceEditionHint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    EditionTable(options = state.editionOptions, onEditionSelected = onEditionSelected)
+                    WizardHeader(Res.string.selectSourceEditionStep, onBack)
+                    Text(stringResource(Res.string.selectSourceEditionHint), fontSize = 16.sp, lineHeight = 24.sp, color = OratureColors.RegularText80)
+                    WizardCard(card) {
+                        val relations = mapOf(
+                            EditionRelation.NEWER to stringResource(Res.string.newestEdition),
+                            EditionRelation.OLDER to stringResource(Res.string.olderEdition),
+                            EditionRelation.SAME_DATES to stringResource(Res.string.sameDateEdition)
+                        )
+                        PickTable(
+                            headers = null,
+                            rows = state.editionOptions,
+                            key = { it.edition.id },
+                            cells = { listOf(sourceEditionText(it.edition, it.code), relations.getValue(it.relation)) },
+                            onPick = onEditionSelected
+                        )
+                    }
                 }
             }
         }
 
         if (state.isLoading) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.5f)),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(color = OratureColors.Primary)
             }
         }
     }
 }
 
+/** Figma desktop: back, "Pick a … (n of 4)", and the search field at the end (under it on a phone). */
 @Composable
 private fun WizardHeader(
     title: StringResource,
     onBack: () -> Unit,
+    searchWidth: Dp = 0.dp,
     searchQuery: String? = null,
     onSearchQueryChange: ((String) -> Unit)? = null
 ) {
-    // A phone has no room for the search field beside the title, so it goes underneath.
     val compact = isMobileLayout()
     val search: @Composable (Modifier) -> Unit = { fieldModifier ->
         if (searchQuery != null && onSearchQueryChange != null) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                singleLine = true,
-                placeholder = { Text(stringResource(Res.string.search)) },
-                leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = stringResource(Res.string.search))
-                },
-                shape = RoundedCornerShape(16.dp),
-                modifier = fieldModifier
-            )
+            OratureSearchField(searchQuery, onSearchQueryChange, stringResource(Res.string.search), fieldModifier)
         }
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(Res.string.goBack),
-                tint = MaterialTheme.colorScheme.onBackground
-            )
-        }
-        Text(
-            text = stringResource(title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.weight(1f).padding(start = 4.dp)
-        )
-        if (!compact) search(Modifier.width(240.dp))
-    }
-    if (compact) search(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp))
-}
-
-@Composable
-private fun SelectTypeBody(onModeSelected: (ProjectMode) -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        TranslationTypeCard(
-            title = Res.string.oralTranslation,
-            description = Res.string.oralTranslationDesc,
-            onClick = { onModeSelected(ProjectMode.TRANSLATION) }
-        )
-        TranslationTypeCard(
-            title = Res.string.narration,
-            description = Res.string.narrationDesc,
-            onClick = { onModeSelected(ProjectMode.NARRATION) }
-        )
-        TranslationTypeCard(
-            title = Res.string.dialect,
-            description = Res.string.dialectDesc,
-            onClick = { onModeSelected(ProjectMode.DIALECT) }
-        )
-    }
-}
-
-@Composable
-private fun TranslationTypeCard(
-    title: StringResource,
-    description: StringResource,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OratureIconButton(icon = Icons.AutoMirrored.Rounded.ArrowBack, label = stringResource(Res.string.goBack), onClick = onBack)
             Text(
                 text = stringResource(title),
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = 20.sp,
+                lineHeight = 24.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = OratureColors.RegularText,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (!compact) search(Modifier.width(searchWidth))
         }
+        if (compact) search(Modifier.fillMaxWidth())
     }
 }
 
-/**
- * A searchable language table (ported from the JVM `languageTableView`): columns are
- * Language (name) | Anglicized | Code (slug). Clicking a row selects it, firing the
- * equivalent of the JVM app's LanguageSelectedEvent.
- */
+private val CardShape = RoundedCornerShape(16.dp)
+
+/** Figma desktop: the white, bordered card the wizard's steps sit in. */
 @Composable
-private fun LanguageTable(
-    languages: List<Language>,
-    onLanguageSelected: (Language) -> Unit
-) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HeaderCell(Res.string.language, 0.4f)
-                    HeaderCell(Res.string.anglicized, 0.4f)
-                    HeaderCell(Res.string.code, 0.2f)
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-            }
-            items(languages, key = { it.slug }) { lang ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable { onLanguageSelected(lang) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = lang.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(0.4f)
-                    )
-                    Text(
-                        text = lang.anglicizedName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(0.4f)
-                    )
-                    Text(
-                        text = lang.slug,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(0.2f)
-                    )
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-            }
-        }
-    }
+private fun WizardCard(modifier: Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier = modifier.clip(CardShape).background(OratureColors.Foreground).border(1.dp, OratureColors.CardBorder, CardShape)
+    ) { content() }
 }
 
-/**
- * A resource-version table for wizard step 4 (ported from the JVM `resourceVersionTableView`).
- * Clicking a row fires the equivalent of ResourceVersionSelectedEvent and creates the project.
- */
+/** Figma desktop: New Project / Start — each type with its description and Select. */
 @Composable
-private fun ResourceVersionTable(
-    versions: List<OratureResourceVersion>,
-    onVersionSelected: (OratureResourceVersion) -> Unit
-) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(versions, key = { it.slug }) { version ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable { onVersionSelected(version) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = version.title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = version.slug.uppercase(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-            }
-        }
-    }
-}
-
-/**
- * The edition step: every installed edition of the chosen resource, newest first. Clicking one
- * creates the project from it.
- */
-@Composable
-private fun EditionTable(
-    options: List<OratureEditionOption>,
-    onEditionSelected: (OratureEditionOption) -> Unit
-) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(options, key = { it.edition.id }) { option ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable { onEditionSelected(option) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = sourceEditionText(option.edition, option.code),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = stringResource(
-                            when (option.relation) {
-                                EditionRelation.NEWER -> Res.string.newestEdition
-                                EditionRelation.OLDER -> Res.string.olderEdition
-                                EditionRelation.SAME_DATES -> Res.string.sameDateEdition
-                            }
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.HeaderCell(
-    label: StringResource,
-    weight: Float
-) {
-    Text(
-        text = stringResource(label),
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.weight(weight)
+private fun ProjectTypes(onModeSelected: (ProjectMode) -> Unit) {
+    val types = listOf(
+        Triple(ProjectMode.TRANSLATION, Res.string.oralTranslation, Res.string.oralTranslationDesc),
+        Triple(ProjectMode.NARRATION, Res.string.narration, Res.string.narrationDesc),
+        Triple(ProjectMode.DIALECT, Res.string.dialect, Res.string.dialectDesc)
     )
+    val compact = isMobileLayout()
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        types.forEachIndexed { index, (mode, title, description) ->
+            if (index > 0) HorizontalDivider(color = OratureColors.CardBorder, modifier = Modifier.padding(horizontal = 16.dp))
+            val select = stringResource(Res.string.select)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = { onModeSelected(mode) })
+                    .padding(horizontal = 16.dp, vertical = if (compact) 16.dp else 48.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Figma draws a placeholder image here; the type's icon stands in for it.
+                Box(
+                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(OratureColors.PrimaryLight),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(projectModeIcon(mode), contentDescription = null, tint = OratureColors.Primary)
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(title), fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = OratureColors.Primary)
+                    Text(stringResource(description), fontSize = 16.sp, lineHeight = 24.sp, color = OratureColors.RegularText80)
+                }
+                if (!compact) {
+                    NarrationButton(select, Icons.AutoMirrored.Rounded.ArrowForward, NarrationButtonStyle.PRIMARY, { onModeSelected(mode) }, horizontalPadding = 16.dp)
+                }
+            }
+        }
+    }
+}
+
+/** The icon of a project mode: a narration reads text, the others hear the source; as on the project cards. */
+internal fun projectModeIcon(mode: ProjectMode): ImageVector = when (mode) {
+    ProjectMode.NARRATION -> Icons.Outlined.Description
+    ProjectMode.TRANSLATION -> Icons.Filled.Hearing
+    ProjectMode.DIALECT -> Icons.Rounded.RecordVoiceOver
+}
+
+private enum class LanguageColumn { NAME, ANGLICIZED, CODE, GATEWAY }
+
+/**
+ * A language table (Figma desktop: New Project / Source Language; JVM `languageTableView`):
+ * Language, Anglicized, Code and Gateway. A header click sorts by it, again reverses, a third time
+ * returns to the search's order. A narrow table drops Gateway, then Anglicized.
+ */
+@Composable
+private fun LanguageTable(languages: List<Language>, onLanguageSelected: (Language) -> Unit) {
+    var sortColumn by remember { mutableStateOf<LanguageColumn?>(null) }
+    var ascending by remember { mutableStateOf(true) }
+    val rows = remember(languages, sortColumn, ascending) {
+        val sorted = when (sortColumn) {
+            null -> languages
+            LanguageColumn.NAME -> languages.sortedBy { it.name.lowercase() }
+            LanguageColumn.ANGLICIZED -> languages.sortedBy { it.anglicizedName.lowercase() }
+            LanguageColumn.CODE -> languages.sortedBy { it.slug }
+            LanguageColumn.GATEWAY -> languages.sortedBy { it.isGateway }
+        }
+        if (sortColumn != null && !ascending) sorted.reversed() else sorted
+    }
+    fun sortBy(column: LanguageColumn) {
+        when {
+            sortColumn != column -> { sortColumn = column; ascending = true }
+            ascending -> ascending = false
+            else -> sortColumn = null
+        }
+    }
+    val yes = stringResource(Res.string.yes)
+    val no = stringResource(Res.string.no)
+    BoxWithConstraints {
+        val showAnglicized = maxWidth >= 560.dp
+        val showGateway = maxWidth >= 720.dp
+        val codeWidth = 120.dp
+        val gatewayWidth = 160.dp
+        val listState = rememberLazyListState()
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+            stickyHeader {
+                Row(modifier = Modifier.fillMaxWidth().background(OratureColors.Background)) {
+                    fun up(column: LanguageColumn) = sortColumn == column && ascending
+                    OratureTableHeaderCell(stringResource(Res.string.language), Modifier.weight(1f), arrowUp = up(LanguageColumn.NAME)) { sortBy(LanguageColumn.NAME) }
+                    if (showAnglicized) {
+                        OratureTableHeaderCell(stringResource(Res.string.anglicized), Modifier.weight(1f), arrowUp = up(LanguageColumn.ANGLICIZED)) {
+                            sortBy(LanguageColumn.ANGLICIZED)
+                        }
+                    }
+                    OratureTableHeaderCell(stringResource(Res.string.code), Modifier.width(codeWidth), arrowUp = up(LanguageColumn.CODE)) { sortBy(LanguageColumn.CODE) }
+                    if (showGateway) {
+                        OratureTableHeaderCell(stringResource(Res.string.gateway), Modifier.width(gatewayWidth), arrowUp = up(LanguageColumn.GATEWAY)) {
+                            sortBy(LanguageColumn.GATEWAY)
+                        }
+                    }
+                }
+            }
+            items(rows, key = { it.slug }) { lang ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(82.dp).clickable { onLanguageSelected(lang) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OratureTableCell(lang.name, Modifier.weight(1f), strong = true)
+                    if (showAnglicized) OratureTableCell(lang.anglicizedName, Modifier.weight(1f))
+                    OratureTableCell(lang.slug, Modifier.width(codeWidth))
+                    if (showGateway) OratureTableCell(if (lang.isGateway) yes else no, Modifier.width(gatewayWidth))
+                }
+                HorizontalDivider(color = OratureColors.CardBorder)
+            }
+        }
+        OratureVerticalScrollbar(listState = listState, modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    }
+}
+
+/**
+ * A table to pick one row from (Figma desktop: New Project / Translation Version): the first cell
+ * strong and wide, the second at the end. [headers] null leaves the header row out.
+ */
+@Composable
+private fun <T> PickTable(
+    headers: List<String>?,
+    rows: List<T>,
+    key: (T) -> Any,
+    cells: @Composable (T) -> List<String>,
+    onPick: (T) -> Unit
+) {
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        if (headers != null) {
+            item {
+                Row(modifier = Modifier.fillMaxWidth().background(OratureColors.Background)) {
+                    headers.forEach { header ->
+                        Text(
+                            header, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, color = OratureColors.RegularText80,
+                            modifier = Modifier.weight(1f).padding(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+        items(rows, key = key) { row ->
+            val values = cells(row)
+            Row(
+                modifier = Modifier.fillMaxWidth().height(82.dp).clickable { onPick(row) },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                values.forEachIndexed { index, value ->
+                    OratureTableCell(value, Modifier.weight(1f), strong = index == 0)
+                }
+            }
+            HorizontalDivider(color = OratureColors.CardBorder)
+        }
+    }
 }

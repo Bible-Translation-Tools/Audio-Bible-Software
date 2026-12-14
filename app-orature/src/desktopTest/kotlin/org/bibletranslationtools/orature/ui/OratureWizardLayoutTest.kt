@@ -5,6 +5,13 @@ import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
+import org.bibletranslationtools.otter.common.data.primitives.Language
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import org.bibletranslationtools.orature.ui.components.OratureProjectWizardSection
@@ -16,7 +23,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-/** The project wizard's header: where the search field goes at each width. */
+/** The project wizard: where the search field goes at each width, the types and the language table. */
 @OptIn(ExperimentalTestApi::class)
 class OratureWizardLayoutTest {
     private val systemLocale = Locale.getDefault()
@@ -27,11 +34,17 @@ class OratureWizardLayoutTest {
     @AfterTest
     fun restoreLocale() = Locale.setDefault(systemLocale)
 
-    private fun DesktopComposeUiTest.showSourceLanguageStep() {
+    private val languages = listOf(
+        Language("en", "English", "English", "ltr", true, "Europe"),
+        Language("fr", "Français", "French", "ltr", true, "Europe"),
+        Language("aa", "Afaraf", "Afar", "ltr", false, "Africa")
+    )
+
+    private fun DesktopComposeUiTest.showStep(step: WizardStep) {
         setContent {
             MaterialTheme(typography = oratureTypography()) {
                 OratureProjectWizardSection(
-                    state = WizardUiState(step = WizardStep.SELECT_SOURCE_LANGUAGE),
+                    state = WizardUiState(step = step, sourceLanguages = languages),
                     onModeSelected = {}, onBack = {}, onLanguageSelected = {}, onResourceVersionSelected = {},
                     onSourceSearchQueryChange = {}, onTargetSearchQueryChange = {}
                 )
@@ -42,7 +55,7 @@ class OratureWizardLayoutTest {
     @Test
     fun `on a 360dp phone the search field is under the title, which keeps its width`() =
         runDesktopComposeUiTest(width = 360, height = 700) {
-            showSourceLanguageStep()
+            showStep(WizardStep.SELECT_SOURCE_LANGUAGE)
             val title = onNodeWithText("Pick a Source Language (2 of 4)").getUnclippedBoundsInRoot()
             val search = onNodeWithText("Search").getUnclippedBoundsInRoot()
             assertTrue(search.top >= title.bottom, "search $search should be under the title $title")
@@ -54,9 +67,40 @@ class OratureWizardLayoutTest {
     @Test
     fun `a wide window keeps the search field beside the title`() =
         runDesktopComposeUiTest(width = 900, height = 700) {
-            showSourceLanguageStep()
+            showStep(WizardStep.SELECT_SOURCE_LANGUAGE)
             val title = onNodeWithText("Pick a Source Language (2 of 4)").getUnclippedBoundsInRoot()
             val search = onNodeWithText("Search").getUnclippedBoundsInRoot()
             assertTrue(search.left >= title.right, "search $search should be beside the title $title")
+        }
+
+    @Test
+    fun `a desktop window lists the project types with Select and the languages with every column`() =
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            var step by mutableStateOf(WizardStep.SELECT_TYPE)
+            setContent {
+                MaterialTheme(typography = oratureTypography()) {
+                    OratureProjectWizardSection(
+                        state = WizardUiState(step = step, sourceLanguages = languages),
+                        onModeSelected = { step = WizardStep.SELECT_SOURCE_LANGUAGE }, onBack = {}, onLanguageSelected = {},
+                        onResourceVersionSelected = {}, onSourceSearchQueryChange = {}, onTargetSearchQueryChange = {}
+                    )
+                }
+            }
+            onNodeWithText("Narration").assertIsDisplayed()
+            snapshot("wizard-desktop-types")
+            onAllNodesWithText("Select")[1].performClick()
+            onNodeWithText("Anglicized").assertIsDisplayed()
+            onNodeWithText("Gateway").assertIsDisplayed()
+            onNodeWithText("Afaraf").assertIsDisplayed()
+            snapshot("wizard-desktop-languages")
+        }
+
+    @Test
+    fun `a phone leaves the Anglicized and Gateway columns out`() =
+        runDesktopComposeUiTest(width = 360, height = 700) {
+            showStep(WizardStep.SELECT_SOURCE_LANGUAGE)
+            onNodeWithText("Afaraf").assertIsDisplayed()
+            onNodeWithText("Anglicized").assertDoesNotExist()
+            snapshot("wizard-phone-languages")
         }
 }

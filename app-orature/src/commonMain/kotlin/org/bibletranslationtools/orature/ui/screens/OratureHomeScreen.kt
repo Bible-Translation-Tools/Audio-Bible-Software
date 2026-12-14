@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
@@ -65,7 +64,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,8 +109,10 @@ import org.bibletranslationtools.orature.ui.components.OratureIconButton
 import org.bibletranslationtools.orature.ui.components.OratureEditionChangeDialog
 import org.bibletranslationtools.orature.ui.components.OratureProjectGroupCard
 import org.bibletranslationtools.orature.ui.components.OratureProjectGroupTile
+import org.bibletranslationtools.orature.ui.components.OratureWizardProjectTile
 import org.bibletranslationtools.orature.ui.components.OratureProjectInfoSheet
 import org.bibletranslationtools.orature.ui.components.OratureProjectWizardSection
+import org.bibletranslationtools.orature.ui.components.OratureSearchField
 import org.bibletranslationtools.orature.ui.components.OratureSheet
 import org.bibletranslationtools.orature.ui.components.OratureMenu
 import org.bibletranslationtools.orature.ui.components.OratureSheetAction
@@ -132,6 +132,7 @@ import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectGroupKey
 import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectGroupUiModel
 import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectWizardViewModel
 import org.bibletranslationtools.orature.ui.viewmodels.WizardStep
+import org.bibletranslationtools.orature.ui.viewmodels.WizardUiState
 import org.bibletranslationtools.otter.common.data.primitives.Anthology
 import org.bibletranslationtools.shared.ui.platform.PlatformBackHandler
 import org.bibletranslationtools.shared.ui.platform.canOpenInFileManager
@@ -296,6 +297,7 @@ fun OratureHomeContent(
                 OratureProjectsPane(
                     uiState = uiState,
                     desktop = !singlePane,
+                    wizardState = wizardState.takeIf { centerMode == CenterPaneMode.WIZARD },
                     // JVM: creating a project is not offered while the wizard is docked.
                     showNewProject = centerMode == CenterPaneMode.BOOK_TABLE,
                     onSelectGroup = { key ->
@@ -361,6 +363,8 @@ fun OratureHomeContent(
 private fun OratureProjectsPane(
     uiState: OratureHomeUiState,
     desktop: Boolean,
+    // While the wizard is open: the desktop pane shows the project it makes, selected, last.
+    wizardState: WizardUiState?,
     showNewProject: Boolean,
     onSelectGroup: (OratureProjectGroupKey) -> Unit,
     onNewProjectClick: () -> Unit,
@@ -417,8 +421,8 @@ private fun OratureProjectsPane(
                     CircularProgressIndicator()
                 }
             }
-            // On the desktop layout the books pane says how to start.
-            uiState.isEmptyGroups -> if (!desktop) {
+            // On the desktop layout the books pane says how to start, and a wizard shows its card.
+            uiState.isEmptyGroups && wizardState == null -> if (!desktop) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = stringResource(Res.string.createProjectMessageTitle),
@@ -439,7 +443,7 @@ private fun OratureProjectsPane(
                         if (desktop) {
                             OratureProjectGroupTile(
                                 group = group,
-                                isSelected = group.key == uiState.selectedGroupKey,
+                                isSelected = group.key == uiState.selectedGroupKey && wizardState == null,
                                 onClick = { onSelectGroup(group.key) },
                                 onInfoClick = { infoFor = group.key },
                                 onUpdateEdition = { onUpdateEdition(group) }
@@ -453,6 +457,9 @@ private fun OratureProjectsPane(
                                 onUpdateEdition = { onUpdateEdition(group) }
                             )
                         }
+                    }
+                    if (desktop && wizardState != null) {
+                        item(key = "wizard") { OratureWizardProjectTile(wizardState) }
                     }
                 }
             }
@@ -840,7 +847,7 @@ private fun DesktopBookSection(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                DesktopSearchField(uiState.bookSearchQuery, onBookSearchQueryChange, Modifier.width(searchWidth))
+                OratureSearchField(uiState.bookSearchQuery, onBookSearchQueryChange, stringResource(Res.string.searchBooks), Modifier.width(searchWidth))
             }
             val body = Modifier.weight(1f).fillMaxWidth()
             when {
@@ -865,39 +872,6 @@ private fun DesktopBookSection(
                 }
             }
         }
-    }
-}
-
-/** Figma desktop: the search field — white, bordered, the magnifier in its own cell at the end. */
-@Composable
-private fun DesktopSearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = modifier
-            .height(56.dp)
-            .clip(shape)
-            .background(OratureColors.Foreground)
-            .border(1.dp, OratureColors.CardBorder, shape),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(modifier = Modifier.weight(1f).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) {
-                Text(
-                    stringResource(Res.string.searchBooks), fontSize = 20.sp, lineHeight = 24.sp,
-                    fontStyle = FontStyle.Italic, color = OratureColors.RegularText80, maxLines = 1
-                )
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = LocalTextStyle.current.copy(color = OratureColors.RegularText, fontSize = 20.sp, lineHeight = 24.sp),
-                cursorBrush = SolidColor(OratureColors.Primary),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        VerticalDivider(color = OratureColors.CardBorder)
-        Icon(Icons.Rounded.Search, contentDescription = null, tint = OratureColors.RegularText, modifier = Modifier.padding(16.dp))
     }
 }
 

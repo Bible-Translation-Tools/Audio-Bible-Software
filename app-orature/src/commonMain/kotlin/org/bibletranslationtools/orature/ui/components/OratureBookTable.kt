@@ -171,17 +171,17 @@ private fun HeaderRow(
     // An arrow up only on the column sorted ascending; the rest show the design's arrow down.
     fun up(column: BookSortColumn) = sortColumn == column && ascending
     Row(modifier = Modifier.fillMaxWidth().background(OratureColors.Background)) {
-        HeaderCell(stringResource(Res.string.bookName), Modifier.weight(1f), Icons.Outlined.Book, up(BookSortColumn.NAME)) {
+        OratureTableHeaderCell(stringResource(Res.string.bookName), Modifier.weight(1f), Icons.Outlined.Book, up(BookSortColumn.NAME)) {
             onSort(BookSortColumn.NAME)
         }
         columns.code?.let {
-            HeaderCell(stringResource(Res.string.code), Modifier.width(it), arrowUp = up(BookSortColumn.CODE)) { onSort(BookSortColumn.CODE) }
+            OratureTableHeaderCell(stringResource(Res.string.code), Modifier.width(it), arrowUp = up(BookSortColumn.CODE)) { onSort(BookSortColumn.CODE) }
         }
         columns.anthology?.let { width ->
             var open by remember { mutableStateOf(false) }
             Box(modifier = Modifier.width(width)) {
                 val label = stringResource(Res.string.anthology)
-                HeaderCell(
+                OratureTableHeaderCell(
                     if (anthology == null) label else stringResource(Res.string.labelWithCount, label, 1),
                     Modifier.fillMaxWidth()
                 ) { open = true }
@@ -197,15 +197,16 @@ private fun HeaderRow(
                 }
             }
         }
-        HeaderCell(stringResource(Res.string.progress), Modifier.width(columns.progress), arrowUp = up(BookSortColumn.PROGRESS)) {
+        OratureTableHeaderCell(stringResource(Res.string.progress), Modifier.width(columns.progress), arrowUp = up(BookSortColumn.PROGRESS)) {
             onSort(BookSortColumn.PROGRESS)
         }
         Box(modifier = Modifier.width(88.dp)) // over the rows' "⋮"
     }
 }
 
+/** A column header of the desktop design's tables: label and sort arrow, optional icon first. */
 @Composable
-private fun HeaderCell(
+internal fun OratureTableHeaderCell(
     label: String,
     modifier: Modifier,
     icon: ImageVector? = null,
@@ -263,8 +264,8 @@ private fun BookTableRow(
                 )
             }
         }
-        columns.code?.let { CellText(book.slug, it) }
-        columns.anthology?.let { CellText(anthologyLabel(book.anthology), it) }
+        columns.code?.let { OratureTableCell(book.slug, it) }
+        columns.anthology?.let { OratureTableCell(anthologyLabel(book.anthology), it) }
         Box(modifier = Modifier.width(columns.progress).padding(16.dp)) {
             BookProgress(book.progress, Modifier.fillMaxWidth().height(8.dp))
         }
@@ -278,10 +279,16 @@ private fun BookTableRow(
 }
 
 @Composable
-private fun CellText(text: String, width: Dp) {
+private fun OratureTableCell(text: String, width: Dp) = OratureTableCell(text, Modifier.width(width))
+
+/** A plain cell of the desktop design's tables; [strong] for the row's name. */
+@Composable
+internal fun OratureTableCell(text: String, modifier: Modifier, strong: Boolean = false) {
     Text(
-        text, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, color = OratureColors.RegularText80,
-        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(width).padding(16.dp)
+        text, fontSize = 20.sp, lineHeight = if (strong) 32.sp else 24.sp,
+        fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Medium,
+        color = if (strong) OratureColors.RegularText else OratureColors.RegularText80,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier.padding(16.dp)
     )
 }
 

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.booksStarted
+import org.bibletranslationtools.orature.resources.chooseLanguage
 import org.bibletranslationtools.orature.resources.dialect
 import org.bibletranslationtools.orature.resources.edition
 import org.bibletranslationtools.orature.resources.editionUpdateAvailable
@@ -45,6 +46,7 @@ import org.bibletranslationtools.orature.resources.info
 import org.bibletranslationtools.orature.resources.languageWithCode
 import org.bibletranslationtools.orature.resources.mixedEditions
 import org.bibletranslationtools.orature.resources.narration
+import org.bibletranslationtools.orature.resources.newProject
 import org.bibletranslationtools.orature.resources.projectCardSubtitle
 import org.bibletranslationtools.orature.resources.projectOfMode
 import org.bibletranslationtools.orature.resources.resource
@@ -56,6 +58,9 @@ import org.bibletranslationtools.orature.resources.translation
 import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.viewmodels.OratureGroupEdition
 import org.bibletranslationtools.orature.ui.viewmodels.OratureProjectGroupUiModel
+import org.bibletranslationtools.orature.ui.viewmodels.WizardStep
+import org.bibletranslationtools.orature.ui.viewmodels.WizardUiState
+import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.jetbrains.compose.resources.stringResource
 
@@ -229,6 +234,46 @@ fun OratureProjectGroupTile(
 }
 
 private val TileShape = RoundedCornerShape(16.dp)
+
+/**
+ * The project the new-project wizard is making, as a selected desktop card (Figma desktop: New
+ * Project): its mode once chosen, and each language as it is picked. The language being picked
+ * says "Choose a Language"; one not reached yet a dash.
+ */
+@Composable
+fun OratureWizardProjectTile(state: WizardUiState, modifier: Modifier = Modifier) {
+    val sourceIcon = if (state.mode == ProjectMode.NARRATION) Icons.Outlined.Description else Icons.Filled.Hearing
+    val choose = stringResource(Res.string.chooseLanguage)
+    fun name(language: Language?, picking: Boolean) = language?.name ?: if (picking) choose else "—"
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(TileShape)
+            .background(OratureColors.Foreground)
+            .border(BorderStroke(2.dp, OratureColors.Primary), TileShape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            text = state.mode?.let { projectModeLabel(it) } ?: stringResource(Res.string.newProject),
+            fontSize = 20.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = OratureColors.RegularText
+        )
+        TileLanguage(
+            stringResource(Res.string.sourceLanguage),
+            name(state.selectedSourceLanguage, state.step == WizardStep.SELECT_SOURCE_LANGUAGE),
+            sourceIcon
+        )
+        HorizontalDivider(color = OratureColors.CardBorder)
+        TileLanguage(
+            stringResource(Res.string.targetLanguage),
+            name(state.selectedTargetLanguage, state.step == WizardStep.SELECT_TARGET_LANGUAGE),
+            Icons.Rounded.RecordVoiceOver
+        )
+    }
+}
 
 @Composable
 private fun TileCode(code: String, icon: ImageVector, modifier: Modifier, alignEnd: Boolean = false) {

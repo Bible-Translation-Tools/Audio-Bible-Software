@@ -176,6 +176,16 @@ class OratureHomeLayoutTest {
         }
 
     @Test
+    fun `on a desktop window the wizard's project shows as a card among the projects`() =
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            showHome()
+            onNodeWithContentDescription("New Project").performClick()
+            onNodeWithText("Pick a Project Type (1 of 4)").assertIsDisplayed()
+            onNodeWithText("New Project").assertIsDisplayed()
+            snapshot("home-desktop-wizard")
+        }
+
+    @Test
     fun `a desktop window with no project shows how to start`() =
         runDesktopComposeUiTest(width = 1280, height = 800) {
             showHome(groups = emptyList())
