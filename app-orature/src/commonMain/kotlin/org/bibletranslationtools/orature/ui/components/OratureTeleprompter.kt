@@ -5,13 +5,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -42,9 +46,14 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.orature.resources.Res
+import org.bibletranslationtools.orature.resources.actionWithTarget
+import org.bibletranslationtools.orature.resources.currentlyPlaying
+import org.bibletranslationtools.orature.resources.currentlyRecording
+import org.bibletranslationtools.orature.resources.pauseRecording
 import org.bibletranslationtools.orature.resources.chapterTitle
 import org.bibletranslationtools.orature.resources.ic_import
 import org.bibletranslationtools.orature.resources.`import`
@@ -62,6 +71,7 @@ import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.viewmodels.OratureVerseItem
 import org.bibletranslationtools.otter.common.domain.narration.teleprompter.TeleprompterItemState
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What a verse row or the action bar can ask for (each takes the verse index). */
@@ -125,6 +135,9 @@ internal fun actionRow(verses: List<OratureVerseItem>, selectedIndex: Int?): Ora
  * Each row has play/pause; a recorded row can be tapped to pick it for re-recording and has a "⋮"
  * for its options. The row the action bar acts on is outlined. [header] scrolls with the rows,
  * for windows too short to keep it on screen.
+ *
+ * [desktop] draws the rows as the desktop design does (Figma desktop: Narration 2.0): what the row
+ * in use is doing, the verse in large type, Re-Record beside it; rows not recorded yet are dimmed.
  */
 @Composable
 fun OratureTeleprompter(
@@ -136,7 +149,8 @@ fun OratureTeleprompter(
     actionsEnabled: Boolean,
     canEditExternally: Boolean = false,
     modifier: Modifier = Modifier,
-    header: (@Composable () -> Unit)? = null
+    header: (@Composable () -> Unit)? = null,
+    desktop: Boolean = false
 ) {
     val listState = rememberLazyListState()
     val acting = actionRow(verses, selectedIndex)
@@ -171,13 +185,31 @@ fun OratureTeleprompter(
         }
     }
 
+    // The desktop rows keep their side columns only where the verse still gets most of the width.
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val roomy = maxWidth >= 1000.dp
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(if (desktop) 0.dp else 4.dp)
     ) {
         if (header != null) item(key = "header") { header() }
+        if (desktop) {
+            items(verses, key = { it.index }) { verse ->
+                DesktopVerseRow(
+                    verse = verse,
+                    acting = verse.index == acting?.index,
+                    highlighted = verse.index == highlightedIndex,
+                    actions = actions,
+                    actionsEnabled = actionsEnabled,
+                    onSelect = { onSelect(verse.index) },
+                    onOptions = { optionsFor = verse.index },
+                    roomy = roomy
+                )
+            }
+            return@LazyColumn
+        }
         items(verses, key = { it.index }) { verse ->
             VerseRow(
                 verse = verse,
@@ -192,6 +224,7 @@ fun OratureTeleprompter(
             )
         }
         item(key = "end") { Box(Modifier.padding(top = 8.dp)) }
+    }
     }
 }
 
@@ -266,6 +299,92 @@ private fun VerseRow(
     }
 }
 
+/** The states in which a row is the one being recorded, or the next to record. */
+private val RECORDING_STATES = ACTIVE_ITEM_STATES - TeleprompterItemState.PLAYING_WHILE_RECORDING_PAUSED
+
+/**
+ * A verse row in the desktop design (Figma desktop: Narration 2.0): "Currently Recording" or
+ * "Currently Playing" for the row in use, the verse in 20sp, and Re-Record with the verse's options
+ * once it is recorded and in use. The row in use is white; the rest sit on the page's tint, the
+ * ones not recorded yet dimmed. A recorded row is picked by clicking it. Without [roomy] width
+ * the label goes above the verse and the buttons take only what they need.
+ */
+@Composable
+private fun DesktopVerseRow(
+    verse: OratureVerseItem,
+    acting: Boolean,
+    highlighted: Boolean,
+    actions: TeleprompterActions,
+    actionsEnabled: Boolean,
+    onSelect: () -> Unit,
+    onOptions: () -> Unit,
+    roomy: Boolean
+) {
+    val recorded = verse.state in RECORDED_STATES
+    val playing = verse.state == TeleprompterItemState.PLAYING || verse.state == TeleprompterItemState.PLAYING_WHILE_RECORDING_PAUSED
+    val doing = when {
+        playing -> stringResource(Res.string.currentlyPlaying)
+        acting && verse.state in RECORDING_STATES -> stringResource(Res.string.currentlyRecording)
+        else -> null
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (acting || playing) OratureColors.Foreground else OratureColors.Background)
+            .then(if (recorded) Modifier.selectable(selected = acting, role = Role.RadioButton, onClick = onSelect) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.widthIn(max = 1200.dp).fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (roomy) {
+                Text(
+                    doing.orEmpty(), fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, color = OratureColors.RegularText,
+                    textAlign = TextAlign.End, modifier = Modifier.width(200.dp)
+                )
+            }
+            val color = when {
+                highlighted -> OratureColors.Primary
+                recorded || acting -> OratureColors.RegularText
+                else -> OratureColors.TextTertiary
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                if (!roomy && doing != null) {
+                    Text(doing, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = OratureColors.RegularText80)
+                }
+                Text(
+                    text = if (verse.isTitle) buildAnnotatedString { append(verse.text) } else buildAnnotatedString {
+                        withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, baselineShift = BaselineShift.Superscript)) {
+                            append(verse.label)
+                        }
+                        append(" ")
+                        append(verse.text)
+                    },
+                    fontSize = 20.sp,
+                    lineHeight = 32.sp,
+                    color = color
+                )
+            }
+            Row(
+                modifier = if (roomy) Modifier.width(220.dp) else Modifier,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                if (acting && recorded) {
+                    NarrationButton(
+                        stringResource(Res.string.reRecord), Icons.Rounded.Mic, NarrationButtonStyle.SECONDARY,
+                        onClick = { actions.onRecordAgain(verse.index) },
+                        enabled = actionsEnabled && verse.isRecordAgainEnabled && verse.state != TeleprompterItemState.RECORD_AGAIN_DISABLED,
+                        horizontalPadding = 16.dp
+                    )
+                    OratureIconButton(Icons.Rounded.MoreVert, stringResource(Res.string.options), onOptions)
+                }
+            }
+        }
+    }
+}
+
 /** Figma: a 32dp play mark — boxed and dark once the verse has a recording, bare grey before. */
 @Composable
 private fun PlayPauseButton(isPlaying: Boolean, enabled: Boolean, boxed: Boolean, onPlay: () -> Unit, onPause: () -> Unit) {
@@ -300,90 +419,114 @@ fun OratureNarrationActionBar(
     modifier: Modifier = Modifier
 ) {
     val verse = actionRow(verses, selectedIndex) ?: return
-    val i = verse.index
-    val isLast = i == verses.lastOrNull { !it.isTitle }?.index
-    val nextOrSaveText = stringResource(if (isLast) Res.string.save else Res.string.next)
-    val nextOrSaveIcon = if (isLast) Icons.Rounded.CheckCircle else Icons.Rounded.ArrowDownward
-    val nextOrSave = { if (isLast) actions.onSave(i) else actions.onNext(i) }
-
     Box(modifier = modifier.fillMaxWidth().background(OratureColors.Foreground), contentAlignment = Alignment.Center) {
         Row(
             modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val half = Modifier.weight(1f)
-            when (verse.state) {
-                TeleprompterItemState.BEGIN_RECORDING,
-                TeleprompterItemState.RECORD ->
-                    NarrationButton(
-                        stringResource(Res.string.record), Icons.Rounded.Mic, NarrationButtonStyle.PRIMARY,
-                        onClick = { actions.onRecord(i) }, enabled = actionsEnabled, modifier = half
-                    )
+            NarrationActionButtons(verse, verses, actions, actionsEnabled, withTarget = false)
+        }
+    }
+}
 
-                TeleprompterItemState.RECORD_DISABLED ->
-                    NarrationButton(
-                        stringResource(Res.string.record), Icons.Rounded.Mic, NarrationButtonStyle.PRIMARY,
-                        onClick = {}, enabled = false, modifier = half
-                    )
+/**
+ * The record bar's buttons for [verse], sharing the row they are put in. [withTarget] names the
+ * verse they act on, as the desktop design does ("Record: Verse 4", "Next: Verse 5"), and says
+ * "Pause Recording" for Pause.
+ */
+@Composable
+fun RowScope.NarrationActionButtons(
+    verse: OratureVerseItem,
+    verses: List<OratureVerseItem>,
+    actions: TeleprompterActions,
+    actionsEnabled: Boolean,
+    withTarget: Boolean
+) {
+    val i = verse.index
+    val isLast = i == verses.lastOrNull { !it.isTitle }?.index
+    @Composable
+    fun named(action: StringResource, target: OratureVerseItem?): String {
+        val label = stringResource(action)
+        if (!withTarget || target == null) return label
+        val name = if (target.isTitle) target.text else stringResource(Res.string.chapterTitle, stringResource(Res.string.verse), target.label)
+        return stringResource(Res.string.actionWithTarget, label, name)
+    }
+    val nextOrSaveText = if (isLast) stringResource(Res.string.save) else named(Res.string.next, verses.firstOrNull { it.index > i })
+    val nextOrSaveIcon = if (isLast) Icons.Rounded.CheckCircle else Icons.Rounded.ArrowDownward
+    val nextOrSave = { if (isLast) actions.onSave(i) else actions.onNext(i) }
+    val pauseText = stringResource(if (withTarget) Res.string.pauseRecording else Res.string.pause)
 
-                TeleprompterItemState.RECORD_ACTIVE -> {
-                    NarrationButton(
-                        stringResource(Res.string.pause), Icons.Rounded.Pause, NarrationButtonStyle.SECONDARY,
-                        onClick = { actions.onPauseRecording(i) }, enabled = actionsEnabled, active = true, modifier = half
-                    )
-                    NarrationButton(
-                        nextOrSaveText, nextOrSaveIcon, NarrationButtonStyle.SECONDARY,
-                        onClick = nextOrSave, enabled = actionsEnabled, modifier = half
-                    )
-                }
+    val half = Modifier.weight(1f)
+    when (verse.state) {
+        TeleprompterItemState.BEGIN_RECORDING,
+        TeleprompterItemState.RECORD ->
+            NarrationButton(
+                named(Res.string.record, verse), Icons.Rounded.Mic, NarrationButtonStyle.PRIMARY,
+                onClick = { actions.onRecord(i) }, enabled = actionsEnabled, modifier = half
+            )
 
-                TeleprompterItemState.RECORDING_PAUSED,
-                TeleprompterItemState.PLAYING_WHILE_RECORDING_PAUSED -> {
-                    // Nothing can be recorded while a finished verse plays back.
-                    val enabled = actionsEnabled && verse.state == TeleprompterItemState.RECORDING_PAUSED
-                    NarrationButton(
-                        stringResource(Res.string.resume), Icons.Rounded.Mic, NarrationButtonStyle.PRIMARY,
-                        onClick = { actions.onResumeRecording(i) }, enabled = enabled, modifier = half
-                    )
-                    NarrationButton(
-                        nextOrSaveText, nextOrSaveIcon, NarrationButtonStyle.SECONDARY,
-                        onClick = nextOrSave, enabled = enabled, modifier = half
-                    )
-                }
+        TeleprompterItemState.RECORD_DISABLED ->
+            NarrationButton(
+                named(Res.string.record, verse), Icons.Rounded.Mic, NarrationButtonStyle.PRIMARY,
+                onClick = {}, enabled = false, modifier = half
+            )
 
-                TeleprompterItemState.RECORD_AGAIN,
-                TeleprompterItemState.PLAYING,
-                TeleprompterItemState.RECORD_AGAIN_DISABLED ->
-                    NarrationButton(
-                        stringResource(Res.string.reRecord), Icons.Rounded.Mic, NarrationButtonStyle.SECONDARY,
-                        onClick = { actions.onRecordAgain(i) },
-                        enabled = actionsEnabled && verse.isRecordAgainEnabled &&
-                            verse.state != TeleprompterItemState.RECORD_AGAIN_DISABLED,
-                        modifier = half
-                    )
+        TeleprompterItemState.RECORD_ACTIVE -> {
+            NarrationButton(
+                pauseText, Icons.Rounded.Pause, NarrationButtonStyle.SECONDARY,
+                onClick = { actions.onPauseRecording(i) }, enabled = actionsEnabled, active = true, modifier = half
+            )
+            NarrationButton(
+                nextOrSaveText, nextOrSaveIcon, NarrationButtonStyle.SECONDARY,
+                onClick = nextOrSave, enabled = actionsEnabled, modifier = half
+            )
+        }
 
-                TeleprompterItemState.RECORD_AGAIN_ACTIVE -> {
-                    NarrationButton(
-                        stringResource(Res.string.pause), Icons.Rounded.Pause, NarrationButtonStyle.SECONDARY,
-                        onClick = { actions.onPauseRecording(i) }, enabled = actionsEnabled, active = true, modifier = half
-                    )
-                    NarrationButton(
-                        stringResource(Res.string.save), Icons.Rounded.CheckCircle, NarrationButtonStyle.PRIMARY,
-                        onClick = { actions.onSave(i) }, enabled = actionsEnabled, modifier = half
-                    )
-                }
+        TeleprompterItemState.RECORDING_PAUSED,
+        TeleprompterItemState.PLAYING_WHILE_RECORDING_PAUSED -> {
+            // Nothing can be recorded while a finished verse plays back.
+            val enabled = actionsEnabled && verse.state == TeleprompterItemState.RECORDING_PAUSED
+            NarrationButton(
+                named(Res.string.resume, verse), Icons.Rounded.Mic, NarrationButtonStyle.PRIMARY,
+                onClick = { actions.onResumeRecording(i) }, enabled = enabled, modifier = half
+            )
+            NarrationButton(
+                nextOrSaveText, nextOrSaveIcon, NarrationButtonStyle.SECONDARY,
+                onClick = nextOrSave, enabled = enabled, modifier = half
+            )
+        }
 
-                TeleprompterItemState.RECORD_AGAIN_PAUSED -> {
-                    NarrationButton(
-                        stringResource(Res.string.resume), Icons.Rounded.Mic, NarrationButtonStyle.SECONDARY,
-                        onClick = { actions.onResumeRecording(i) }, enabled = actionsEnabled, modifier = half
-                    )
-                    NarrationButton(
-                        stringResource(Res.string.save), Icons.Rounded.CheckCircle, NarrationButtonStyle.PRIMARY,
-                        onClick = { actions.onSave(i) }, enabled = actionsEnabled, modifier = half
-                    )
-                }
-            }
+        TeleprompterItemState.RECORD_AGAIN,
+        TeleprompterItemState.PLAYING,
+        TeleprompterItemState.RECORD_AGAIN_DISABLED ->
+            NarrationButton(
+                stringResource(Res.string.reRecord), Icons.Rounded.Mic, NarrationButtonStyle.SECONDARY,
+                onClick = { actions.onRecordAgain(i) },
+                enabled = actionsEnabled && verse.isRecordAgainEnabled &&
+                    verse.state != TeleprompterItemState.RECORD_AGAIN_DISABLED,
+                modifier = half
+            )
+
+        TeleprompterItemState.RECORD_AGAIN_ACTIVE -> {
+            NarrationButton(
+                pauseText, Icons.Rounded.Pause, NarrationButtonStyle.SECONDARY,
+                onClick = { actions.onPauseRecording(i) }, enabled = actionsEnabled, active = true, modifier = half
+            )
+            NarrationButton(
+                stringResource(Res.string.save), Icons.Rounded.CheckCircle, NarrationButtonStyle.PRIMARY,
+                onClick = { actions.onSave(i) }, enabled = actionsEnabled, modifier = half
+            )
+        }
+
+        TeleprompterItemState.RECORD_AGAIN_PAUSED -> {
+            NarrationButton(
+                stringResource(Res.string.resume), Icons.Rounded.Mic, NarrationButtonStyle.SECONDARY,
+                onClick = { actions.onResumeRecording(i) }, enabled = actionsEnabled, modifier = half
+            )
+            NarrationButton(
+                stringResource(Res.string.save), Icons.Rounded.CheckCircle, NarrationButtonStyle.PRIMARY,
+                onClick = { actions.onSave(i) }, enabled = actionsEnabled, modifier = half
+            )
         }
     }
 }

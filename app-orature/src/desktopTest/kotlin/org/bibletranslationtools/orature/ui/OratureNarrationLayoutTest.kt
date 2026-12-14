@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import org.bibletranslationtools.orature.ui.components.OratureMicrophoneLevel
 import org.bibletranslationtools.orature.ui.components.TeleprompterActions
 import org.bibletranslationtools.orature.ui.components.actionRow
 import org.bibletranslationtools.orature.ui.screens.NarrationActions
@@ -155,12 +156,43 @@ class OratureNarrationLayoutTest {
         }
 
     @Test
-    fun `a desktop window keeps the header on one row`() =
-        runDesktopComposeUiTest(width = 1280, height = 800) {
+    fun `a desktop window has the header buttons, one transport row and the desktop verse rows`() =
+        runDesktopComposeUiTest(width = 1600, height = 900) {
             show(verses(RECORD_AGAIN, RECORD, RECORD_DISABLED, RECORD_DISABLED))
-            onNodeWithText("Narrating").assertIsDisplayed()
-            onNodeWithText("Record").assertIsDisplayed()
+            onNodeWithText("Edit Verse Markers").assertIsDisplayed()
+            onNodeWithText("Open In...").assertIsDisplayed()
+            onNodeWithText("Record: Chapter 1").assertIsDisplayed()
+            onNodeWithText("Currently Recording").assertIsDisplayed()
+            onNodeWithText("Undo").assertIsDisplayed()
+            onNodeWithText("Narrating").assertDoesNotExist()
             snapshot("narration-desktop")
+        }
+
+    @Test
+    fun `while recording on a desktop window the buttons say Pause Recording and which verse is next`() =
+        runDesktopComposeUiTest(width = 1000, height = 800) {
+            show(verses(RECORD_AGAIN, RECORD_AGAIN, RECORD_ACTIVE, RECORD_DISABLED))
+            onNodeWithText("Pause Recording").assertIsDisplayed()
+            onNodeWithText("Next: Verse 2").assertIsDisplayed()
+            // No room for the header buttons at this width: they are in the menu.
+            onNodeWithText("Edit Verse Markers").assertDoesNotExist()
+            snapshot("narration-desktop-recording")
+        }
+
+    @Test
+    fun `the microphone row reads the level and the time`() =
+        runDesktopComposeUiTest(width = 1600, height = 120) {
+            mainClock.autoAdvance = false
+            setContent {
+                MaterialTheme(typography = oratureTypography()) {
+                    OratureMicrophoneLevel(volumeProvider = { 0.3f }, positionProvider = { 44_100 * 163 + 7_497 }, sampleRate = 44_100)
+                }
+            }
+            mainClock.advanceTimeByFrame()
+            mainClock.advanceTimeByFrame()
+            onNodeWithText("Microphone Level").assertIsDisplayed()
+            onNodeWithText("Good").assertIsDisplayed()
+            snapshot("narration-microphone")
         }
 
     @Test
