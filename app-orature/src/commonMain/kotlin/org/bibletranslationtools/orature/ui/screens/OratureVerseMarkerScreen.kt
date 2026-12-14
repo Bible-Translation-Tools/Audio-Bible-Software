@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -66,10 +67,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.orature.resources.Res
+import org.bibletranslationtools.orature.resources.`continue`
+import org.bibletranslationtools.orature.resources.actionWithTarget
 import org.bibletranslationtools.orature.resources.addVerseMarker
 import org.bibletranslationtools.orature.resources.atTime
 import org.bibletranslationtools.orature.resources.chapterTitle
-import org.bibletranslationtools.orature.resources.`continue`
 import org.bibletranslationtools.orature.resources.deleteMarker
 import org.bibletranslationtools.orature.resources.goBack
 import org.bibletranslationtools.orature.resources.markerTitle
@@ -91,6 +93,7 @@ import org.bibletranslationtools.orature.ui.components.OratureSheet
 import org.bibletranslationtools.orature.ui.components.OratureSheetAction
 import org.bibletranslationtools.orature.ui.components.OratureSheetTitle
 import org.bibletranslationtools.orature.ui.components.OratureTimeBadge
+import org.bibletranslationtools.orature.ui.components.OratureVerticalScrollbar
 import org.bibletranslationtools.orature.ui.components.clockText
 import org.bibletranslationtools.orature.ui.components.isMobileLayout
 import org.bibletranslationtools.orature.ui.viewmodels.OratureMarkerInfo
@@ -172,29 +175,32 @@ fun OratureVerseMarkerScreen(
                         onMoveMarker = viewModel::moveMarker,
                         onMarkerClick = { sheetMarkerId = it }
                     )
-                    // Figma: how many markers are placed, and where the playhead is in the take.
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(12.dp)
-                            .background(OratureColors.SurfaceSecondary, CircleShape)
-                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = OratureColors.Primary, modifier = Modifier.size(16.dp))
-                        Text(
-                            "${uiState.placedCount}/${uiState.totalCount}", fontSize = 14.sp, lineHeight = 14.sp,
-                            fontWeight = FontWeight.SemiBold, color = OratureColors.RegularText
+                    // Figma: how many markers are placed, and where the playhead is in the take. The
+                    // desktop frame shows neither.
+                    if (isMobileLayout()) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(12.dp)
+                                .background(OratureColors.SurfaceSecondary, CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = OratureColors.Primary, modifier = Modifier.size(16.dp))
+                            Text(
+                                "${uiState.placedCount}/${uiState.totalCount}", fontSize = 14.sp, lineHeight = 14.sp,
+                                fontWeight = FontWeight.SemiBold, color = OratureColors.RegularText
+                            )
+                        }
+                        OratureTimeBadge(
+                            positionProvider = viewModel::currentPosition,
+                            sampleRate = viewModel.waveformSampleRate(),
+                            totalFramesProvider = viewModel::currentTotalFrames,
+                            containerColor = OratureColors.SurfaceSecondary,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                         )
                     }
-                    OratureTimeBadge(
-                        positionProvider = viewModel::currentPosition,
-                        sampleRate = viewModel.waveformSampleRate(),
-                        totalFramesProvider = viewModel::currentTotalFrames,
-                        containerColor = OratureColors.SurfaceSecondary,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
-                    )
                 }
                 WaveformScrollbarReadOnly(
                     positionProvider = viewModel::currentPosition,
@@ -212,8 +218,10 @@ fun OratureVerseMarkerScreen(
  * text with the current verse outlined; the take as a [waveform] with its markers; then previous /
  * play / next, Add Verse and Continue.
  *
- * The mobile layout (under 840dp) stacks these. A wider window puts the source text beside the
- * waveform and the controls on one row, as the desktop editor always had.
+ * The mobile layout (under 840dp) stacks these. The desktop layout follows the desktop design
+ * (Figma desktop: Verse Edit): "Edit Verse Markers: 1 John" with back, undo and redo; the verses
+ * beside the waveform — placed ones dark, ones still to place grey, the one at the playhead in
+ * brand; then Add Verse and Continue in the middle, previous / play / next at the end.
  */
 @Composable
 fun OratureVerseMarkerContent(
@@ -224,7 +232,7 @@ fun OratureVerseMarkerContent(
     val wide = !isMobileLayout()
 
     Column(modifier = Modifier.fillMaxSize().background(OratureColors.Background)) {
-        Row(
+        if (wide) DesktopHeader(uiState, actions) else Row(
             modifier = Modifier.fillMaxWidth().background(OratureColors.Foreground).padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -270,7 +278,7 @@ fun OratureVerseMarkerContent(
                 Text(uiState.error, color = MaterialTheme.colorScheme.error)
             }
             wide -> Row(modifier = Modifier.fillMaxSize()) {
-                SourceTextPanel(uiState, Modifier.width(360.dp).fillMaxHeight().background(OratureColors.Foreground))
+                DesktopVerses(uiState, Modifier.width(360.dp).fillMaxHeight().background(OratureColors.Foreground))
                 VerticalDivider(color = OratureColors.CardBorder)
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     waveform(Modifier.weight(1f).fillMaxWidth())
@@ -280,10 +288,10 @@ fun OratureVerseMarkerContent(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Transport(uiState.isPlaying, actions)
                         Spacer(Modifier.weight(1f))
-                        AddVerseButton(actions, Modifier.widthIn(min = 220.dp))
-                        ContinueButton(actions, Modifier.widthIn(min = 220.dp))
+                        AddVerseButton(actions, Modifier.widthIn(min = 200.dp))
+                        ContinueButton(actions, Modifier.widthIn(min = 200.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Transport(uiState.isPlaying, actions) }
                     }
                 }
             }
@@ -303,6 +311,65 @@ fun OratureVerseMarkerContent(
                 }
             }
         }
+    }
+}
+
+/** Figma desktop: back, "Edit Verse Markers: 1 John", undo and redo. */
+@Composable
+private fun DesktopHeader(uiState: OratureVerseMarkerUiState, actions: VerseMarkerActions) {
+    Row(
+        modifier = Modifier.fillMaxWidth().background(OratureColors.Foreground).padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OratureIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.goBack), actions.onBack)
+        Text(
+            if (uiState.contentTitle.isEmpty()) uiState.actionTitle
+            else stringResource(Res.string.actionWithTarget, uiState.actionTitle, uiState.contentTitle),
+            fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, color = OratureColors.RegularText,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+        )
+        val quietBorder = BorderStroke(1.dp, OratureColors.SurfaceTertiary)
+        OratureIconButton(Icons.AutoMirrored.Rounded.Undo, stringResource(Res.string.undo), actions.onUndo, enabled = uiState.canUndo, border = quietBorder)
+        OratureIconButton(Icons.AutoMirrored.Rounded.Redo, stringResource(Res.string.redo), actions.onRedo, enabled = uiState.canRedo, border = quietBorder)
+    }
+}
+
+/**
+ * Figma desktop: Verse Edit's verse column (cards Default, Complete, Active): verses in 20sp, dark
+ * once their marker is placed, grey until then, in brand at the playhead, which they follow.
+ */
+@Composable
+private fun DesktopVerses(uiState: OratureVerseMarkerUiState, modifier: Modifier) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(uiState.highlightedIndex) {
+        val target = uiState.sourceText.indexOfFirst { it.index == uiState.highlightedIndex }
+        if (target >= 0) runCatching { listState.animateScrollToItem(target) }
+    }
+    val placed = remember(uiState.markers) { uiState.markers.map { it.label }.toSet() }
+    Box(modifier = modifier) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 16.dp)) {
+            items(uiState.sourceText, key = { it.index }) { verse ->
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, baselineShift = BaselineShift.Superscript)) {
+                            append(verse.label)
+                        }
+                        append(" ")
+                        append(verse.text)
+                    },
+                    fontSize = 20.sp,
+                    lineHeight = 44.sp,
+                    color = when {
+                        verse.index == uiState.highlightedIndex -> OratureColors.Primary
+                        verse.label in placed -> OratureColors.RegularText
+                        else -> OratureColors.TextTertiary
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+        }
+        OratureVerticalScrollbar(listState = listState, modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
 }
 

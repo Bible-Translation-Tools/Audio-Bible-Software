@@ -38,6 +38,7 @@ class OratureVerseMarkerLayoutTest {
     fun restoreLocale() = Locale.setDefault(systemLocale)
 
     private val state = OratureVerseMarkerUiState(
+        markers = listOf(OratureMarkerInfo(verseIndex = 0, location = 0, label = "1", movable = true)),
         isLoading = false,
         hasContent = true,
         actionTitle = "Add Verse Markers",
@@ -95,11 +96,13 @@ class OratureVerseMarkerLayoutTest {
         }
 
     @Test
-    fun `a desktop window puts the source text beside the waveform`() =
+    fun `a desktop window puts the verses beside the waveform under a one-line title`() =
         runDesktopComposeUiTest(width = 1280, height = 800) {
             show()
-            onNodeWithText("SOURCE TEXT").assertIsDisplayed()
-            onNodeWithText("Continue").assertIsDisplayed()
+            onNodeWithText("Add Verse Markers: Genesis 1").assertIsDisplayed()
+            onNodeWithText("SOURCE TEXT").assertDoesNotExist()
+            onNodeWithText("Continue").performClick()
+            assertEquals(1, continued)
             snapshot("marker-desktop")
         }
 
