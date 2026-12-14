@@ -117,10 +117,13 @@ import org.bibletranslationtools.orature.ui.components.OratureSheet
 import org.bibletranslationtools.orature.ui.components.OratureMenu
 import org.bibletranslationtools.orature.ui.components.OratureSheetAction
 import org.bibletranslationtools.orature.ui.components.OratureSheetTitle
+import org.bibletranslationtools.orature.ui.components.OratureToast
+import org.bibletranslationtools.orature.ui.components.ToastKind
 import org.bibletranslationtools.orature.ui.components.isMobileLayout
 import org.bibletranslationtools.orature.ui.components.filtered
 import org.bibletranslationtools.orature.ui.components.projectModeLabel
 import org.bibletranslationtools.orature.ui.components.sections
+import org.bibletranslationtools.orature.ui.components.showToast
 import org.bibletranslationtools.orature.ui.viewmodels.OratureBookUiModel
 import org.bibletranslationtools.orature.ui.viewmodels.OratureEditionChangeTarget
 import org.bibletranslationtools.orature.ui.viewmodels.OratureHomeUiState
@@ -510,7 +513,7 @@ private fun OratureBookSection(
     val deleteBook = { book: OratureBookUiModel ->
         onDeleteBook(book.id)
         // Book delete has no undo in Orature — just a warning toast (JVM: bookDeleted).
-        scope.launch { snackbarHostState.showSnackbar(bookDeletedMsg) }
+        scope.launch { snackbarHostState.showToast(bookDeletedMsg, ToastKind.WARNING) }
     }
 
     // The project's actions: in its sheet (mobile) or the header's menu (desktop, which also imports).
@@ -553,7 +556,7 @@ private fun OratureBookSection(
                 val key = selectedGroup.key
                 onScheduleGroupDelete(key)
                 scope.launch {
-                    val r = snackbarHostState.showSnackbar(message = projectDeletedMsg, actionLabel = undoLabel)
+                    val r = snackbarHostState.showToast(projectDeletedMsg, ToastKind.WARNING, actionLabel = undoLabel)
                     if (r == SnackbarResult.ActionPerformed) onUndoGroupDelete(key)
                 }
             }
@@ -751,8 +754,9 @@ private fun OratureBookSection(
                 exportBookId = null
                 scope.launch {
                     val withLocation = success && canShowLocation && location != null
-                    val result = snackbarHostState.showSnackbar(
+                    val result = snackbarHostState.showToast(
                         message = if (success) exportSuccessMsg else exportFailMsg,
+                        kind = if (success) ToastKind.SUCCESS else ToastKind.WARNING,
                         actionLabel = if (withLocation) showLocationLabel else null
                     )
                     if (withLocation && result == SnackbarResult.ActionPerformed) {
@@ -771,8 +775,9 @@ private fun OratureBookSection(
                 backupBookId = null
                 scope.launch {
                     val withLocation = success && canShowLocation && location != null
-                    val result = snackbarHostState.showSnackbar(
+                    val result = snackbarHostState.showToast(
                         message = if (success) exportSuccessMsg else exportFailMsg,
+                        kind = if (success) ToastKind.SUCCESS else ToastKind.WARNING,
                         actionLabel = if (withLocation) showLocationLabel else null
                     )
                     if (withLocation && result == SnackbarResult.ActionPerformed) {
@@ -785,8 +790,8 @@ private fun OratureBookSection(
 
         androidx.compose.material3.SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
-        )
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) { OratureToast(it) }
     }
 }
 

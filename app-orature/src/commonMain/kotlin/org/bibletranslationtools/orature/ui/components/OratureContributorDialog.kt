@@ -11,24 +11,23 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,16 +38,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.bibletranslationtools.orature.platform.openUrl
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.addContributor
-import org.bibletranslationtools.orature.resources.close
+import org.bibletranslationtools.orature.resources.cancel
 import org.bibletranslationtools.orature.resources.contributorDescription
 import org.bibletranslationtools.orature.resources.contributorName
 import org.bibletranslationtools.orature.resources.delete
@@ -57,18 +58,19 @@ import org.bibletranslationtools.orature.resources.licenseCCBYSA
 import org.bibletranslationtools.orature.resources.modifyContributors
 import org.bibletranslationtools.orature.resources.save
 import org.bibletranslationtools.orature.ui.OratureColors
+import org.bibletranslationtools.orature.ui.viewmodels.OratureContributorUiState
 import org.bibletranslationtools.orature.ui.viewmodels.OratureContributorViewModel
 import org.jetbrains.compose.resources.stringResource
 
 private const val CC_BY_SA_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
 private val FieldShape = RoundedCornerShape(16.dp)
-private val FieldHeight = 60.dp
+private val FieldHeight = 56.dp
 
 /**
- * The "Modify Contributors" modal (JVM: `ContributorDialog` + `ContributorInfo`): a description, an
- * add-contributor row (pill text field + filled "+" button), a scrollable list of editable
- * contributor rows (each with a trailing delete icon), the export-license notice + CC BY-SA link,
- * and a full-width primary Save button.
+ * The "Modify Contributors" modal (Figma desktop: Modify Contributors; JVM: `ContributorDialog`):
+ * the add-contributor row (field + "+"), the contributors as editable fields each with a delete
+ * button, then Cancel and Save. The description and the export-license notice with its CC BY-SA
+ * link are not in the frame and stay, under the header and above the buttons.
  */
 @Composable
 fun OratureContributorDialog(
@@ -77,140 +79,139 @@ fun OratureContributorDialog(
 ) {
     val vm = viewModel(key = "contributors-$workbookDescriptorId") { OratureContributorViewModel(workbookDescriptorId) }
     val state by vm.uiState.collectAsState()
-    var newName by remember { mutableStateOf("") }
+    OratureContributorContent(
+        state = state,
+        onAdd = vm::addContributor,
+        onEdit = vm::editContributor,
+        onRemove = vm::removeContributor,
+        onSave = vm::save,
+        onDismiss = onDismiss
+    )
+}
 
-    Dialog(onDismissRequest = onDismiss) {
+/** The contributors dialog for [state]; Save calls [onSave] and closes. */
+@Composable
+fun OratureContributorContent(
+    state: OratureContributorUiState,
+    onAdd: (String) -> Unit,
+    onEdit: (index: Int, name: String) -> Unit,
+    onRemove: (index: Int) -> Unit,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var newName by remember { mutableStateOf("") }
+    val add = {
+        onAdd(newName)
+        newName = ""
+    }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            // JVM: .contributor-dialog { -fx-pref-width: 720px; }
-            modifier = Modifier.width(720.dp),
+            modifier = Modifier.padding(16.dp).widthIn(max = 800.dp),
             shape = RoundedCornerShape(16.dp),
             // No tonalElevation — see OratureInfoDrawer for why (avoids the M3 blue-gray tint on white).
             color = MaterialTheme.colorScheme.surface
         ) {
-            Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Header: title + a filled circular close button (JVM: btn--tertiary borderless, but
-                // rendered here as a dark filled circle with a white X to match the reference design).
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(Res.string.modifyContributors),
-                        fontSize = 26.sp,
-                        lineHeight = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = OratureColors.RegularText,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(OratureColors.RegularText, CircleShape)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(Res.string.close),
-                            tint = OratureColors.Foreground,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+            Column {
+                OratureDialogHeader(stringResource(Res.string.modifyContributors), onDismiss)
 
                 if (state.isLoading) {
                     Row(modifier = Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) {
                         CircularProgressIndicator(color = OratureColors.Primary)
                     }
-                } else {
-                    Text(
-                        text = stringResource(Res.string.contributorDescription),
-                        fontSize = 16.sp,
-                        color = OratureColors.RegularText
-                    )
+                    return@Column
+                }
+                Column(
+                    modifier = Modifier.weight(1f, fill = false).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(stringResource(Res.string.contributorDescription), fontSize = 16.sp, lineHeight = 24.sp, color = OratureColors.RegularText80)
 
-                    // Add-contributor row: pill text field + filled primary "+" square button.
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         OutlinedTextField(
                             value = newName,
                             onValueChange = { newName = it },
                             singleLine = true,
                             placeholder = { Text(stringResource(Res.string.contributorName)) },
                             shape = FieldShape,
-                            keyboardActions = KeyboardActions(onDone = {
-                                vm.addContributor(newName); newName = ""
-                            }),
+                            colors = fieldColors(),
+                            keyboardActions = KeyboardActions(onDone = { add() }),
                             modifier = Modifier.weight(1f).height(FieldHeight)
                         )
                         Box(
                             modifier = Modifier
                                 .size(FieldHeight)
-                                .background(OratureColors.Primary, FieldShape)
-                                .clickable { vm.addContributor(newName); newName = "" },
+                                .clip(FieldShape)
+                                .background(OratureColors.Primary)
+                                .clickable(role = Role.Button, onClick = add),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                Icons.Filled.Add,
-                                contentDescription = stringResource(Res.string.addContributor),
-                                tint = OratureColors.Foreground
-                            )
+                            Icon(Icons.Rounded.Add, contentDescription = stringResource(Res.string.addContributor), tint = OratureColors.OnPrimary)
                         }
                     }
 
                     // Existing contributors (editable rows): scrolls past 320dp, and gives way on a
-                    // short screen so the license and Save below stay in reach.
+                    // short screen so the license and the buttons below stay in reach.
                     Column(
                         modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 320.dp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         state.contributors.forEachIndexed { index, name ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 OutlinedTextField(
                                     value = name,
-                                    onValueChange = { vm.editContributor(index, it) },
+                                    onValueChange = { onEdit(index, it) },
                                     singleLine = true,
                                     shape = FieldShape,
+                                    colors = fieldColors(),
                                     modifier = Modifier.weight(1f).height(FieldHeight)
                                 )
-                                IconButton(onClick = { vm.removeContributor(index) }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = stringResource(Res.string.delete), tint = OratureColors.RegularText)
+                                IconButton(onClick = { onRemove(index) }, modifier = Modifier.size(FieldHeight)) {
+                                    Icon(Icons.Outlined.Delete, contentDescription = stringResource(Res.string.delete), tint = OratureColors.RegularText)
                                 }
                             }
                         }
                     }
 
                     // License notice + CC BY-SA link.
-                    Text(stringResource(Res.string.exportLicenseDescription), fontSize = 14.sp, color = OratureColors.RegularText)
-                    Text(
-                        text = stringResource(Res.string.licenseCCBYSA),
-                        fontSize = 14.sp,
-                        color = OratureColors.Primary,
-                        textDecoration = TextDecoration.Underline,
-                        modifier = Modifier.clickable { openUrl(CC_BY_SA_URL) }
-                    )
-
-                    Button(
-                        onClick = { vm.save(); onDismiss() },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = OratureColors.Primary),
-                        modifier = Modifier.fillMaxWidth().height(FieldHeight)
-                    ) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = OratureColors.Foreground)
+                    Column {
+                        Text(stringResource(Res.string.exportLicenseDescription), fontSize = 14.sp, color = OratureColors.RegularText80)
                         Text(
-                            stringResource(Res.string.save),
-                            fontSize = 18.sp,
-                            color = OratureColors.Foreground,
-                            modifier = Modifier.padding(start = 8.dp)
+                            text = stringResource(Res.string.licenseCCBYSA),
+                            fontSize = 14.sp,
+                            color = OratureColors.Primary,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier.clickable(role = Role.Button) { openUrl(CC_BY_SA_URL) }
                         )
                     }
+                }
+                HorizontalDivider(color = OratureColors.CardBorder)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End)
+                ) {
+                    NarrationButton(stringResource(Res.string.cancel), Icons.Filled.Cancel, NarrationButtonStyle.SECONDARY, onDismiss, horizontalPadding = 16.dp)
+                    NarrationButton(
+                        stringResource(Res.string.save), Icons.Filled.CheckCircle, NarrationButtonStyle.PRIMARY,
+                        onClick = {
+                            onSave()
+                            onDismiss()
+                        },
+                        modifier = Modifier.widthIn(min = 200.dp),
+                        horizontalPadding = 16.dp
+                    )
                 }
             }
         }
     }
 }
+
+/** Figma desktop: white fields with a light border that turns brand while typing. */
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = OratureColors.Primary,
+    unfocusedBorderColor = OratureColors.CardBorder,
+    focusedContainerColor = OratureColors.Foreground,
+    unfocusedContainerColor = OratureColors.Foreground
+)

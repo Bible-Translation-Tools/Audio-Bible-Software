@@ -15,9 +15,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,7 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.window.core.layout.WindowSizeClass
+import org.bibletranslationtools.orature.resources.Res
+import org.bibletranslationtools.orature.resources.close
 import org.bibletranslationtools.orature.ui.OratureColors
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * True in a window under 840dp wide (phone, small tablet in portrait): the mobile design — one
@@ -45,6 +52,25 @@ import org.bibletranslationtools.orature.ui.OratureColors
 @Composable
 fun isMobileLayout(): Boolean = !currentWindowAdaptiveInfo().windowSizeClass
     .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+
+/**
+ * A dialog's header in the desktop design (Figma desktop: Custom Export, Modify Contributors): a
+ * 24sp bold title and a close-circle button, over a divider.
+ */
+@Composable
+fun OratureDialogHeader(title: String, onClose: () -> Unit, closeEnabled: Boolean = true) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, fontSize = 24.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = OratureColors.RegularText, modifier = Modifier.weight(1f))
+        IconButton(onClick = onClose, enabled = closeEnabled, modifier = Modifier.size(56.dp)) {
+            Icon(Icons.Filled.Cancel, contentDescription = stringResource(Res.string.close), tint = OratureColors.RegularText)
+        }
+    }
+    HorizontalDivider(color = OratureColors.CardBorder)
+}
 
 /**
  * The desktop design's menu under a "⋮" button: 320dp wide, rounded, with the same rows a sheet

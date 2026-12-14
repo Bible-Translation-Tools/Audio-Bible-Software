@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.orature.ui.OratureColors
@@ -40,7 +41,9 @@ fun NarrationButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    active: Boolean = false
+    active: Boolean = false,
+    /** 8dp on the record bar; the desktop dialogs and toasts give their buttons 16dp. */
+    horizontalPadding: Dp = 8.dp
 ) {
     val content: @Composable () -> Unit = {
         if (icon != null) {
@@ -56,7 +59,7 @@ fun NarrationButton(
             enabled = enabled,
             modifier = modifier.height(48.dp),
             shape = ButtonShape,
-            contentPadding = PaddingValues(horizontal = 8.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPadding),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (style == NarrationButtonStyle.ACCENT) OratureColors.Accent else OratureColors.Primary,
                 contentColor = if (style == NarrationButtonStyle.ACCENT) OratureColors.OnAccent else OratureColors.OnPrimary,
@@ -71,7 +74,7 @@ fun NarrationButton(
             enabled = enabled,
             modifier = modifier.height(48.dp),
             shape = ButtonShape,
-            contentPadding = PaddingValues(horizontal = 8.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPadding),
             border = BorderStroke(1.dp, if (enabled) OratureColors.Primary else OratureColors.Disabled),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = if (active) OratureColors.Highlight else OratureColors.Foreground,

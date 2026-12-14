@@ -37,6 +37,9 @@ import org.bibletranslationtools.orature.resources.noto_sans_medium
 import org.bibletranslationtools.orature.resources.noto_sans_regular
 import org.bibletranslationtools.orature.resources.noto_sans_semibold
 import org.bibletranslationtools.orature.resources.openBook
+import org.bibletranslationtools.orature.ui.components.OratureToast
+import org.bibletranslationtools.orature.ui.components.ToastKind
+import org.bibletranslationtools.orature.ui.components.showToast
 import org.bibletranslationtools.orature.ui.navigation.OratureNarrationRoute
 import org.bibletranslationtools.orature.ui.navigation.OratureNavigation
 import org.bibletranslationtools.orature.ui.navigation.OratureTranslationRoute
@@ -237,8 +240,10 @@ fun OratureApp(startWithSplash: Boolean = true) {
     LaunchedEffect(importEvents) {
         importEvents.notifications.collect { n ->
             val actionLabel = if (n.workbookDescriptorId != null) getString(Res.string.openBook) else null
-            val result = snackbarHostState.showSnackbar(
+            // An import that opened a book succeeded; other notices (failures among them) say so themselves.
+            val result = snackbarHostState.showToast(
                 message = n.message,
+                kind = if (n.workbookDescriptorId != null) ToastKind.SUCCESS else ToastKind.INFO,
                 actionLabel = actionLabel,
                 duration = SnackbarDuration.Long
             )
@@ -297,7 +302,7 @@ fun OratureApp(startWithSplash: Boolean = true) {
                 SnackbarHost(
                     hostState = snackbarHostState,
                     modifier = Modifier.align(Alignment.BottomCenter)
-                )
+                ) { OratureToast(it) }
             }
 
             // Global crash overlay (JVM: OtterExceptionHandler -> ExceptionDialog). Sits above
