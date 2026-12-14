@@ -82,6 +82,9 @@ enum class MarkerKind { BOOK, CHAPTER, VERSE }
 /** Verse labels the take file accepts: `N` or `N-M`. See `EditMarker.toPersistableMarker`. */
 private val VERSE_LABEL = Regex("""(\d+)(?:-(\d+))?""")
 
+/** How often the insert recording's live waveform is rendered: once per 60 Hz display frame. */
+private const val INSERT_SCENE_FRAME_MILLIS = 16L
+
 class PlaybackViewModel(
     private val unitTargetLoader: UnitTargetLoader,
     private val audioPlayerFactory: AudioPlayerConnectionFactory,
@@ -838,7 +841,11 @@ class PlaybackViewModel(
             recordingSampleRate = reader.spec.sampleRate
         )
         insertWaveformJob = launchLogged(Dispatchers.Default) {
+            // A render that fails usually fails again on the next tick, sixty times a second, so
+            // only the first of a run is logged.
+            var renderIsFailing = false
             while (isActive) {
+                val tickStartNanos = System.nanoTime()
                 val scene = insertScene
                 if (scene != null) {
                     runCatching {
@@ -852,9 +859,20 @@ class PlaybackViewModel(
                         )
                         insertWaveformSnapshot = buffer.copyOf()
                         insertWaveformGeneration.value++
+                    }.onSuccess {
+                        renderIsFailing = false
+                    }.onFailure {
+                        // This used to be dropped, which left a live waveform that had stopped
+                        // moving and nothing in the log to say why.
+                        if (!renderIsFailing) logFailure("rendering the insert waveform", it)
+                        renderIsFailing = true
                     }
                 }
-                delay(33)
+                // Paced to the frame interval, not a fixed sleep after the render: delay(33) on top
+                // of the render came out nearer 25 frames a second than 30, and the view scrolled
+                // in visible steps.
+                val spentMillis = (System.nanoTime() - tickStartNanos) / 1_000_000
+                delay((INSERT_SCENE_FRAME_MILLIS - spentMillis).coerceAtLeast(1))
             }
         }
     }
@@ -966,8 +984,24 @@ class PlaybackViewModel(
         val cache = WaveformPeakCache(source.totalFrames)
         peakCaches[source.id] = cache
         launchLogged(Dispatchers.IO) {
-            runCatching { buildPeakCache(source, cache) }
+            buildPeaksLogged(source, cache, "building the waveform peaks for an inserted clip")
             bumpTimelineGeneration()
+        }
+    }
+
+    /**
+     * Fills [cache] from [source]. A failure is logged as [operation] and leaves whatever was
+     * built so far on screen; it used to be dropped, which showed as a waveform that never
+     * appeared and nothing in the log. Being cancelled — a newer build replacing this one, or the
+     * page closing — is not a failure and is passed on.
+     */
+    private suspend fun buildPeaksLogged(source: PcmSource, cache: WaveformPeakCache, operation: String) {
+        try {
+            buildPeakCache(source, cache)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logFailure(operation, e)
         }
     }
 
@@ -1250,7 +1284,7 @@ class PlaybackViewModel(
         val cache = WaveformPeakCache(source.totalFrames)
         peakCaches[source.id] = cache
         peakCacheJob = launchLogged(Dispatchers.IO) {
-            runCatching { buildPeakCache(source, cache) }
+            buildPeaksLogged(source, cache, "building the take's waveform peaks")
             bumpTimelineGeneration()
         }
     }
