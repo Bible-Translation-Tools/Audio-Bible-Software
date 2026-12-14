@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -178,6 +179,18 @@ class OratureNarrationLayoutTest {
             onNodeWithText("Undo").assertIsDisplayed()
             onNodeWithText("Narrating").assertDoesNotExist()
             snapshot("narration-desktop")
+        }
+
+    @Test
+    fun `on a desktop window every recorded verse has its own Re-Record`() =
+        runDesktopComposeUiTest(width = 1600, height = 900) {
+            show(verses(RECORD_AGAIN, RECORD_AGAIN, RECORD, RECORD_DISABLED))
+            onAllNodesWithText("Re-Record").assertCountEquals(2)
+            onAllNodesWithText("Re-Record")[1].performClick()
+            assertEquals(listOf(1), recorded)
+            // The transport row still records the verse waiting to be recorded.
+            onNodeWithText("Record: Verse 1").assertIsDisplayed()
+            snapshot("narration-desktop-rerecord")
         }
 
     @Test

@@ -137,7 +137,8 @@ internal fun actionRow(verses: List<OratureVerseItem>, selectedIndex: Int?): Ora
  * on screen.
  *
  * [desktop] draws the rows for the desktop layout: what the row in use is doing, the verse in large
- * type, Re-Record beside it; rows not recorded yet are dimmed.
+ * type, Re-Record on every recorded verse; rows not recorded yet are dimmed. They aren't picked by
+ * tapping there, so [selectedIndex] is unused.
  */
 @Composable
 fun OratureTeleprompter(
@@ -203,7 +204,6 @@ fun OratureTeleprompter(
                     highlighted = verse.index == highlightedIndex,
                     actions = actions,
                     actionsEnabled = actionsEnabled,
-                    onSelect = { onSelect(verse.index) },
                     onOptions = { optionsFor = verse.index },
                     roomy = roomy
                 )
@@ -304,10 +304,9 @@ private val RECORDING_STATES = ACTIVE_ITEM_STATES - TeleprompterItemState.PLAYIN
 
 /**
  * A verse row in the desktop layout: "Currently Recording" or "Currently Playing" for the row in
- * use, the verse in 20sp, and Re-Record with the verse's options once it is recorded and in use.
- * The row in use is white; the rest sit on the page's tint, the ones not recorded yet dimmed. A
- * recorded row is picked by clicking it. Without [roomy] width the label goes above the verse and
- * the buttons take only what they need.
+ * use, the verse in 20sp, and on every recorded verse its own Re-Record and options. The row in use
+ * is white; the rest sit on the page's tint, the ones not recorded yet dimmed. Without [roomy]
+ * width the label goes above the verse and the buttons take only what they need.
  */
 @Composable
 private fun DesktopVerseRow(
@@ -316,11 +315,13 @@ private fun DesktopVerseRow(
     highlighted: Boolean,
     actions: TeleprompterActions,
     actionsEnabled: Boolean,
-    onSelect: () -> Unit,
     onOptions: () -> Unit,
     roomy: Boolean
 ) {
     val recorded = verse.state in RECORDED_STATES
+    // The verse being re-recorded has its Pause and Save in the transport row, not here.
+    val reRecording = verse.state == TeleprompterItemState.RECORD_AGAIN_ACTIVE ||
+        verse.state == TeleprompterItemState.RECORD_AGAIN_PAUSED
     val playing = verse.state == TeleprompterItemState.PLAYING || verse.state == TeleprompterItemState.PLAYING_WHILE_RECORDING_PAUSED
     val doing = when {
         playing -> stringResource(Res.string.currentlyPlaying)
@@ -330,8 +331,7 @@ private fun DesktopVerseRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (acting || playing) OratureColors.Foreground else OratureColors.Background)
-            .then(if (recorded) Modifier.selectable(selected = acting, role = Role.RadioButton, onClick = onSelect) else Modifier),
+            .background(if (acting || playing) OratureColors.Foreground else OratureColors.Background),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -371,7 +371,7 @@ private fun DesktopVerseRow(
                 modifier = if (roomy) Modifier.width(220.dp) else Modifier,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
             ) {
-                if (acting && recorded) {
+                if (recorded && !reRecording) {
                     NarrationButton(
                         stringResource(Res.string.reRecord), Icons.Rounded.Mic, NarrationButtonStyle.SECONDARY,
                         onClick = { actions.onRecordAgain(verse.index) },

@@ -322,7 +322,7 @@ fun OratureNarrationContent(
 
     if (wide) {
         DesktopNarration(
-            uiState = uiState, short = short, selectedVerse = selectedVerse, onSelectVerse = selectVerse,
+            uiState = uiState, short = short,
             canEditExternally = canEditExternally, editorConfiguredForChapter = editorConfiguredForChapter,
             markerConfigured = markerConfigured, actions = actions, verseActions = rowActions,
             selector = selector, options = options, workspace = workspace, microphone = microphone
@@ -480,8 +480,6 @@ private fun importAllowed(state: NarrationStateType?) = state != NarrationStateT
 private fun DesktopNarration(
     uiState: OratureNarrationUiState,
     short: Boolean,
-    selectedVerse: Int?,
-    onSelectVerse: (Int) -> Unit,
     canEditExternally: Boolean,
     editorConfiguredForChapter: Boolean,
     markerConfigured: Boolean,
@@ -551,7 +549,7 @@ private fun DesktopNarration(
                         microphone(Modifier.fillMaxWidth())
                         HorizontalDivider(color = OratureColors.CardBorder)
                         workspace(Modifier.fillMaxWidth().then(waveformHeight))
-                        DesktopTransport(uiState, transportEnabled, selectedVerse, actions, verseActions)
+                        DesktopTransport(uiState, transportEnabled, actions, verseActions)
                     }
                 }
                 if (!short) {
@@ -561,8 +559,8 @@ private fun DesktopNarration(
                 OratureTeleprompter(
                     verses = uiState.verses,
                     highlightedIndex = uiState.highlightedVerseIndex,
-                    selectedIndex = selectedVerse,
-                    onSelect = onSelectVerse,
+                    selectedIndex = null,
+                    onSelect = {},
                     actions = verseActions,
                     actionsEnabled = uiState.actionsEnabled,
                     canEditExternally = canEditExternally,
@@ -604,7 +602,6 @@ private fun DesktopHeaderAction(icon: ImageVector, label: String, onClick: () ->
 private fun DesktopTransport(
     uiState: OratureNarrationUiState,
     transportEnabled: Boolean,
-    selectedVerse: Int?,
     actions: NarrationActions,
     verseActions: TeleprompterActions
 ) {
@@ -630,7 +627,8 @@ private fun DesktopTransport(
         }
         Box(modifier = Modifier.weight(2f), contentAlignment = Alignment.Center) {
             Row(modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                actionRow(uiState.verses, selectedVerse)?.let { verse ->
+                // Re-Record sits on each recorded verse here, so this row records the next verse.
+                actionRow(uiState.verses, selectedIndex = null)?.let { verse ->
                     NarrationActionButtons(verse, uiState.verses, verseActions, uiState.actionsEnabled, withTarget = true)
                 }
             }
