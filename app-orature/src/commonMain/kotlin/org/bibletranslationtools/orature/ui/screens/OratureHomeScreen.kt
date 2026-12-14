@@ -266,16 +266,18 @@ fun OratureHomeContent(
         )
     }
 
-    // List-detail: Projects, then the selected project's books (or the new-project wizard). The
-    // mobile layout shows one at a time with back; the desktop one shows them side by side, flush.
+    // Projects, then the selected project's books (or the new-project wizard). The mobile layout
+    // shows one at a time with back, through the list-detail scaffold. The desktop layout lays them
+    // side by side itself: the scaffold, given two partitions, kept the books pane hidden in the
+    // desktop app, and the design's Projects pane is a fixed 360dp anyway.
+    val desktop = !isMobileLayout()
     val navigator = rememberListDetailPaneScaffoldNavigator<Any>(
         scaffoldDirective = calculatePaneScaffoldDirective(currentWindowAdaptiveInfo())
-            .copy(maxHorizontalPartitions = if (isMobileLayout()) 1 else 2, horizontalPartitionSpacerSize = 0.dp)
+            .copy(maxHorizontalPartitions = 1, horizontalPartitionSpacerSize = 0.dp)
     )
-    val singlePane = navigator.scaffoldDirective.maxHorizontalPartitions == 1
     val scope = rememberCoroutineScope()
-    val showDetail = { scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail) } }
-    val backToList = { scope.launch { navigator.navigateBack() } }
+    val showDetail = { if (!desktop) scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail) } }
+    val backToList = { if (!desktop) scope.launch { navigator.navigateBack() } }
 
     val wizardBack = {
         // Back on the first step cancels the wizard: on a phone, return to Projects.
@@ -285,71 +287,79 @@ fun OratureHomeContent(
     }
     // System back from the books returns to Projects, and from the wizard steps back through it
     // (the scaffold itself does not handle back).
-    PlatformBackHandler(enabled = navigator.canNavigateBack()) {
+    PlatformBackHandler(enabled = !desktop && navigator.canNavigateBack()) {
         if (centerMode == CenterPaneMode.WIZARD) wizardBack() else backToList()
     }
 
+    val projects: @Composable (Modifier) -> Unit = { modifier ->
+        OratureProjectsPane(
+            uiState = uiState,
+            desktop = desktop,
+            wizardState = wizardState.takeIf { centerMode == CenterPaneMode.WIZARD },
+            // JVM: creating a project is not offered while the wizard is docked.
+            showNewProject = centerMode == CenterPaneMode.BOOK_TABLE,
+            onSelectGroup = { key ->
+                onSelectGroup(key)
+                showDetail()
+            },
+            onNewProjectClick = {
+                onNewProjectClick()
+                showDetail()
+            },
+            onImportClick = onImportClick,
+            onUpdateEdition = { group ->
+                onSelectGroup(group.key)
+                openGroupEdition(group)
+            },
+            modifier = modifier
+        )
+    }
+    val detail: @Composable (Modifier) -> Unit = { modifier ->
+        // Swaps between the book table and the wizard (JVM: mainSectionProperty).
+        when (centerMode) {
+            CenterPaneMode.BOOK_TABLE -> OratureBookSection(
+                uiState = uiState,
+                desktop = desktop,
+                onBack = if (desktop) null else ({ backToList() }),
+                onImportClick = onImportClick,
+                onBookSearchQueryChange = onBookSearchQueryChange,
+                onBookClick = onBookClick,
+                onScheduleGroupDelete = onScheduleGroupDelete,
+                onUndoGroupDelete = onUndoGroupDelete,
+                onDeleteBook = onDeleteBook,
+                onChangeGroupEdition = openGroupEdition,
+                onChangeBookEdition = openBookEdition,
+                modifier = modifier
+            )
+            CenterPaneMode.WIZARD -> OratureProjectWizardSection(
+                state = wizardState,
+                onModeSelected = onWizardModeSelected,
+                onBack = wizardBack,
+                onLanguageSelected = onWizardLanguageSelected,
+                onResourceVersionSelected = onWizardResourceVersionSelected,
+                onEditionSelected = onWizardEditionSelected,
+                onSourceSearchQueryChange = onWizardSourceSearchChange,
+                onTargetSearchQueryChange = onWizardTargetSearchChange,
+                modifier = modifier
+            )
+        }
+    }
+
+    if (desktop) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            projects(Modifier.width(360.dp).fillMaxHeight())
+            detail(Modifier.weight(1f).fillMaxHeight())
+        }
+        return
+    }
     ListDetailPaneScaffold(
         directive = navigator.scaffoldDirective,
         scaffoldState = navigator.scaffoldState,
-        listPane = {
-            AnimatedPane {
-                OratureProjectsPane(
-                    uiState = uiState,
-                    desktop = !singlePane,
-                    wizardState = wizardState.takeIf { centerMode == CenterPaneMode.WIZARD },
-                    // JVM: creating a project is not offered while the wizard is docked.
-                    showNewProject = centerMode == CenterPaneMode.BOOK_TABLE,
-                    onSelectGroup = { key ->
-                        onSelectGroup(key)
-                        showDetail()
-                    },
-                    onNewProjectClick = {
-                        onNewProjectClick()
-                        showDetail()
-                    },
-                    onImportClick = onImportClick,
-                    onUpdateEdition = { group ->
-                        onSelectGroup(group.key)
-                        openGroupEdition(group)
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        },
+        listPane = { AnimatedPane { projects(Modifier.fillMaxSize()) } },
         detailPane = {
             // The scaffold moves focus into the pane it opens. Without a focus target of its own that
             // lands on the search field and opens the phone keyboard.
-            AnimatedPane(modifier = Modifier.focusable()) {
-                // Swaps between the book table and the wizard (JVM: mainSectionProperty).
-                when (centerMode) {
-                    CenterPaneMode.BOOK_TABLE -> OratureBookSection(
-                        uiState = uiState,
-                        desktop = !singlePane,
-                        onBack = if (singlePane) ({ backToList() }) else null,
-                        onImportClick = onImportClick,
-                        onBookSearchQueryChange = onBookSearchQueryChange,
-                        onBookClick = onBookClick,
-                        onScheduleGroupDelete = onScheduleGroupDelete,
-                        onUndoGroupDelete = onUndoGroupDelete,
-                        onDeleteBook = onDeleteBook,
-                        onChangeGroupEdition = openGroupEdition,
-                        onChangeBookEdition = openBookEdition,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    CenterPaneMode.WIZARD -> OratureProjectWizardSection(
-                        state = wizardState,
-                        onModeSelected = onWizardModeSelected,
-                        onBack = wizardBack,
-                        onLanguageSelected = onWizardLanguageSelected,
-                        onResourceVersionSelected = onWizardResourceVersionSelected,
-                        onEditionSelected = onWizardEditionSelected,
-                        onSourceSearchQueryChange = onWizardSourceSearchChange,
-                        onTargetSearchQueryChange = onWizardTargetSearchChange,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
+            AnimatedPane(modifier = Modifier.focusable()) { detail(Modifier.fillMaxSize()) }
         }
     )
 }
