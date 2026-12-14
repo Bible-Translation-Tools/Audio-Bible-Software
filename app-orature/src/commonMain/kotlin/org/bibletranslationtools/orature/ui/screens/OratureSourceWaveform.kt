@@ -31,12 +31,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -52,11 +52,14 @@ import org.bibletranslationtools.shared.audio.engine.PcmSource
 import org.bibletranslationtools.shared.audio.engine.WaveformPeakCache
 import org.bibletranslationtools.shared.audio.engine.PlaybackDisplayPosition
 import org.bibletranslationtools.shared.audio.engine.fillWindow
+import org.bibletranslationtools.shared.audio.engine.waveformColumnShift
+import org.bibletranslationtools.shared.audio.engine.waveformFirstColumn
+import org.bibletranslationtools.shared.audio.engine.waveformFramesPerPixel
+import org.bibletranslationtools.shared.audio.engine.waveformPixelOfFrame
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.isActive
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private const val SECONDS_ON_SCREEN = 10
@@ -102,8 +105,14 @@ fun OratureSourceWaveform(
     // Audio time flows left→right regardless of UI language — keep this surface LTR so markers don't
     // mirror under RTL languages (the Canvas draws in absolute coords already).
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize().background(OratureColors.WaveformBackground)) {
-        val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
+    // Clipped: a marker is placed wherever its frame falls, in view or not, so one near an edge
+    // is partly past it, and unclipped it would be drawn over whatever is beside the waveform.
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize().clipToBounds().background(OratureColors.WaveformBackground)
+    ) {
+        // The width in whole pixels, exactly as the Canvas below has it: the markers are placed by
+        // the same arithmetic as the waveform's columns, and that only agrees on the same width.
+        val widthPx = constraints.maxWidth.toFloat()
 
         // Per-pixel min/max scratch, reused across frames (reallocated only on resize) — this is
         // what keeps the per-frame fill allocation-free, matching the recorder's playback renderer.
@@ -140,10 +149,10 @@ fun OratureSourceWaveform(
                 // Column k covers absolute frames [floor(k*fpp), floor((k+1)*fpp)); the playhead
                 // sits at viewport center. xShift snaps the window to whole pixels (+0.5 = crisp
                 // hairline centers) — the recorder's approach for flicker-free scrolling.
-                val fppD = framesOnScreen.toDouble() / widthF
-                val leftFrame = clock.displayFrame.toDouble() - framesOnScreen / 2.0
-                val firstCol = floor(leftFrame / fppD).toLong()
-                val xShift = kotlin.math.round((firstCol * fppD - leftFrame) / fppD).toFloat() + 0.5f
+                val displayFrame = clock.displayFrame
+                val fppD = waveformFramesPerPixel(framesOnScreen, widthF)
+                val firstCol = waveformFirstColumn(displayFrame, framesOnScreen, widthF)
+                val xShift = waveformColumnShift(displayFrame, framesOnScreen, widthF) + 0.5f
                 tl.fillWindow(firstCol, colCount, fppD, peakCacheFor, colMins, colMaxs)
                 for (i in 0 until colCount) {
                     val mn = colMins[i]
@@ -196,15 +205,14 @@ private fun SourceMarkerNode(
             .offset {
                 // Reading clock.displayFrame (snapshot) repositions the marker each frame as the
                 // waveform scrolls, in lockstep with the smooth playhead.
-                val pos = clock.displayFrame.toInt()
-                val half = framesOnScreen / 2
-                val vpStart = pos - half
-                val vpEnd = pos + half
-                val span = (vpEnd - vpStart).toFloat()
-                if (marker.location in vpStart..vpEnd && span > 0) {
-                    val x = (marker.location - vpStart) / span * widthPx
-                    IntOffset((x + dragDx).roundToInt(), 0)
-                } else IntOffset(-100_000, 0)
+                //
+                // On the waveform's own pixel grid (see [waveformPixelOfFrame]): placed by its own
+                // rounding, the marker shook by a pixel against the wave while the view scrolled.
+                // And placed wherever that puts it, in view or not, with the waveform's clip
+                // hiding the rest: it used to be taken away the moment its line left the view,
+                // while its label was still in it.
+                val x = waveformPixelOfFrame(marker.location, clock.displayFrame, framesOnScreen, widthPx)
+                IntOffset((x + dragDx).roundToInt(), 0)
             }
             .fillMaxHeight()
     ) {

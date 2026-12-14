@@ -74,6 +74,7 @@ import org.bibletranslationtools.orature.ui.components.OraturePluginOpenedCover
 import org.bibletranslationtools.orature.ui.components.PlaybackSpeedMenu
 import org.bibletranslationtools.orature.ui.viewmodels.OratureBlindDraftViewModel
 import org.bibletranslationtools.orature.ui.viewmodels.OratureTakeCard
+import org.bibletranslationtools.shared.audio.engine.forEachPixelOfPeakColumns
 import org.jetbrains.compose.resources.stringResource
 import java.io.File
 
@@ -245,22 +246,21 @@ internal fun RecordingSection(
             frameTick // redraw each frame
             val midY = size.height / 2f
             val scale = size.height / 2f / 32768f
-            val buffer = waveformProvider()
-            val columns = buffer.size / 2
-            if (columns > 0) {
-                // Pixel-driven + hairline (default strokeWidth) at a half-pixel x, matching the
-                // recorder's live WaveformView — one crisp 1px line per screen pixel, no gaps, no
-                // fat/soft strokes (was column-driven with strokeWidth = 1f).
-                val w = size.width.toInt().coerceAtLeast(1)
-                for (px in 0 until w) {
-                    val col = (px.toLong() * columns / w).toInt().coerceIn(0, columns - 1)
-                    val fx = px + 0.5f
-                    drawLine(
-                        androidx.compose.ui.graphics.Color(0xFFD32F2F),
-                        androidx.compose.ui.geometry.Offset(fx, midY - buffer[col * 2] * scale),
-                        androidx.compose.ui.geometry.Offset(fx, midY - buffer[col * 2 + 1] * scale)
-                    )
-                }
+            // Pixel-driven + hairline (default strokeWidth) at a half-pixel x, matching the
+            // recorder's live WaveformView — one crisp 1px line per screen pixel, no gaps, no
+            // fat/soft strokes (was column-driven with strokeWidth = 1f).
+            //
+            // Each line spans every buffer column under its pixel. The buffer is wider than the
+            // view, and drawing only the first column under each pixel left the peaks in the
+            // rest undrawn.
+            val w = size.width.toInt().coerceAtLeast(1)
+            forEachPixelOfPeakColumns(waveformProvider(), w) { px, min, max ->
+                val fx = px + 0.5f
+                drawLine(
+                    androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                    androidx.compose.ui.geometry.Offset(fx, midY - min * scale),
+                    androidx.compose.ui.geometry.Offset(fx, midY - max * scale)
+                )
             }
         }
         Row(

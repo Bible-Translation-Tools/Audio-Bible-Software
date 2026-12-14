@@ -343,11 +343,8 @@ class OratureNarrationViewModel(
     // AudioTimeline.fillWindow + the display clock (absolute-frame-grid columns → no re-bin/crawl,
     // smooth per-frame scroll). During RECORDING it falls back to the live AudioScene. The cache is
     // rebuilt off-thread whenever the active verses change (record/re-record/edit finalize).
-    // Volatile: the waveform ticker reads it off the main thread to decide whether to render.
-    @Volatile
-    private var timeline: AudioTimeline? = null
-    private var peakCache: WaveformPeakCache? = null
-    private var peakSource: PcmSource? = null
+    // What is on screen, and what is being built to replace it: see [ChapterPeaks].
+    private val chapterPeaks = ChapterPeaks()
     private var peakBuildJob: Job? = null
     private var peakRevision: Int = 0
     // Set when play-all runs to the end (Complete). Consumed by the next onPlayAll so a replay
@@ -358,9 +355,8 @@ class OratureNarrationViewModel(
         positionSource = { narration?.getLocationInFrames()?.toLong() ?: 0L },
         positionReliable = { narration?.getPlayer()?.isPositionReliable() ?: false }
     )
-    fun currentTimeline(): AudioTimeline? = timeline
-    fun peakCacheFor(source: PcmSource): WaveformPeakCache? =
-        if (source.id == peakSource?.id) peakCache else null
+    fun currentTimeline(): AudioTimeline? = chapterPeaks.timeline
+    fun peakCacheFor(source: PcmSource): WaveformPeakCache? = chapterPeaks.cacheFor(source)
     fun waveformSampleRate(): Int = DEFAULT_SAMPLE_RATE
 
     /** True while a recording is in progress/paused — the workspace shows the live AudioScene then,
@@ -478,8 +474,8 @@ class OratureNarrationViewModel(
         }
     }
 
-    /** (Re)build the chapter peak cache off-thread. Cheap enough to run on every active-verse change;
-     *  a new revisioned [PcmSource] id makes any in-flight draw fall back cleanly until it completes. */
+    /** (Re)build the chapter peak cache off-thread, on every active-verse change. The waveform on
+     *  screen stays until the new one is complete: see [ChapterPeaks]. */
     private fun buildChapterPeakCache() {
         val n = narration ?: return
         peakBuildJob?.cancel()
@@ -487,15 +483,13 @@ class OratureNarrationViewModel(
         val versesRevision = n.activeVersesRevision
         val total = n.getDurationInFrames()
         if (total <= 0) {
-            timeline = null; peakCache = null; peakSource = null
+            chapterPeaks.clear()
             onPeakCacheBuilt(n, versesRevision)
             return
         }
         val source = NarrationChapterPcmSource(n, ++peakRevision)
         val cache = WaveformPeakCache(total)
-        timeline = AudioTimeline.ofWholeSource(source)
-        peakCache = cache
-        peakSource = source
+        chapterPeaks.stage(source, cache)
         clock.durationFrames = total.toLong()
         peakBuildJob = launchLogged {
             try {
@@ -507,8 +501,9 @@ class OratureNarrationViewModel(
             } catch (e: Exception) {
                 logFailure("building the narration peak cache", e)
             }
-            // Back on the main thread. Not if a newer build has replaced this one meanwhile.
-            if (peakSource === source) onPeakCacheBuilt(n, versesRevision)
+            // Back on the main thread. Not if a newer build has replaced this one meanwhile. A
+            // build that failed part-way goes on screen too, as far as it got, as it always did.
+            if (chapterPeaks.complete(source)) onPeakCacheBuilt(n, versesRevision)
         }
     }
 
@@ -662,9 +657,7 @@ class OratureNarrationViewModel(
         sceneReader = null
         peakBuildJob?.cancel()
         peakBuildJob = null
-        timeline = null
-        peakCache = null
-        peakSource = null
+        chapterPeaks.clear()
         builtPeakCacheRevision = -1
         sceneHeldForPeakCache = false
         wasRecordingContext = false
@@ -955,7 +948,7 @@ class OratureNarrationViewModel(
                 // chapter audio thirty times a second for as long as the page was open — through
                 // every playback too, taking CPU from it and keeping the garbage collector busy —
                 // to fill a buffer nothing was drawing.
-                val sceneIsShown = settled && (wantsSceneView() || timeline == null)
+                val sceneIsShown = settled && (wantsSceneView() || chapterPeaks.timeline == null)
                 if (settled && !sceneIsShown) sceneFrameIsCurrent = false
                 if (scene != null && n != null && sceneIsShown) {
                     runCatching {

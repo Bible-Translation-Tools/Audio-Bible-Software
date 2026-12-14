@@ -27,10 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -100,9 +97,6 @@ private fun PeerEditBody(
     viewModel: OraturePeerEditViewModel,
     uiState: org.bibletranslationtools.orature.ui.viewmodels.OraturePeerEditUiState
 ) {
-    var frameTick by remember { mutableLongStateOf(0L) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) withFrameNanos { frameTick = it } }
-
     Column(modifier = Modifier.fillMaxSize()) {
         // Source audio for the chunk (JVM: simpleaudioplayer top).
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
@@ -136,10 +130,11 @@ private fun PeerEditBody(
             )
         }
         WaveformScrollbarReadOnly(
-            positionProvider = viewModel::currentPosition,
+            // The display clock: what the waveform above is drawn at, and snapshot state, so
+            // the thumb follows it without a frame loop of its own.
+            positionProvider = { viewModel.clock.displayFrame.toInt() },
             totalFramesProvider = viewModel::currentTotalFrames,
-            onSeekToFrame = viewModel::seekToFrame,
-            frameClock = { frameTick }
+            onSeekToFrame = viewModel::seekToFrame
         )
 
         // Transport: Play/Pause, Confirm (hidden while playing, disabled once confirmed), Record.

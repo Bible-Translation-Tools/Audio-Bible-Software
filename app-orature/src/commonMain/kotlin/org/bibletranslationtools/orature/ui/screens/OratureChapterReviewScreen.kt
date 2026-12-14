@@ -37,11 +37,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -108,9 +106,6 @@ private fun ReviewBody(
     viewModel: OratureChapterReviewViewModel,
     uiState: org.bibletranslationtools.orature.ui.viewmodels.OratureChapterReviewUiState
 ) {
-    var frameTick by remember { mutableLongStateOf(0L) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) withFrameNanos { frameTick = it } }
-
     Column(modifier = Modifier.fillMaxSize()) {
         // Chapter title + source audio player (JVM: same `.blind-draft-section`-style source
         // player as Blind Draft — a scrub slider + playback-speed menu, not just a play button).
@@ -153,10 +148,11 @@ private fun ReviewBody(
             )
         }
         WaveformScrollbarReadOnly(
-            positionProvider = viewModel::currentPosition,
+            // The display clock: what the waveform above is drawn at, and snapshot state, so
+            // the thumb follows it without a frame loop of its own.
+            positionProvider = { viewModel.clock.displayFrame.toInt() },
             totalFramesProvider = viewModel::currentTotalFrames,
-            onSeekToFrame = viewModel::seekToFrame,
-            frameClock = { frameTick }
+            onSeekToFrame = viewModel::seekToFrame
         )
 
         // Transport: Add Marker (split button), seek prev/next marker, Play, Next Chapter.

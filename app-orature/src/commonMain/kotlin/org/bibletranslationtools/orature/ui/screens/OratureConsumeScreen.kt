@@ -27,10 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -83,9 +80,6 @@ fun OratureConsumeScreen(viewModel: OratureConsumeViewModel) {
 
 @Composable
 private fun ConsumeBody(viewModel: OratureConsumeViewModel, isPlaying: Boolean) {
-    var frameTick by remember { mutableLongStateOf(0L) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) withFrameNanos { frameTick = it } }
-
     Column(modifier = Modifier.fillMaxSize()) {
         // Waveform area — shared source waveform, read-only markers (JVM MarkerWaveform canMove/Delete=false).
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -104,10 +98,11 @@ private fun ConsumeBody(viewModel: OratureConsumeViewModel, isPlaying: Boolean) 
         }
         // Scrollbar.
         WaveformScrollbarReadOnly(
-            positionProvider = viewModel::currentPosition,
+            // The display clock: what the waveform above is drawn at, and snapshot state, so
+            // the thumb follows it without a frame loop of its own.
+            positionProvider = { viewModel.clock.displayFrame.toInt() },
             totalFramesProvider = viewModel::currentTotalFrames,
-            onSeekToFrame = viewModel::seekToFrame,
-            frameClock = { frameTick }
+            onSeekToFrame = viewModel::seekToFrame
         )
         // Transport: Play Source / Pause.
         Row(
@@ -140,14 +135,12 @@ private fun ConsumeBody(viewModel: OratureConsumeViewModel, isPlaying: Boolean) 
 internal fun WaveformScrollbarReadOnly(
     positionProvider: () -> Int,
     totalFramesProvider: () -> Int,
-    onSeekToFrame: (Int) -> Unit,
-    frameClock: () -> Long
+    onSeekToFrame: (Int) -> Unit
 ) {
     OratureWaveformScrollbar(
         positionProvider = positionProvider,
         totalFramesProvider = totalFramesProvider,
         onSeekToFrame = onSeekToFrame,
-        frameClock = frameClock,
         framesOnScreen = CONSUME_FRAMES_ON_SCREEN
     )
 }

@@ -37,16 +37,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.focusable
@@ -118,9 +114,6 @@ private fun ChunkingBody(
     addDisabled: Boolean,
     markers: List<OratureMarkerInfo>
 ) {
-    var frameTick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) withFrameNanos { frameTick = it } }
-
     Column(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             OratureSourceWaveform(
@@ -138,10 +131,11 @@ private fun ChunkingBody(
             )
         }
         WaveformScrollbarReadOnly(
-            positionProvider = viewModel::currentPosition,
+            // The display clock: what the waveform above is drawn at, and snapshot state, so
+            // the thumb follows it without a frame loop of its own.
+            positionProvider = { viewModel.clock.displayFrame.toInt() },
             totalFramesProvider = viewModel::currentTotalFrames,
-            onSeekToFrame = viewModel::seekToFrame,
-            frameClock = { frameTick }
+            onSeekToFrame = viewModel::seekToFrame
         )
         // Bottom bar: Add Chunk + media controls (JVM: consume__bottom).
         Row(

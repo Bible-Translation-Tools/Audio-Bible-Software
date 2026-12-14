@@ -44,13 +44,18 @@ const val WAVEFORM_FRAMES_ON_SCREEN = 441_000
  * thumb sized to the on-screen window over the total and positioned by the playhead (drag to seek),
  * and an increment arrow. Each arrow seeks by [SCROLL_INCREMENT_UNIT] frames. Shared by the narration
  * workspace and the translation read-only surfaces so they render identically.
+ *
+ * The thumb is placed in a layout block that calls [positionProvider] and [totalFramesProvider],
+ * so it follows any snapshot state they read — the display clock's frame, for one — with
+ * nothing more. [frameClock] is for a caller whose position is not snapshot state: give it a
+ * snapshot-backed tick that moves whenever the thumb should be placed again.
  */
 @Composable
 fun OratureWaveformScrollbar(
     positionProvider: () -> Int,
     totalFramesProvider: () -> Int,
     onSeekToFrame: (Int) -> Unit,
-    frameClock: () -> Long,
+    frameClock: () -> Long = { 0L },
     enabled: Boolean = true,
     framesOnScreen: Int = WAVEFORM_FRAMES_ON_SCREEN
 ) {
@@ -86,7 +91,7 @@ fun OratureWaveformScrollbar(
             Box(
                 modifier = Modifier
                     .offset {
-                        frameClock() // follow the playhead each frame
+                        frameClock() // a caller without snapshot state: follow its tick
                         val total = totalFramesProvider().coerceAtLeast(1)
                         val pos = positionProvider().coerceIn(0, total)
                         val off = (pos.toFloat() / total * travelPx).coerceIn(0f, travelPx)

@@ -35,10 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -141,9 +138,6 @@ private fun MarkerBody(
     viewModel: OratureVerseMarkerViewModel,
     uiState: OratureVerseMarkerUiState
 ) {
-    var frameTick by remember { mutableLongStateOf(0L) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) withFrameNanos { frameTick = it } }
-
     Row(modifier = Modifier.fillMaxSize()) {
         // Left: source text with the current verse highlighted (JVM: SourceTextFragment).
         SourceTextPanel(
@@ -169,10 +163,11 @@ private fun MarkerBody(
                 )
             }
             WaveformScrollbarReadOnly(
-                positionProvider = viewModel::currentPosition,
+                // The display clock: what the waveform above is drawn at, and snapshot state, so
+                // the thumb follows it without a frame loop of its own.
+                positionProvider = { viewModel.clock.displayFrame.toInt() },
                 totalFramesProvider = viewModel::currentTotalFrames,
-                onSeekToFrame = viewModel::seekToFrame,
-                frameClock = { frameTick }
+                onSeekToFrame = viewModel::seekToFrame
             )
 
             Row(

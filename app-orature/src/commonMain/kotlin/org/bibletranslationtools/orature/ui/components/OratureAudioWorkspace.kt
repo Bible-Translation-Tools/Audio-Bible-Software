@@ -44,11 +44,13 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -77,7 +79,11 @@ import org.bibletranslationtools.shared.audio.engine.PcmSource
 import org.bibletranslationtools.shared.audio.engine.PlaybackDisplayPosition
 import org.bibletranslationtools.shared.audio.engine.WaveformPeakCache
 import org.bibletranslationtools.shared.audio.engine.fillWindow
-import kotlin.math.floor
+import org.bibletranslationtools.shared.audio.engine.forEachPixelOfPeakColumns
+import org.bibletranslationtools.shared.audio.engine.waveformColumnShift
+import org.bibletranslationtools.shared.audio.engine.waveformFirstColumn
+import org.bibletranslationtools.shared.audio.engine.waveformFramesPerPixel
+import org.bibletranslationtools.shared.audio.engine.waveformPixelOfFrame
 import kotlin.math.roundToInt
 
 // Wave line + background are theme-aware (OratureColors.WaveformLine / WaveformBackground, from JVM
@@ -140,9 +146,33 @@ fun OratureAudioWorkspace(
     modifier: Modifier = Modifier
 ) {
     var frameTick by remember { mutableLongStateOf(0L) }
+    // Moved only on the frames when the waveform has something new to draw that Compose cannot see
+    // for itself. What it draws from is mostly not snapshot state: which of its two views applies,
+    // which timeline it has been given, and the live scene's buffer. The rest is — the display
+    // clock, and how much of the peak cache is built — and redraws it unprompted.
+    //
+    // The waveform used to redraw on frameTick, every display frame for as long as the page was
+    // open: a pass over the peak cache and a line per pixel, sixty or more times a second, to draw
+    // a chapter that was sitting still.
+    var waveTick by remember { mutableLongStateOf(0L) }
+    val currentTimeline by rememberUpdatedState(timelineProvider)
+    val currentIsRecordingView by rememberUpdatedState(isRecordingView)
     // Advance the display clock every frame (it no-ops unless playing) AND keep frameTick moving for
     // the recording view.
-    LaunchedEffect(Unit) { while (true) withFrameNanos { frameTick = it; clock.onFrame(it) } }
+    LaunchedEffect(Unit) {
+        var drewScene = false
+        var drewTimeline: AudioTimeline? = null
+        while (true) withFrameNanos {
+            frameTick = it
+            clock.onFrame(it)
+            val timeline = currentTimeline()
+            // The scene's buffer is replaced by a background ticker, so it is drawn every frame.
+            val drawsScene = currentIsRecordingView() || timeline == null || timeline.totalFrames <= 0
+            if (drawsScene || drawsScene != drewScene || timeline !== drewTimeline) waveTick = it
+            drewScene = drawsScene
+            drewTimeline = timeline
+        }
+    }
     // A lambda that reads frameTick (a snapshot state); calling it inside a layout/offset block
     // subscribes that block to per-frame updates so markers reposition as the waveform scrolls.
     //
@@ -151,6 +181,7 @@ fun OratureAudioWorkspace(
     // waveform area, its BoxWithConstraints subcomposition, the volume bar — recompose on every
     // display frame, on the same thread that has to draw the frame.
     val frameClock: () -> Long = { frameTick }
+    val waveClock: () -> Long = { waveTick }
 
     // Audio time always flows left→right, so keep the waveform, markers, and scrollbar LTR even when
     // the UI language is right-to-left (otherwise marker offsets / scrollbar mirror — the flipped
@@ -179,6 +210,7 @@ fun OratureAudioWorkspace(
                 onEditVerse = onEditVerse,
                 onImportVerse = onImportVerse,
                 frameClock = frameClock,
+                waveClock = waveClock,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
             VolumeBar(volumeProvider = volumeProvider, frameClock = frameClock)
@@ -240,11 +272,16 @@ private fun WaveformArea(
     onEditVerse: (verseIndex: Int) -> Unit,
     onImportVerse: (verseIndex: Int) -> Unit,
     frameClock: () -> Long,
+    waveClock: () -> Long,
     modifier: Modifier
 ) {
-    BoxWithConstraints(modifier = modifier.background(OratureColors.WaveformBackground)) {
-        val density = LocalDensity.current
-        val widthPx = with(density) { maxWidth.toPx() }
+    // Clipped: a marker stays placed until the whole of it has scrolled out of view, so part of
+    // one is past an edge for a while, and unclipped it would be drawn over whatever is beside the
+    // waveform.
+    BoxWithConstraints(modifier = modifier.clipToBounds().background(OratureColors.WaveformBackground)) {
+        // The width in whole pixels, exactly as the Canvas below has it: the markers are placed by
+        // the same arithmetic as the waveform's columns, and that only agrees on the same width.
+        val widthPx = constraints.maxWidth.toFloat()
         val framesOnScreen = (waveformSampleRate * 10).coerceAtLeast(1)
 
         // Per-pixel min/max scratch for the frame-stable playback path (reused across frames).
@@ -252,15 +289,12 @@ private fun WaveformArea(
         val colMins = remember(colCount) { FloatArray(colCount) }
         val colMaxs = remember(colCount) { FloatArray(colCount) }
 
-        // Markers ride the SMOOTH clock during playback (single viewport recentered on the clock);
-        // during recording they use the scene's own (possibly split) viewports.
-        val markerViewports: () -> List<IntRange> = {
-            if (isRecordingView()) viewportsProvider()
-            else {
-                val half = framesOnScreen / 2
-                val c = clock.displayFrame.toInt()
-                listOf((c - half) until (c + half))
-            }
+        // Where a marker's line goes, or null when it is not in a viewport. Markers ride the SMOOTH
+        // clock during playback, on the waveform's own pixel grid: see [waveformPixelOfFrame].
+        // During recording they use the scene's own (possibly split) viewports.
+        val markerX: (OratureMarkerInfo) -> Float? = { marker ->
+            if (isRecordingView()) markerScreenX(marker, viewportsProvider(), splitPivotProvider(), widthPx)
+            else waveformPixelOfFrame(marker.location, clock.displayFrame, framesOnScreen, widthPx).toFloat()
         }
 
         // Scrub: dragging the background seeks (JVM setOnLayerScroll). Cache the position at drag
@@ -284,9 +318,10 @@ private fun WaveformArea(
         } else Modifier
 
         Canvas(modifier = Modifier.fillMaxSize().then(scrubModifier)) {
-            // Redraw every display frame, in both modes: which mode applies is not snapshot state,
-            // so nothing else would repaint when the view switches between them.
-            frameClock()
+            // Redraw when the workspace says there is something new that is not snapshot state:
+            // every frame while the live scene is showing, and once whenever the view switches
+            // between the scene and the peak cache or is handed a new timeline.
+            waveClock()
             val midY = size.height / 2f
             val scale = size.height / 2f / PCM_MAX
             val tl = timelineProvider()
@@ -295,12 +330,12 @@ private fun WaveformArea(
                 // FRAME-STABLE PLAYBACK: sample the peak cache on the absolute frame grid at the
                 // smooth clock position (identical approach to the translation surfaces). Columns
                 // never re-bin as the window scrolls, so the wave glides instead of crawling.
-                clock.displayFrame // subscribe: redraw each frame while playing
+                val displayFrame = clock.displayFrame // subscribe: redraw each frame while playing
                 val widthF = size.width.coerceAtLeast(1f)
-                val fppD = framesOnScreen.toDouble() / widthF
-                val leftFrame = clock.displayFrame.toDouble() - framesOnScreen / 2.0
-                val firstCol = floor(leftFrame / fppD).toLong()
-                val xShift = kotlin.math.round((firstCol * fppD - leftFrame) / fppD).toFloat() + 0.5f
+                val fppD = waveformFramesPerPixel(framesOnScreen, widthF)
+                val firstCol = waveformFirstColumn(displayFrame, framesOnScreen, widthF)
+                // +0.5 = the centre of the pixel, for a crisp hairline.
+                val xShift = waveformColumnShift(displayFrame, framesOnScreen, widthF) + 0.5f
                 tl.fillWindow(firstCol, colCount, fppD, peakCacheFor, colMins, colMaxs)
                 for (i in 0 until colCount) {
                     val mn = colMins[i]
@@ -311,15 +346,15 @@ private fun WaveformArea(
             } else {
                 // RECORDING (or cache not ready): the live AudioScene composite, pixel-driven so a
                 // low-res buffer never leaves gaps.
-                val buffer = waveformProvider()
-                val columns = buffer.size / 2
-                if (columns > 0) {
-                    val w = size.width.toInt().coerceAtLeast(1)
-                    for (x in 0 until w) {
-                        val col = (x.toLong() * columns / w).toInt().coerceIn(0, columns - 1)
-                        val minV = buffer[col * 2]
-                        val maxV = buffer[col * 2 + 1]
-                        if (minV == 0f && maxV == 0f) continue
+                //
+                // Every scene column under a pixel is drawn, not just the first. The scene has
+                // more columns than the view has pixels, and drawing one per pixel left most of
+                // the audio out: peaks in the columns between went missing, so a take looked
+                // quieter while it was being recorded than once it was saved, and which columns
+                // were picked changed as the view scrolled.
+                val w = size.width.toInt().coerceAtLeast(1)
+                forEachPixelOfPeakColumns(waveformProvider(), w) { x, minV, maxV ->
+                    if (minV != 0f || maxV != 0f) {
                         val px = x + 0.5f
                         drawLine(OratureColors.WaveformLine, Offset(px, midY - minV * scale), Offset(px, midY - maxV * scale))
                     }
@@ -336,8 +371,7 @@ private fun WaveformArea(
             VerseMarker(
                 marker = marker,
                 widthPx = widthPx,
-                viewportsProvider = markerViewports,
-                splitPivotProvider = splitPivotProvider,
+                xProvider = { markerX(marker) },
                 editable = markersEditable,
                 frameClock = frameClock,
                 onDragStart = { onMarkerDragStart(marker.verseIndex) },
@@ -360,8 +394,8 @@ private fun WaveformArea(
 private fun VerseMarker(
     marker: OratureMarkerInfo,
     widthPx: Float,
-    viewportsProvider: () -> List<IntRange>,
-    splitPivotProvider: () -> Int?,
+    // The x of this marker's line, or null when it is not in a viewport.
+    xProvider: () -> Float?,
     editable: Boolean,
     frameClock: () -> Long,
     onDragStart: () -> Unit,
@@ -373,6 +407,7 @@ private fun VerseMarker(
 ) {
     val density = LocalDensity.current
     val grabHalfPx = with(density) { (MARKER_GRAB_WIDTH / 2).toPx() }
+    val nodeWidthPx = with(density) { MARKER_NODE_WIDTH.toPx() }
     var dragDx by remember { mutableFloatStateOf(0f) }
     var menuOpen by remember { mutableStateOf(false) }
     val canDrag = editable && marker.movable
@@ -392,9 +427,15 @@ private fun VerseMarker(
         modifier = Modifier
             .offset {
                 frameClock() // subscribe to per-frame updates
-                val baseX = markerScreenX(marker, viewportsProvider(), splitPivotProvider(), widthPx)
-                if (baseX == null) IntOffset(-100_000, 0) // off-screen when not in a viewport
-                else IntOffset((baseX + dragDx - grabHalfPx).roundToInt(), 0)
+                val left = xProvider()?.let { (it + dragDx - grabHalfPx).roundToInt() }
+                // In place for as long as any part of the node is in view, not just its line: the
+                // label is to the right of the line, and used to vanish, whole, at the moment the
+                // line reached the left edge.
+                if (left == null || left >= widthPx || left + nodeWidthPx <= 0f) {
+                    IntOffset(-100_000, 0) // off-screen when not in a viewport
+                } else {
+                    IntOffset(left, 0)
+                }
             }
             .width(MARKER_NODE_WIDTH)
             .fillMaxHeight()
