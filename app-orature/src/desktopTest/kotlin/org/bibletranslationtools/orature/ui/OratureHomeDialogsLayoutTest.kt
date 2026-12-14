@@ -16,9 +16,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import org.bibletranslationtools.orature.ui.components.OratureContributorContent
 import org.bibletranslationtools.orature.ui.components.OratureExportProjectContent
 import org.bibletranslationtools.orature.ui.components.OratureProgressDialog
@@ -35,6 +37,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Home's dialogs and toasts: export, contributors, the progress dialog and a toast. Each test
@@ -156,5 +159,25 @@ class OratureHomeDialogsLayoutTest {
             onNodeWithText("Undo").assertIsDisplayed()
             onNodeWithContentDescription("Close").assertIsDisplayed()
             snapshot("dialog-progress-and-toast-desktop")
+        }
+
+    @Test
+    fun `on a phone a toast puts its buttons under the message`() =
+        runDesktopComposeUiTest(width = 360, height = 640) {
+            val message = "Genesis (Tagalog) was imported successfully."
+            setContent {
+                MaterialTheme(typography = oratureTypography()) {
+                    val host = remember { SnackbarHostState() }
+                    LaunchedEffect(Unit) { host.showToast(message, ToastKind.SUCCESS, actionLabel = "Open Book") }
+                    Box(Modifier.fillMaxSize()) {
+                        SnackbarHost(host, Modifier.align(Alignment.BottomCenter)) { OratureToast(it) }
+                    }
+                }
+            }
+            val text = onNodeWithText(message).getUnclippedBoundsInRoot()
+            val action = onNodeWithText("Open Book").getUnclippedBoundsInRoot()
+            assertTrue(text.right - text.left > 180.dp, "the message is only ${text.right - text.left} wide")
+            assertTrue(action.top >= text.bottom, "the action ${action} should be under the message ${text}")
+            snapshot("toast-phone")
         }
 }

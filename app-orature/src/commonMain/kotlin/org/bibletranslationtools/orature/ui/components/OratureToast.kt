@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -92,34 +93,48 @@ fun OratureToast(data: SnackbarData) {
         Box(modifier = Modifier.width(80.dp).fillMaxHeight().background(block), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = tint)
         }
-        Text(
-            data.visuals.message,
-            fontSize = 16.sp,
-            lineHeight = 24.sp,
-            fontWeight = FontWeight.Medium,
-            color = OratureColors.RegularText,
-            modifier = Modifier.weight(1f).padding(16.dp)
-        )
-        Row(
-            modifier = Modifier.padding(end = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            data.visuals.actionLabel?.let { label ->
-                NarrationButton(label, null, NarrationButtonStyle.SECONDARY, onClick = data::performAction, horizontalPadding = 16.dp)
-            }
-            if (data.visuals.withDismissAction) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(ToastShape)
-                        .border(BorderStroke(1.dp, OratureColors.ControlBorder), ToastShape)
-                        .clickable(role = Role.Button, onClick = data::dismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.Cancel, contentDescription = stringResource(Res.string.close), tint = OratureColors.RegularText)
+        val message: @Composable (Modifier) -> Unit = { modifier ->
+            Text(
+                data.visuals.message,
+                fontSize = 16.sp,
+                lineHeight = 24.sp,
+                fontWeight = FontWeight.Medium,
+                color = OratureColors.RegularText,
+                modifier = modifier
+            )
+        }
+        val buttons: @Composable (Modifier) -> Unit = { modifier ->
+            Row(
+                modifier = modifier,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                data.visuals.actionLabel?.let { label ->
+                    NarrationButton(label, null, NarrationButtonStyle.SECONDARY, onClick = data::performAction, horizontalPadding = 16.dp)
+                }
+                if (data.visuals.withDismissAction) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(ToastShape)
+                            .border(BorderStroke(1.dp, OratureColors.ControlBorder), ToastShape)
+                            .clickable(role = Role.Button, onClick = data::dismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Cancel, contentDescription = stringResource(Res.string.close), tint = OratureColors.RegularText)
+                    }
                 }
             }
+        }
+        // A phone has no room for the message beside the buttons: they go under it.
+        if (isMobileLayout()) {
+            Column(modifier = Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                message(Modifier)
+                buttons(Modifier.align(Alignment.End))
+            }
+        } else {
+            message(Modifier.weight(1f).padding(16.dp))
+            buttons(Modifier.padding(end = 16.dp))
         }
     }
 }
