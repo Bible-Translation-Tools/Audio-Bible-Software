@@ -18,7 +18,9 @@ import org.bibletranslationtools.shared.logging.launchLogged
  */
 class AudioRecorderConnectionFactory(
     private var source: AudioSource,
-    private val recorderScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    private val recorderScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
+    /** Where a microphone that will not open is reported, for the app to tell the user. */
+    private val deviceErrors: AudioDeviceErrors = AudioDeviceErrors()
 ) {
     private val recorder = AudioRecorder(source, recorderScope)
     private var activeRecorderId: Int? = null
@@ -31,7 +33,13 @@ class AudioRecorderConnectionFactory(
             recorder.stop()
         }
         activeRecorderId = connectionId
-        recorder.start(spec)
+        try {
+            recorder.start(spec)
+        } catch (e: AudioDeviceUnavailableException) {
+            // Still thrown, so hosts that show their own message (the recorder app's banner) see it.
+            deviceErrors.report(AudioErrorType.RECORDING, e)
+            throw e
+        }
     }
 
     suspend fun stopRecording(connectionId: Int) = mutex.withLock {

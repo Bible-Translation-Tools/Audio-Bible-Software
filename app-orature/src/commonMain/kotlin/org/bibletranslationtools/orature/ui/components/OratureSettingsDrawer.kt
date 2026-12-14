@@ -280,7 +280,7 @@ private fun Section(content: @Composable () -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OratureDropdown(
+internal fun OratureDropdown(
     label: String,
     leadingIcon: ImageVector,
     options: List<Pair<String, String>>,

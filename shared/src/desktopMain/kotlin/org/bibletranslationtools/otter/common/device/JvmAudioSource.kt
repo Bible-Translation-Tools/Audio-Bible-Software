@@ -44,7 +44,7 @@ class JvmAudioSource(
         } catch (e: Exception) {
             null
         } ?: fallbackLine(format)
-            ?: throw IllegalStateException("No TargetDataLine available for format $format")
+            ?: throw AudioDeviceUnavailableException("No TargetDataLine available for format $format")
 
         try {
             if (line.isOpen) {
@@ -52,7 +52,7 @@ class JvmAudioSource(
             }
             line.open(format)
         } catch (e: Exception) {
-            throw IllegalStateException("Unable to open TargetDataLine with format $format", e)
+            throw AudioDeviceUnavailableException("Unable to open TargetDataLine with format $format", e)
         }
 
         currentLine = line

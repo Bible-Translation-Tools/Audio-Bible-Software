@@ -8,15 +8,24 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
 
+/**
+ * @param deviceErrors where a device that will not open is reported, for the app to tell the user.
+ */
 class AudioPlayerConnectionFactory private constructor(
     private var sink: AudioSink,
     private val processor: AudioProcessor,
-    private val player: AudioBufferPlayer
+    private val player: AudioBufferPlayer,
+    private val deviceErrors: AudioDeviceErrors
 ) {
-    constructor(sink: AudioSink, processor: AudioProcessor) : this(
+    constructor(
+        sink: AudioSink,
+        processor: AudioProcessor,
+        deviceErrors: AudioDeviceErrors = AudioDeviceErrors()
+    ) : this(
         sink = sink,
         processor = processor,
-        player = AudioBufferPlayer(sink, processor)
+        player = AudioBufferPlayer(sink, processor),
+        deviceErrors = deviceErrors
     )
 
     // Tracks which virtual connection is "active" in the hardware
@@ -51,7 +60,13 @@ class AudioPlayerConnectionFactory private constructor(
             // Everything from here on — the Load, and the Play/Complete of the playback about to
             // start — belongs to the connection taking over.
             player.setEventOwner(connectionId)
-            player.load(reader)
+            try {
+                player.load(reader)
+            } catch (e: AudioDeviceUnavailableException) {
+                // Still thrown, so the connection logs it and the transport does not happen, as before.
+                deviceErrors.report(AudioErrorType.PLAYBACK, e)
+                throw e
+            }
             player.seek(position)
             activeConnectionId = connectionId
             activeReader = reader
@@ -163,12 +178,14 @@ class AudioPlayerConnectionFactory private constructor(
         fun createForScope(
             sink: AudioSink,
             processor: AudioProcessor,
-            scope: CoroutineScope
+            scope: CoroutineScope,
+            deviceErrors: AudioDeviceErrors = AudioDeviceErrors()
         ): AudioPlayerConnectionFactory {
             return AudioPlayerConnectionFactory(
                 sink = sink,
                 processor = processor,
-                player = AudioBufferPlayer(sink, processor, scope)
+                player = AudioBufferPlayer(sink, processor, scope),
+                deviceErrors = deviceErrors
             )
         }
     }

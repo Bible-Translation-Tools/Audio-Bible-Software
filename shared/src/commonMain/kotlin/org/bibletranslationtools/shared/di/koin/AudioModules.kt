@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.bibletranslationtools.otter.common.device.AudioConfig
+import org.bibletranslationtools.otter.common.device.AudioDeviceErrors
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
 import org.bibletranslationtools.otter.common.device.AudioProcessor
 import org.bibletranslationtools.otter.common.device.AudioRecorderConnectionFactory
@@ -22,9 +23,12 @@ val commonAudioModule = module {
 
     single<AudioProcessor> { DefaultAudioProcessor() }
 
+    // Devices that will not open, from both factories, for the app to show the user.
+    single { AudioDeviceErrors() }
+
     // Factories - provided as singletons to manage the workers
-    single { AudioPlayerConnectionFactory(get(), get()) }
-    single { AudioRecorderConnectionFactory(get()) }
+    single { AudioPlayerConnectionFactory(get(), get(), deviceErrors = get()) }
+    single { AudioRecorderConnectionFactory(get(), deviceErrors = get()) }
 
     // Config orchestrator
     single { AudioSystemConfig(get(), get(), get(), get(), get()) }
