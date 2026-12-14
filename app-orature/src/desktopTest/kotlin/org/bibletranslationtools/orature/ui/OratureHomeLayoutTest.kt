@@ -37,6 +37,7 @@ import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -75,6 +76,8 @@ class OratureHomeLayoutTest {
             }
     )
 
+    private val undone = mutableListOf<OratureProjectGroupKey>()
+
     private val groups = listOf(group("English", "en", booksStarted = 3), group("Tagalog", "tl", booksStarted = 1))
 
     private fun DesktopComposeUiTest.showHome(groups: List<OratureProjectGroupUiModel> = this@OratureHomeLayoutTest.groups) {
@@ -90,7 +93,7 @@ class OratureHomeLayoutTest {
                     onBookSearchQueryChange = {},
                     onBookClick = {},
                     onScheduleGroupDelete = {},
-                    onUndoGroupDelete = {},
+                    onUndoGroupDelete = { undone += it },
                     onDeleteBook = {},
                     onNewProjectClick = { centerMode = CenterPaneMode.WIZARD },
                     onImportClick = {},
@@ -291,5 +294,21 @@ class OratureHomeLayoutTest {
             onNodeWithText("Pick a Project Type (1 of 4)").assertIsDisplayed()
             width = 390
             onNodeWithText("Pick a Project Type (1 of 4)").assertIsDisplayed()
+        }
+
+    @Test
+    fun `on a phone deleting a project goes back to Projects with Undo still offered`() =
+        runDesktopComposeUiTest(width = 390, height = 844) {
+            val fresh = group("Afar", "aa", booksStarted = 0)
+            showHome(groups = listOf(fresh) + groups)
+            onNodeWithText("Afar").performClick()
+            onAllNodesWithContentDescription("Options")[0].performClick()
+            onNodeWithText("Delete Project").performClick()
+            onNodeWithText("Projects").assertIsDisplayed()
+            onNodeWithText("Undo").assertIsDisplayed()
+            snapshot("home-phone-deleted")
+            onNodeWithText("Undo").performClick()
+            waitUntil(timeoutMillis = 2_000) { undone.isNotEmpty() }
+            assertEquals(listOf(fresh.key), undone)
         }
 }

@@ -40,6 +40,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -380,23 +381,29 @@ fun OratureHomeContent(
         }
     }
 
-    if (desktop) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            projects(Modifier.width(360.dp).fillMaxHeight())
-            detail(Modifier.weight(1f).fillMaxHeight())
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (desktop) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                projects(Modifier.width(360.dp).fillMaxHeight())
+                detail(Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            ListDetailPaneScaffold(
+                directive = navigator.scaffoldDirective,
+                scaffoldState = navigator.scaffoldState,
+                listPane = { AnimatedPane { projects(Modifier.fillMaxSize()) } },
+                detailPane = {
+                    // The scaffold moves focus into the pane it opens. Without a focus target of its own
+                    // that lands on the search field and opens the phone keyboard.
+                    AnimatedPane(modifier = Modifier.focusable()) { detail(Modifier.fillMaxSize()) }
+                }
+            )
         }
-        return
+        // Over both panes, so a toast stays up when the books pane goes away (back on a phone).
+        SnackbarHost(hostState = sectionState.snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter)) {
+            OratureToast(it)
+        }
     }
-    ListDetailPaneScaffold(
-        directive = navigator.scaffoldDirective,
-        scaffoldState = navigator.scaffoldState,
-        listPane = { AnimatedPane { projects(Modifier.fillMaxSize()) } },
-        detailPane = {
-            // The scaffold moves focus into the pane it opens. Without a focus target of its own that
-            // lands on the search field and opens the phone keyboard.
-            AnimatedPane(modifier = Modifier.focusable()) { detail(Modifier.fillMaxSize()) }
-        }
-    )
 }
 
 /**
@@ -599,6 +606,9 @@ private fun OratureBookSection(
                 close()
                 val key = selectedGroup.key
                 onScheduleGroupDelete(key)
+                // On a phone the deleted project's books are no longer worth showing: back to Projects,
+                // where the toast with Undo stays up.
+                onBack?.invoke()
                 scope.launch {
                     val r = snackbarHostState.showToast(projectDeletedMsg, ToastKind.WARNING, actionLabel = undoLabel)
                     if (r == SnackbarResult.ActionPerformed) onUndoGroupDelete(key)
@@ -832,10 +842,6 @@ private fun OratureBookSection(
         )
     }
 
-        androidx.compose.material3.SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        ) { OratureToast(it) }
     }
 }
 
