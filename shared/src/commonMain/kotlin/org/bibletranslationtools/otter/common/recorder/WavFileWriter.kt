@@ -18,6 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.recorder
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
 import org.slf4j.LoggerFactory
+import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 class WavFileWriter(
@@ -44,6 +46,10 @@ class WavFileWriter(
     val isWriting = _isWriting.asStateFlow()
 
     private var writerJob: Job? = null
+
+    // The open output stream, and the lock that orders its writes against [flush].
+    private val streamLock = Any()
+    private var stream: OutputStream? = null
 
     fun start() {
         record.set(true)
@@ -62,24 +68,51 @@ class WavFileWriter(
     fun listen() {
         writerJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val writer = oratureAudioFile.writer(append = append, buffered = true)
+            synchronized(streamLock) { stream = writer }
             try {
                 audioStream.collect { byteArray ->
-                    if (record.get()) {
-                        // No per-packet flush: it's a syscall on every ~12ms packet, which slows the
-                        // writer enough to backpressure the mic SharedFlow and drop input samples. The
-                        // BufferedOutputStream flushes itself when full; close()/closeAndJoin() flushes
-                        // the tail before anything reads the file.
-                        writer.write(byteArray)
+                    // The check is inside the lock so that pause() followed by flush() is final:
+                    // no packet that passed the check can still be written after that flush.
+                    synchronized(streamLock) {
+                        if (record.get()) {
+                            // No per-packet flush: it's a syscall on every ~12ms packet, which slows
+                            // the writer enough to backpressure the mic SharedFlow and drop input
+                            // samples. The BufferedOutputStream flushes itself when full;
+                            // close()/closeAndJoin() flushes the tail before anything reads the
+                            // file, and [flush] is there for a caller that reads it sooner.
+                            writer.write(byteArray)
+                        }
                     }
                 }
+            } catch (e: CancellationException) {
+                // close()/closeAndJoin() cancel this collector; the finally below still closes the
+                // file. Logging it as an error put a stack trace in the log on every screen exit.
+                throw e
             } catch (e: Exception) {
                 logger.error("Error in WavFileWriter", e)
             } finally {
-                writer.close()
+                synchronized(streamLock) {
+                    stream = null
+                    writer.close()
+                }
                 _isWriting.value = false
                 onComplete()
             }
         }
+    }
+
+    /**
+     * Writes out everything received so far, so the file on disk is as long as the recording is.
+     *
+     * For a caller that measures the file while it is still being recorded into — narration takes
+     * each verse boundary from the length of its scratch audio. The stream buffers 8 KB, so without
+     * this that length only ever moved in 8 KB steps: 93 ms of mono 44.1 kHz audio, the last of which
+     * had been recorded but was not yet in the file.
+     *
+     * Cheap enough at a verse boundary; it is the per-packet flush that was not (see [listen]).
+     */
+    fun flush() {
+        synchronized(streamLock) { stream?.flush() }
     }
 
     fun close() {

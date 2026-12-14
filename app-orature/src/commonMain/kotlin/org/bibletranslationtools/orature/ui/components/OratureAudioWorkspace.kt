@@ -145,6 +145,11 @@ fun OratureAudioWorkspace(
     LaunchedEffect(Unit) { while (true) withFrameNanos { frameTick = it; clock.onFrame(it) } }
     // A lambda that reads frameTick (a snapshot state); calling it inside a layout/offset block
     // subscribes that block to per-frame updates so markers reposition as the waveform scrolls.
+    //
+    // frameTick must ONLY be read through this, from a layout or draw block. It used to be passed
+    // down as a plain Long as well, and reading it here to pass it made this whole workspace — the
+    // waveform area, its BoxWithConstraints subcomposition, the volume bar — recompose on every
+    // display frame, on the same thread that has to draw the frame.
     val frameClock: () -> Long = { frameTick }
 
     // Audio time always flows left→right, so keep the waveform, markers, and scrollbar LTR even when
@@ -174,10 +179,9 @@ fun OratureAudioWorkspace(
                 onEditVerse = onEditVerse,
                 onImportVerse = onImportVerse,
                 frameClock = frameClock,
-                frameTick = frameTick,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
-            VolumeBar(volumeProvider = volumeProvider, frameTick = frameTick)
+            VolumeBar(volumeProvider = volumeProvider, frameClock = frameClock)
         }
         OratureWaveformScrollbar(
             positionProvider = positionProvider,
@@ -236,7 +240,6 @@ private fun WaveformArea(
     onEditVerse: (verseIndex: Int) -> Unit,
     onImportVerse: (verseIndex: Int) -> Unit,
     frameClock: () -> Long,
-    frameTick: Long,
     modifier: Modifier
 ) {
     BoxWithConstraints(modifier = modifier.background(OratureColors.WaveformBackground)) {
@@ -281,6 +284,9 @@ private fun WaveformArea(
         } else Modifier
 
         Canvas(modifier = Modifier.fillMaxSize().then(scrubModifier)) {
+            // Redraw every display frame, in both modes: which mode applies is not snapshot state,
+            // so nothing else would repaint when the view switches between them.
+            frameClock()
             val midY = size.height / 2f
             val scale = size.height / 2f / PCM_MAX
             val tl = timelineProvider()
@@ -304,8 +310,7 @@ private fun WaveformArea(
                 }
             } else {
                 // RECORDING (or cache not ready): the live AudioScene composite, pixel-driven so a
-                // low-res buffer never leaves gaps. @Suppress reads frameTick to redraw each frame.
-                @Suppress("UNUSED_EXPRESSION") frameTick
+                // low-res buffer never leaves gaps.
                 val buffer = waveformProvider()
                 val columns = buffer.size / 2
                 if (columns > 0) {
@@ -515,14 +520,14 @@ private fun VerseMarker(
  * blue → teal → green → yellow → red (clipping) as it gets louder, on a dark navy strip.
  */
 @Composable
-private fun VolumeBar(volumeProvider: () -> Float, frameTick: Long) {
+private fun VolumeBar(volumeProvider: () -> Float, frameClock: () -> Long) {
     Canvas(
         modifier = Modifier
             .width(VOLUME_BAR_WIDTH_DP.dp)
             .fillMaxHeight()
             .background(VolumeBarBg)
     ) {
-        @Suppress("UNUSED_EXPRESSION") frameTick
+        frameClock() // redraw each display frame; the level is not snapshot state
         val level = volumeProvider().coerceIn(0f, 1f)
         if (level <= 0f) return@Canvas
         val half = size.height / 2f

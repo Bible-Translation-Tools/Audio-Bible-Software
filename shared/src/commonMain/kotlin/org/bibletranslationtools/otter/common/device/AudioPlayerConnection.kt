@@ -44,6 +44,58 @@ class AudioPlayerConnection(
     @Volatile
     private var needsConnect: Boolean = true
 
+    /**
+     * How many calls that set the position outright — a load, a seek, a stop — are still waiting for
+     * the worker to catch up. Guarded by [positionLock], as is every write to [lastPosition] that
+     * could meet one.
+     *
+     * The position is set when such a call is MADE, and the worker is moved later, on the control
+     * chain. Until it has moved, the worker's own position is where the audio used to be, and two
+     * things used to copy it back over the position just set:
+     *
+     *  - a `pause()` requested before the seek. Its control block ran first, as it should, and then
+     *    wrote the worker's pre-seek position into [lastPosition] — after the seek had set it. The
+     *    seek's own block then read [lastPosition] to find out where to go, and seeked the worker to
+     *    the position it was already at.
+     *  - a position read while the device was still playing out the audio the seek was replacing.
+     *
+     * Narration pauses and then seeks on every verse it finalizes, so the playhead was left wherever
+     * the worker last was — the start of the verse just recorded, typically — whenever the pause's
+     * block lost the race with the caller, which is most of the time. The old Orature player was a
+     * plain pointer and could not do this: a seek was the position from the statement after it.
+     *
+     * So while any are in flight, the position is the one that was set, and nothing read from the
+     * worker replaces it.
+     */
+    private var repositionsInFlight = 0
+    private val positionLock = Any()
+
+    /**
+     * Sets the position to [frame] now, and runs [onWorker] on the control chain to bring the worker
+     * to it. [onWorker] must not read [lastPosition] to find out where to go: by the time it runs
+     * that is the target of whichever call was made last, not necessarily this one.
+     */
+    private fun moveTo(frame: Long, onWorker: suspend () -> Unit) {
+        synchronized(positionLock) {
+            lastPosition = frame
+            repositionsInFlight++
+        }
+        // On completion rather than at the end of the block, so a control job cancelled before it
+        // ran still gives its count back.
+        launchControl(onWorker).invokeOnCompletion {
+            synchronized(positionLock) { repositionsInFlight-- }
+        }
+    }
+
+    /**
+     * Takes [frame] — a position the worker reported — as the position, unless one has been set
+     * since that the worker has not reached yet. Returns whether it was taken.
+     */
+    private fun adoptWorkerPosition(frame: Long): Boolean = synchronized(positionLock) {
+        if (repositionsInFlight > 0) return false
+        lastPosition = frame
+        true
+    }
 
     override val frameStart: Int
         get() = _reader?.framePosition ?: 0
@@ -58,23 +110,22 @@ class AudioPlayerConnection(
 
     override fun load(reader: AudioFileReader) {
         this._reader = reader
-        this.lastPosition = 0
         this.playRequested = false
         this.needsConnect = true
-        launchControl {
+        moveTo(0) {
             factory.connect(id, reader, 0)
         }
     }
 
     override fun loadSection(reader: AudioFileReader, frameStart: Int, frameEnd: Int) {
         this._reader = reader
-        this.lastPosition = frameStart.toLong()
         this.playRequested = false
         this.needsConnect = true
-        launchControl {
+        val start = frameStart.toLong()
+        moveTo(start) {
             // We assume the reader implementation handles the boundary
             // of the section internally once seeked
-            factory.connect(id, reader, lastPosition)
+            factory.connect(id, reader, start)
         }
     }
 
@@ -107,7 +158,8 @@ class AudioPlayerConnection(
             // arrives after the decision it arrives too late to affect it. Getting this the wrong way
             // round makes the replay emit Play + Complete with no audio.
             if (lastPosition >= total || (active && worker.getLocationInFrames() >= total)) {
-                lastPosition = 0
+                // Unless a seek made since is still on its way: then that is where to play from.
+                adoptWorkerPosition(0)
                 // Rewinding IS a content change: the reader has nothing remaining and only connect()
                 // can put it back to the start.
                 needsConnect = true
@@ -122,7 +174,7 @@ class AudioPlayerConnection(
                 // Again after connecting: connect() skips its reload when it judges nothing changed, which
                 // it can get wrong when a DIFFERENT connection left the worker at the end.
                 if (worker.getLocationInFrames() >= total) {
-                    lastPosition = 0
+                    adoptWorkerPosition(0)
                     worker.seek(0)
                 }
                 needsConnect = false
@@ -152,8 +204,12 @@ class AudioPlayerConnection(
                 //
                 // Afterwards the worker reports its rewind point — the exact frame it put the reader back
                 // to — which is the only position a resume can honestly start from.
+                //
+                // Unless the position has been set since this pause was asked for. Then the worker is
+                // about to be moved there, and its rewind point is where the audio was, not where
+                // we are — see [repositionsInFlight].
                 worker.pause()
-                lastPosition = worker.getLocationInFrames()
+                adoptWorkerPosition(worker.getLocationInFrames())
             }
         }
     }
@@ -165,12 +221,11 @@ class AudioPlayerConnection(
     override fun stop() {
         playRequested = false
         val shouldPause = factory.isActiveConnection(id)
-        lastPosition = 0
         // The rewind below moves the reader out from under the worker without telling it where it now is,
         // so the worker has to be reconnected before it can play again. Unlike pause(), this IS a content
         // change.
         needsConnect = true
-        launchControl {
+        moveTo(0) {
             if (shouldPause) {
                 factory.getPlayerWorker().pause()
             }
@@ -179,16 +234,20 @@ class AudioPlayerConnection(
     }
 
     override fun seek(position: Int) {
-        lastPosition = position.toLong()
+        val target = position.toLong()
         if (factory.isActiveConnection(id)) {
             // The worker seeks itself — flushing the stale queue and re-anchoring — so it ends up pointed
             // exactly where a connect() would have put it, without the reload.
-            launchControl {
-                factory.getPlayerWorker().seek(lastPosition)
+            //
+            // To [target], captured here. This used to read lastPosition when the block ran, which by
+            // then could hold a later seek's target or a position a pause had copied back.
+            moveTo(target) {
+                factory.getPlayerWorker().seek(target)
             }
         } else {
             // Nobody moved the worker, so the new position only exists here. It has to be handed over
             // before playing.
+            synchronized(positionLock) { lastPosition = target }
             needsConnect = true
         }
     }
@@ -246,9 +305,11 @@ class AudioPlayerConnection(
         val worker = factory.getPlayerWorker()
         val following = playRequested || worker.isDeliveringAudio
         if (following && !needsConnect && factory.isActiveConnection(id) && worker.isPositionReliable) {
-            val workerPosition = worker.getLocationInFrames().toInt()
-            lastPosition = workerPosition.toLong()
-            return workerPosition
+            // The lock is held for a comparison and an assignment and nothing ever waits inside it,
+            // so this is still a read that cannot stall the caller. Not taken — the position stays
+            // the one that was set — while a seek or load has yet to reach the worker.
+            val workerPosition = worker.getLocationInFrames()
+            if (adoptWorkerPosition(workerPosition)) return workerPosition.toInt()
         }
         return lastPosition.toInt()
     }
@@ -284,13 +345,15 @@ class AudioPlayerConnection(
     @Volatile
     private var previousControl: Job? = null
 
-    private fun launchControl(block: suspend () -> Unit) {
+    private fun launchControl(block: suspend () -> Unit): Job {
         val prior = previousControl
-        previousControl = if (controlDispatcher != null) {
+        val job = if (controlDispatcher != null) {
             scope.launch(controlDispatcher) { runAfter(prior, block) }
         } else {
             scope.launch { runAfter(prior, block) }
         }
+        previousControl = job
+        return job
     }
 
     private suspend fun runAfter(prior: Job?, block: suspend () -> Unit) {
