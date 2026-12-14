@@ -12,13 +12,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +40,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -52,6 +53,7 @@ import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,13 +70,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.bibletranslationtools.orature.resources.Res
+import org.bibletranslationtools.orature.resources.`import`
 import org.bibletranslationtools.orature.resources.all
 import org.bibletranslationtools.orature.resources.bookDeleted
 import org.bibletranslationtools.orature.resources.changeEdition
-import org.bibletranslationtools.orature.resources.createProjectMessageBody
 import org.bibletranslationtools.orature.resources.createOrImportProjectMessage
+import org.bibletranslationtools.orature.resources.createProjectMessageBody
 import org.bibletranslationtools.orature.resources.createProjectMessageTitle
 import org.bibletranslationtools.orature.resources.deleteProject
 import org.bibletranslationtools.orature.resources.exportFailed
@@ -84,7 +88,6 @@ import org.bibletranslationtools.orature.resources.goBack
 import org.bibletranslationtools.orature.resources.home
 import org.bibletranslationtools.orature.resources.ic_books
 import org.bibletranslationtools.orature.resources.ic_import
-import org.bibletranslationtools.orature.resources.`import`
 import org.bibletranslationtools.orature.resources.languagePair
 import org.bibletranslationtools.orature.resources.modifyContributors
 import org.bibletranslationtools.orature.resources.newProject
@@ -100,27 +103,27 @@ import org.bibletranslationtools.orature.resources.undo
 import org.bibletranslationtools.orature.resources.updateEdition
 import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.components.BookFilter
+import org.bibletranslationtools.orature.ui.components.OratureBookActions
 import org.bibletranslationtools.orature.ui.components.OratureBookFilterSheet
 import org.bibletranslationtools.orature.ui.components.OratureBookList
-import org.bibletranslationtools.orature.ui.components.OratureBookActions
 import org.bibletranslationtools.orature.ui.components.OratureBookSheet
 import org.bibletranslationtools.orature.ui.components.OratureBookTable
-import org.bibletranslationtools.orature.ui.components.OratureIconButton
 import org.bibletranslationtools.orature.ui.components.OratureEditionChangeDialog
+import org.bibletranslationtools.orature.ui.components.OratureIconButton
+import org.bibletranslationtools.orature.ui.components.OratureMenu
 import org.bibletranslationtools.orature.ui.components.OratureProjectGroupCard
 import org.bibletranslationtools.orature.ui.components.OratureProjectGroupTile
-import org.bibletranslationtools.orature.ui.components.OratureWizardProjectTile
 import org.bibletranslationtools.orature.ui.components.OratureProjectInfoSheet
 import org.bibletranslationtools.orature.ui.components.OratureProjectWizardSection
 import org.bibletranslationtools.orature.ui.components.OratureSearchField
 import org.bibletranslationtools.orature.ui.components.OratureSheet
-import org.bibletranslationtools.orature.ui.components.OratureMenu
 import org.bibletranslationtools.orature.ui.components.OratureSheetAction
 import org.bibletranslationtools.orature.ui.components.OratureSheetTitle
 import org.bibletranslationtools.orature.ui.components.OratureToast
+import org.bibletranslationtools.orature.ui.components.OratureWizardProjectTile
 import org.bibletranslationtools.orature.ui.components.ToastKind
-import org.bibletranslationtools.orature.ui.components.isMobileLayout
 import org.bibletranslationtools.orature.ui.components.filtered
+import org.bibletranslationtools.orature.ui.components.isMobileLayout
 import org.bibletranslationtools.orature.ui.components.projectModeLabel
 import org.bibletranslationtools.orature.ui.components.sections
 import org.bibletranslationtools.orature.ui.components.showToast
@@ -221,6 +224,30 @@ fun OratureHomeScreen(
     }
 }
 
+/**
+ * What the books pane has open: the options sheet or menu, the filters, a book's sheet, the export,
+ * backup and contributors dialogs, and the toasts with the scope they run in. The pane is drawn in
+ * a different place in each layout, so this lives above both.
+ */
+@Stable
+internal class BookSectionState(val scope: CoroutineScope) {
+    var showMenu by mutableStateOf(false)
+    var showFilter by mutableStateOf(false)
+    /** The testament chip: null shows both. */
+    var anthology by mutableStateOf<Anthology?>(null)
+    var filter by mutableStateOf(BookFilter())
+    /** The book whose actions sheet is open, or null. */
+    var optionsBookId by mutableStateOf<Int?>(null)
+    /** The book whose Export dialog is open (JVM: WorkbookExportDialogOpenEvent), or null. */
+    var exportBookId by mutableStateOf<Int?>(null)
+    /** The book running a quick backup (JVM: WorkbookQuickBackupEvent), or null. */
+    var backupBookId by mutableStateOf<Int?>(null)
+    /** The group (its first book's descriptor id) whose Contributors dialog is open, or null. */
+    var contributorsForId by mutableStateOf<Int?>(null)
+    /** Export-finish and delete toasts (JVM: WorkbookExportFinishEvent → snackbar notification). */
+    val snackbarHostState = SnackbarHostState()
+}
+
 /** What occupies the home center region: the book table, or the project-creation wizard. */
 enum class CenterPaneMode { BOOK_TABLE, WIZARD }
 
@@ -276,7 +303,14 @@ fun OratureHomeContent(
             .copy(maxHorizontalPartitions = 1, horizontalPartitionSpacerSize = 0.dp)
     )
     val scope = rememberCoroutineScope()
+    // Kept here, above the switch between layouts, so rotating or resizing past 840dp keeps the
+    // books pane's dialogs, filters and pending toasts, and the scope those toasts run in.
+    val sectionState = remember { BookSectionState(scope) }
     val showDetail = { if (!desktop) scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail) } }
+    // The wizard shares the books' pane: narrowing past 840dp while it is open opens that pane.
+    LaunchedEffect(desktop) {
+        if (!desktop && centerMode == CenterPaneMode.WIZARD) navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
+    }
     val backToList = { if (!desktop) scope.launch { navigator.navigateBack() } }
 
     val wizardBack = {
@@ -319,6 +353,7 @@ fun OratureHomeContent(
         when (centerMode) {
             CenterPaneMode.BOOK_TABLE -> OratureBookSection(
                 uiState = uiState,
+                state = sectionState,
                 desktop = desktop,
                 onBack = if (desktop) null else ({ backToList() }),
                 onImportClick = onImportClick,
@@ -488,6 +523,7 @@ private fun OratureProjectsPane(
 @Composable
 private fun OratureBookSection(
     uiState: OratureHomeUiState,
+    state: BookSectionState,
     desktop: Boolean,
     // Set when this is the only pane showing: there is then no Projects pane beside it to go to.
     onBack: (() -> Unit)?,
@@ -504,23 +540,17 @@ private fun OratureBookSection(
     val projectDeletedMsg = stringResource(Res.string.projectDeleted)
     val undoLabel = stringResource(Res.string.undo)
     val bookDeletedMsg = stringResource(Res.string.bookDeleted)
-    var showMenu by remember { mutableStateOf(false) }
-    var showFilter by remember { mutableStateOf(false) }
-    // The testament chip: null shows both.
-    var anthology by remember { mutableStateOf<Anthology?>(null) }
-    var filter by remember { mutableStateOf(BookFilter()) }
-    // The book whose actions sheet is open, or null.
-    var optionsBookId by remember { mutableStateOf<Int?>(null) }
+    var showMenu by state::showMenu
+    var showFilter by state::showFilter
+    var anthology by state::anthology
+    var filter by state::filter
+    var optionsBookId by state::optionsBookId
     val selectedGroup: OratureProjectGroupUiModel? = uiState.selectedGroup
-    // The book whose Export dialog is open (JVM: WorkbookExportDialogOpenEvent), or null.
-    var exportBookId by remember { mutableStateOf<Int?>(null) }
-    // The book running a quick backup (JVM: WorkbookQuickBackupEvent), or null.
-    var backupBookId by remember { mutableStateOf<Int?>(null) }
-    // The group (its first book's descriptor id) whose Contributors dialog is open, or null.
-    var contributorsForId by remember { mutableStateOf<Int?>(null) }
-    // Export-finish toast (JVM: WorkbookExportFinishEvent → snackbar notification).
-    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var exportBookId by state::exportBookId
+    var backupBookId by state::backupBookId
+    var contributorsForId by state::contributorsForId
+    val snackbarHostState = state.snackbarHostState
+    val scope = state.scope
     val exportSuccessMsg = stringResource(Res.string.exportSuccessful)
     val exportFailMsg = stringResource(Res.string.exportFailed)
     val showLocationLabel = stringResource(Res.string.showLocation)

@@ -1,9 +1,13 @@
 package org.bibletranslationtools.orature.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -16,6 +20,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import org.bibletranslationtools.orature.ui.screens.CenterPaneMode
 import org.bibletranslationtools.orature.ui.screens.OratureHomeContent
 import org.bibletranslationtools.orature.ui.viewmodels.OratureBookUiModel
@@ -236,5 +244,52 @@ class OratureHomeLayoutTest {
             onNodeWithText("3").assertIsDisplayed()
             onNodeWithText("Source Language").assertIsDisplayed()
             snapshot("home-phone-info")
+        }
+
+    @Test
+    fun `crossing 840dp keeps the testament filter and the open wizard`() =
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            // A stand-in window whose width the test changes, as rotating or resizing does.
+            var width by mutableStateOf(1280)
+            val window = object : WindowInfo {
+                override val isWindowFocused = true
+                override val containerSize get() = IntSize(width, 800)
+                override val containerDpSize get() = DpSize(width.dp, 800.dp)
+            }
+            var selected by mutableStateOf(groups.first().key)
+            var centerMode by mutableStateOf(CenterPaneMode.BOOK_TABLE)
+            setContent {
+                CompositionLocalProvider(LocalWindowInfo provides window, LocalDensity provides Density(1f)) {
+                    MaterialTheme(typography = oratureTypography()) {
+                        OratureHomeContent(
+                            uiState = OratureHomeUiState(isLoading = false, projectGroups = groups, selectedGroupKey = selected),
+                            wizardState = WizardUiState(),
+                            centerMode = centerMode,
+                            onSelectGroup = { selected = it },
+                            onBookSearchQueryChange = {}, onBookClick = {}, onScheduleGroupDelete = {}, onUndoGroupDelete = {},
+                            onDeleteBook = {}, onNewProjectClick = { centerMode = CenterPaneMode.WIZARD }, onImportClick = {},
+                            onWizardModeSelected = {}, onWizardBack = { centerMode = CenterPaneMode.BOOK_TABLE },
+                            onWizardLanguageSelected = {}, onWizardResourceVersionSelected = {},
+                            onWizardSourceSearchChange = {}, onWizardTargetSearchChange = {}
+                        )
+                    }
+                }
+            }
+            onNodeWithText("Anthology").performClick()
+            onNode(hasText("New Testament") and hasAnyAncestor(isPopup())).performClick()
+            onNodeWithText("Anthology (1)").assertIsDisplayed()
+
+            // The phone opens on Projects; the books it opens keep the testament chosen on desktop.
+            width = 390
+            onNodeWithText("Projects").assertIsDisplayed()
+            onNodeWithText("Tagalog").performClick()
+            onNodeWithText("NEW TESTAMENT • 1").assertIsDisplayed()
+            onNodeWithText("Genesis").assertDoesNotExist()
+
+            width = 1280
+            onNodeWithContentDescription("New Project").performClick()
+            onNodeWithText("Pick a Project Type (1 of 4)").assertIsDisplayed()
+            width = 390
+            onNodeWithText("Pick a Project Type (1 of 4)").assertIsDisplayed()
         }
 }
