@@ -127,6 +127,18 @@ class OratureNarrationLayoutTest {
             snapshot("narration-phone-rerecord")
             onNodeWithText("Re-Record").performClick()
             assertEquals(listOf(0), recorded)
+            // Re-Record lets the picked row go: the bar is back on the row waiting to be recorded.
+            onNodeWithText("Record").assertIsDisplayed()
+        }
+
+    @Test
+    fun `tapping the picked row again gives the bar back to the row waiting to be recorded`() =
+        runDesktopComposeUiTest(width = 390, height = 844) {
+            show(verses(RECORD_AGAIN, RECORD, RECORD_DISABLED, RECORD_DISABLED))
+            onAllNodesWithText("Genesis")[1].performClick()
+            onNodeWithText("Record").assertDoesNotExist()
+            onAllNodesWithText("Genesis")[1].performClick()
+            onNodeWithText("Record").assertIsDisplayed()
         }
 
     @Test

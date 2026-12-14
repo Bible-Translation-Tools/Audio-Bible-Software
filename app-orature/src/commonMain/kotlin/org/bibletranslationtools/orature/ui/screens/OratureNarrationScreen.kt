@@ -288,6 +288,13 @@ fun OratureNarrationContent(
 
     // The recorded verse the narrator tapped, for the record bar; forgotten with the chapter.
     var selectedVerse by remember(uiState.activeChapterSort) { mutableStateOf<Int?>(null) }
+    // Tapping the picked verse again lets it go; a re-record or a save lets it go too, so the bar
+    // returns to the verse waiting to be recorded (one being recorded outranks a picked one anyway).
+    val selectVerse = { index: Int -> selectedVerse = index.takeIf { it != selectedVerse } }
+    val rowActions = verseActions.copy(
+        onRecordAgain = { selectedVerse = null; verseActions.onRecordAgain(it) },
+        onSave = { selectedVerse = null; verseActions.onSave(it) }
+    )
     var showOptions by remember { mutableStateOf(false) }
     // [all] false leaves out what the desktop header already shows as buttons.
     val options: @Composable (all: Boolean, close: () -> Unit) -> Unit = { all, close ->
@@ -315,9 +322,9 @@ fun OratureNarrationContent(
 
     if (wide) {
         DesktopNarration(
-            uiState = uiState, short = short, selectedVerse = selectedVerse, onSelectVerse = { selectedVerse = it },
+            uiState = uiState, short = short, selectedVerse = selectedVerse, onSelectVerse = selectVerse,
             canEditExternally = canEditExternally, editorConfiguredForChapter = editorConfiguredForChapter,
-            markerConfigured = markerConfigured, actions = actions, verseActions = verseActions,
+            markerConfigured = markerConfigured, actions = actions, verseActions = rowActions,
             selector = selector, options = options, workspace = workspace, microphone = microphone
         )
         return
@@ -400,8 +407,8 @@ fun OratureNarrationContent(
                     verses = uiState.verses,
                     highlightedIndex = uiState.highlightedVerseIndex,
                     selectedIndex = selectedVerse,
-                    onSelect = { selectedVerse = it },
-                    actions = verseActions,
+                    onSelect = selectVerse,
+                    actions = rowActions,
                     actionsEnabled = uiState.actionsEnabled,
                     canEditExternally = canEditExternally,
                     modifier = Modifier.weight(1f).padding(top = 8.dp),
@@ -410,7 +417,7 @@ fun OratureNarrationContent(
                 OratureNarrationActionBar(
                     verses = uiState.verses,
                     selectedIndex = selectedVerse,
-                    actions = verseActions,
+                    actions = rowActions,
                     actionsEnabled = uiState.actionsEnabled
                 )
             }
