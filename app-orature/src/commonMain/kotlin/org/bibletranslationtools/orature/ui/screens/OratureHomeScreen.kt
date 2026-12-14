@@ -533,15 +533,13 @@ private fun OratureBookSection(
         scope.launch { snackbarHostState.showToast(bookDeletedMsg, ToastKind.WARNING) }
     }
 
-    // The project's actions: in its sheet (mobile) or the header's menu (desktop, which also imports).
+    // The project's actions, Import first: in its sheet (mobile) or the header's menu (desktop).
     @Composable
-    fun ProjectActions(close: () -> Unit, withImport: Boolean) {
-        if (withImport) {
-            OratureSheetAction(painterResource(Res.drawable.ic_import), stringResource(Res.string.`import`), onClick = {
-                close()
-                onImportClick()
-            })
-        }
+    fun ProjectActions(close: () -> Unit) {
+        OratureSheetAction(painterResource(Res.drawable.ic_import), stringResource(Res.string.`import`), onClick = {
+            close()
+            onImportClick()
+        })
         if (selectedGroup == null) return
         OratureSheetAction(
             Icons.Rounded.Group, stringResource(Res.string.modifyContributors),
@@ -594,7 +592,7 @@ private fun OratureBookSection(
             onBookSearchQueryChange = onBookSearchQueryChange,
             onBookClick = onBookClick,
             projectMenu = { expanded, close ->
-                OratureMenu(expanded = expanded, onDismiss = close) { ProjectActions(close, withImport = true) }
+                OratureMenu(expanded = expanded, onDismiss = close) { ProjectActions(close) }
             },
             bookMenu = { book, expanded, close ->
                 OratureMenu(expanded = expanded, onDismiss = close) {
@@ -752,7 +750,7 @@ private fun OratureBookSection(
     if (showMenu && !desktop) {
         OratureSheet(onDismiss = { showMenu = false }) {
             OratureSheetTitle(stringResource(Res.string.options))
-            ProjectActions(close = { showMenu = false }, withImport = false)
+            ProjectActions(close = { showMenu = false })
         }
     }
 

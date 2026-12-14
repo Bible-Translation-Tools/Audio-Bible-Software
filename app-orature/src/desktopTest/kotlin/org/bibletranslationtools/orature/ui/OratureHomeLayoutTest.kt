@@ -208,6 +208,13 @@ class OratureHomeLayoutTest {
             onNodeWithText("Open Book").performClick()
             onNodeWithText("Delete Book").assertDoesNotExist()
 
+            // The project's options sheet imports too, as the desktop menu does.
+            onAllNodesWithContentDescription("Options")[0].performClick()
+            onNodeWithText("Import").assertIsDisplayed()
+            onNodeWithText("Modify Contributors").assertIsDisplayed()
+            snapshot("home-phone-project-options")
+            onNodeWithText("Import").performClick()
+
             onNodeWithContentDescription("Filter").performClick()
             snapshot("home-phone-filter")
             onNodeWithText("Not Started").performClick()
