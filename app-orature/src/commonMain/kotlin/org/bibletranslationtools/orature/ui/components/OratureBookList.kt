@@ -133,15 +133,15 @@ internal fun List<OratureBookUiModel>.sections(
 private val ListCardShape = RoundedCornerShape(12.dp)
 
 /**
- * A project's books (Figma: Narration / Body): per testament, a "{TESTAMENT} • {count}" label over
- * a card of book rows. Tapping a row opens the book; its "…" opens the book's actions.
+ * A project's books: per testament, a "{TESTAMENT} • {count}" label over a card of book rows.
+ * Tapping a row opens the book; its "…" opens the book's actions.
  */
 @Composable
 fun OratureBookList(
     sections: Map<Anthology, List<OratureBookUiModel>>,
     onBookClick: (OratureBookUiModel) -> Unit,
     onBookOptions: (OratureBookUiModel) -> Unit,
-    /** The edition most of the project's books are on; a book on another shows its own (O1-Q2). */
+    /** The edition most of the project's books are on; a book on another shows its own. */
     groupEditionId: Int?,
     modifier: Modifier = Modifier
 ) {
@@ -216,7 +216,7 @@ private fun BookRow(book: OratureBookUiModel, showEdition: Boolean, onClick: () 
                     )
                 }
             }
-            // Only a book on another edition than the rest of the project says which (O1-Q2).
+            // Only a book on another edition than the rest of the project says which.
             if (showEdition && book.edition != null) {
                 Text(sourceEditionText(book.edition), style = MaterialTheme.typography.bodySmall, color = OratureColors.NoteText)
             }
@@ -242,7 +242,7 @@ internal fun BookProgress(progress: Double, modifier: Modifier = Modifier) {
     )
 }
 
-/** A book's actions (Figma: Book-Info-Bottom-Sheet), plus Change Edition where the book has one. */
+/** A book's actions, plus Change Edition where the book has one. */
 @Composable
 fun OratureBookSheet(
     book: OratureBookUiModel,
@@ -263,8 +263,8 @@ fun OratureBookSheet(
 }
 
 /**
- * A book's actions, in its sheet (mobile) or its menu (desktop; Figma desktop: Menu): Open Book,
- * Backup, Export, Change Edition where the book has one, Delete Book. Each closes first, then runs.
+ * A book's actions, in its sheet (mobile) or its menu (desktop): Open Book, Backup, Export,
+ * Change Edition where the book has one, Delete Book. Each closes first, then runs.
  */
 @Composable
 fun OratureBookActions(
@@ -281,7 +281,7 @@ fun OratureBookActions(
     // Quick Backup: pick a directory and export a Backup archive immediately, no dialog.
     OratureSheetAction(Icons.Rounded.Backup, stringResource(Res.string.backup), then(onBackup))
     OratureSheetAction(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(Res.string.exportOptions), then(onExport))
-    // Change Edition: move this book to another installed edition, up or down (O1-Q1).
+    // Change Edition: move this book to another installed edition, up or down.
     if (book.edition != null) {
         OratureSheetAction(Icons.Rounded.SwapHoriz, stringResource(Res.string.changeEdition), then(onChangeEdition))
     }
@@ -292,7 +292,7 @@ fun OratureBookActions(
     )
 }
 
-/** Sort order and status filter for the book list (Figma: Filter-Bottom-Sheet). */
+/** Sort order and status filter for the book list. */
 @Composable
 fun OratureBookFilterSheet(current: BookFilter, onApply: (BookFilter) -> Unit, onDismiss: () -> Unit) {
     var draft by remember { mutableStateOf(current) }
@@ -367,7 +367,7 @@ private fun StatusOption(status: BookStatus, draft: BookFilter, label: String, o
     }
 }
 
-/** A radio or checkbox row (Figma: 24dp mark, 20sp label, optional arrow after it). */
+/** A radio or checkbox row. */
 @Composable
 internal fun ChoiceRow(
     selected: Boolean,

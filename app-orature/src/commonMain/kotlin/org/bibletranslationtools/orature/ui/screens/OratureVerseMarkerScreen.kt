@@ -175,8 +175,8 @@ fun OratureVerseMarkerScreen(
                         onMoveMarker = viewModel::moveMarker,
                         onMarkerClick = { sheetMarkerId = it }
                     )
-                    // Figma: how many markers are placed, and where the playhead is in the take. The
-                    // desktop frame shows neither.
+                    // How many markers are placed, and where the playhead is in the take; the
+                    // desktop layout leaves both out.
                     if (isMobileLayout()) {
                         Row(
                             modifier = Modifier
@@ -214,14 +214,14 @@ fun OratureVerseMarkerScreen(
 }
 
 /**
- * The verse marker editor (Figma: Narration / Add-Verse): a header with undo and redo; the source
- * text with the current verse outlined; the take as a [waveform] with its markers; then previous /
- * play / next, Add Verse and Continue.
+ * The verse marker editor: a header with undo and redo; the source text with the current verse
+ * outlined; the take as a [waveform] with its markers; then previous / play / next, Add Verse and
+ * Continue.
  *
- * The mobile layout (under 840dp) stacks these. The desktop layout follows the desktop design
- * (Figma desktop: Verse Edit): "Edit Verse Markers: 1 John" with back, undo and redo; the verses
- * beside the waveform — placed ones dark, ones still to place grey, the one at the playhead in
- * brand; then Add Verse and Continue in the middle, previous / play / next at the end.
+ * The mobile layout (under 840dp) stacks these. The desktop layout has "Edit Verse Markers: 1 John"
+ * with back, undo and redo; the verses beside the waveform — placed ones dark, ones still to place
+ * grey, the one at the playhead in brand; then Add Verse and Continue in the middle, previous /
+ * play / next at the end.
  */
 @Composable
 fun OratureVerseMarkerContent(
@@ -314,7 +314,7 @@ fun OratureVerseMarkerContent(
     }
 }
 
-/** Figma desktop: back, "Edit Verse Markers: 1 John", undo and redo. */
+/** Back, "Edit Verse Markers: 1 John", undo and redo. */
 @Composable
 private fun DesktopHeader(uiState: OratureVerseMarkerUiState, actions: VerseMarkerActions) {
     Row(
@@ -336,7 +336,7 @@ private fun DesktopHeader(uiState: OratureVerseMarkerUiState, actions: VerseMark
 }
 
 /**
- * Figma desktop: Verse Edit's verse column (cards Default, Complete, Active): verses in 20sp, dark
+ * The desktop verse column: verses in 20sp, dark
  * once their marker is placed, grey until then, in brand at the playhead, which they follow.
  */
 @Composable
@@ -373,7 +373,7 @@ private fun DesktopVerses(uiState: OratureVerseMarkerUiState, modifier: Modifier
     }
 }
 
-/** Figma: previous / play / next — 48dp squares, the play one outlined in the brand colour. */
+/** Previous / play / next — 48dp squares, the play one outlined in the brand colour. */
 @Composable
 private fun Transport(isPlaying: Boolean, actions: VerseMarkerActions) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -409,7 +409,7 @@ private fun ContinueButton(actions: VerseMarkerActions, modifier: Modifier) = Na
 
 private val ZOOM_STEPS = listOf(75, 100, 125, 150, 175, 200)
 
-/** Figma: "SOURCE TEXT" with text zoom, over the verses; the verse at the playhead is outlined. */
+/** "SOURCE TEXT" with text zoom, over the verses; the verse at the playhead is outlined. */
 @Composable
 private fun SourceTextPanel(uiState: OratureVerseMarkerUiState, modifier: Modifier = Modifier) {
     var zoom by remember { mutableIntStateOf(100) }
@@ -482,7 +482,7 @@ private fun ZoomButton(icon: ImageVector, label: String, enabled: Boolean, onCli
     )
 }
 
-/** Figma: Add-Verse marker sheet — which marker, where in the take, and Delete Marker. */
+/** A marker's sheet: which marker, where in the take, and Delete Marker. */
 @Composable
 internal fun OratureMarkerSheet(marker: OratureMarkerInfo, sampleRate: Int, onDelete: () -> Unit, onDismiss: () -> Unit) {
     OratureSheet(onDismiss = onDismiss) {

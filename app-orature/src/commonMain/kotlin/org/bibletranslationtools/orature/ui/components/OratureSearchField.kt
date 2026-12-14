@@ -32,9 +32,8 @@ import org.bibletranslationtools.orature.ui.OratureColors
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The desktop design's search field (Figma desktop: Home, New Project / Search): white, bordered,
- * the magnifier in its own cell at the end. While it holds text its border is brand and the end
- * cell clears it.
+ * The desktop layout's search field: white, bordered, the magnifier in its own cell at the end.
+ * While it holds text its border is brand and the end cell clears it.
  */
 @Composable
 fun OratureSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {

@@ -67,10 +67,10 @@ private val FieldShape = RoundedCornerShape(16.dp)
 private val FieldHeight = 56.dp
 
 /**
- * The "Modify Contributors" modal (Figma desktop: Modify Contributors; JVM: `ContributorDialog`):
- * the add-contributor row (field + "+"), the contributors as editable fields each with a delete
- * button, then Cancel and Save. The description and the export-license notice with its CC BY-SA
- * link are not in the frame and stay, under the header and above the buttons.
+ * The "Modify Contributors" modal (JVM: `ContributorDialog`): the add-contributor row (field +
+ * "+"), the contributors as editable fields each with a delete button, then Cancel and Save. The
+ * description and the export-license notice with its CC BY-SA link sit under the header and above
+ * the buttons.
  */
 @Composable
 fun OratureContributorDialog(
@@ -207,7 +207,7 @@ fun OratureContributorContent(
     }
 }
 
-/** Figma desktop: white fields with a light border that turns brand while typing. */
+/** White fields with a light border that turns brand while typing. */
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = OratureColors.Primary,

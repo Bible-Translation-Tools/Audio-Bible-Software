@@ -104,10 +104,9 @@ fun OratureRootShell(
 }
 
 /**
- * The shell's layout. The mobile layout gets the mobile design's bottom bar, on Home only. The
- * desktop layout gets the desktop design's rail on every screen: Home at the top; Resources,
- * Settings and Info at the bottom. The design names that item "Manage Source"; it is called
- * Resources in both layouts, and opens the Resources drawer (installed source texts and audio).
+ * The shell's layout. The mobile layout has a bottom bar, on Home only. The desktop layout has a
+ * rail on every screen: Home at the top; Resources, Settings and Info at the bottom. Resources
+ * opens the Resources drawer (installed source texts and audio) in both layouts.
  *
  * The drawers overlay the content and are as wide as the window allows (up to 550dp), so on a
  * phone an open drawer reads as its own tab.
@@ -155,7 +154,7 @@ internal fun OratureShellLayout(
                     unselectedTextColor = OratureColors.RegularText80
                 )
             )
-            // 80dp as in the desktop design.
+            // 80dp, so a two-word label wraps onto two lines.
             NavigationRail(modifier = Modifier.width(80.dp), containerColor = MaterialTheme.colorScheme.surface) {
                 item(Icons.Filled.Home, Res.string.home, isHome && openDrawer == OpenDrawer.NONE, goHome)
                 Spacer(Modifier.weight(1f))

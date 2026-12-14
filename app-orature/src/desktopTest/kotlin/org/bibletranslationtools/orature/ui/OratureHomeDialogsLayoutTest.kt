@@ -37,8 +37,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * Home's dialogs and toasts from the desktop design: export, contributors, the progress dialog and
- * a toast. Each test writes what it rendered to build/ui-snapshots, to compare with the frames.
+ * Home's dialogs and toasts: export, contributors, the progress dialog and a toast. Each test
+ * writes what it rendered to build/ui-snapshots, to look at.
  */
 @OptIn(ExperimentalTestApi::class)
 class OratureHomeDialogsLayoutTest {

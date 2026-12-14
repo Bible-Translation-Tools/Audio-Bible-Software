@@ -269,7 +269,7 @@ fun OratureHomeContent(
     // Projects, then the selected project's books (or the new-project wizard). The mobile layout
     // shows one at a time with back, through the list-detail scaffold. The desktop layout lays them
     // side by side itself: the scaffold, given two partitions, kept the books pane hidden in the
-    // desktop app, and the design's Projects pane is a fixed 360dp anyway.
+    // desktop app, and the desktop Projects pane is a fixed 360dp anyway.
     val desktop = !isMobileLayout()
     val navigator = rememberListDetailPaneScaffoldNavigator<Any>(
         scaffoldDirective = calculatePaneScaffoldDirective(currentWindowAdaptiveInfo())
@@ -365,9 +365,9 @@ fun OratureHomeContent(
 }
 
 /**
- * Figma: Projects — the title with Import and New Project, then the project cards. On the desktop
- * layout (Figma desktop: Home) a white pane beside the books with the desktop cards, and only New
- * Project: Import is in the books header's menu.
+ * Projects: the title with Import and New Project, then the project cards. On the desktop layout
+ * a white pane beside the books with the desktop cards, and only New Project: Import is in the
+ * books header's menu.
  */
 @Composable
 private fun OratureProjectsPane(
@@ -405,7 +405,7 @@ private fun OratureProjectsPane(
             )
             if (!desktop) {
                 OratureIconButton(
-                    // Lucide "import": the one Figma icon with no Material counterpart.
+                    // Lucide "import": no Material icon matches.
                     icon = painterResource(Res.drawable.ic_import),
                     label = stringResource(Res.string.`import`),
                     contentColor = OratureColors.Primary,
@@ -475,16 +475,15 @@ private fun OratureProjectsPane(
             }
         }
     }
-    // Figma desktop: the pane's border against the books.
+    // The pane's border against the books.
     if (desktop) VerticalDivider(color = OratureColors.CardBorder)
     }
 }
 
 /**
- * The selected project's books. Mobile (Figma: Narration / Header and Body): a header with the
- * project, search, filter and testament chips over the book list, actions in sheets. Desktop
- * (Figma desktop: Home): the project's menu, title and search over the book table, actions in
- * menus, and an empty state when there is no project.
+ * The selected project's books. Mobile: a header with the project, search, filter and testament
+ * chips over the book list, actions in sheets. Desktop: the project's menu, title and search over
+ * the book table, actions in menus, and an empty state when there is no project.
  */
 @Composable
 private fun OratureBookSection(
@@ -549,7 +548,7 @@ private fun OratureBookSection(
                 contributorsForId = selectedGroup.books.firstOrNull()?.id
             }
         )
-        // Update Edition / Change Edition: move every book to another installed edition (O1-Q1).
+        // Update Edition / Change Edition: move every book to another installed edition.
         selectedGroup.edition?.let { edition ->
             OratureSheetAction(
                 Icons.Rounded.SwapHoriz,
@@ -610,7 +609,7 @@ private fun OratureBookSection(
         )
     } else {
     Column(modifier = Modifier.fillMaxSize()) {
-        // Figma: Narration / Header — white, over the tinted list.
+        // The header: white, over the tinted list.
         Column(
             modifier = Modifier.fillMaxWidth().background(OratureColors.Foreground).padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -745,7 +744,7 @@ private fun OratureBookSection(
         )
     }
 
-    // Figma: Menu-Bottom-Sheet, plus the edition change the project already had. The desktop
+    // The project options sheet, plus the edition change the project already had. The desktop
     // layout opens the same actions as a menu under the header's button.
     if (showMenu && !desktop) {
         OratureSheet(onDismiss = { showMenu = false }) {
@@ -811,9 +810,9 @@ private fun OratureBookSection(
 }
 
 /**
- * The books on the desktop layout (Figma desktop: Home / Ideal and Empty): the project's menu,
- * title and search, then the book table, or the empty state when there is no project. The table
- * shares the testament and status filters with the mobile list, so both hide the same books.
+ * The books on the desktop layout: the project's menu, title and search, then the book table, or
+ * the empty state when there is no project. The table shares the testament and status filters with
+ * the mobile list, so both hide the same books.
  */
 @Composable
 private fun DesktopBookSection(
@@ -830,9 +829,9 @@ private fun DesktopBookSection(
     val selectedGroup = uiState.selectedGroup
     var menuOpen by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // Figma: 48dp sides at 1920; narrower windows keep more room for the table.
+        // 48dp sides on a wide window; narrower windows keep more room for the table.
         val sides = if (maxWidth >= 1000.dp) 48.dp else 16.dp
-        // Figma: the search takes up to 400dp at the end, the title the rest (at least half).
+        // The search takes up to 400dp at the end, the title the rest (at least half).
         val searchWidth = minOf(400.dp, (maxWidth - sides * 2) / 2)
         Column(
             modifier = Modifier.fillMaxSize().padding(start = sides, end = sides, top = 16.dp, bottom = 16.dp),
@@ -883,7 +882,7 @@ private fun DesktopBookSection(
     }
 }
 
-/** Figma desktop: Home / Empty — the books illustration and how to start. */
+/** No project yet: the books illustration and how to start. */
 @Composable
 private fun EmptyProjects(modifier: Modifier) {
     val shape = RoundedCornerShape(16.dp)
@@ -896,7 +895,7 @@ private fun EmptyProjects(modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
     ) {
-        // Figma desktop's two stacked books; no Material icon matches. Tinted so it follows the theme.
+        // Two stacked books; no Material icon matches. Tinted so it follows the theme.
         Icon(painterResource(Res.drawable.ic_books), contentDescription = null, tint = OratureColors.Primary)
         Text(
             stringResource(Res.string.createProjectMessageTitle),
@@ -911,7 +910,7 @@ private fun EmptyProjects(modifier: Modifier) {
     }
 }
 
-/** Figma: the "Search books" field — tinted, bordered, magnifier first. */
+/** The "Search books" field — tinted, bordered, magnifier first. */
 @Composable
 private fun BookSearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(16.dp)
@@ -940,7 +939,7 @@ private fun BookSearchField(value: String, onValueChange: (String) -> Unit, modi
     }
 }
 
-/** Figma: the All / Old Testament / New Testament pills over the book list. */
+/** The All / Old Testament / New Testament pills over the book list. */
 @Composable
 private fun TestamentChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(percent = 50)

@@ -46,16 +46,15 @@ import org.bibletranslationtools.orature.ui.OratureColors
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * True in a window under 840dp wide (phone, small tablet in portrait): the mobile design — one
- * pane, bottom bar, bottom sheets. Wider windows get the desktop design.
+ * True in a window under 840dp wide (phone, small tablet in portrait): the mobile layout — one
+ * pane, bottom bar, bottom sheets. Wider windows get the desktop layout.
  */
 @Composable
 fun isMobileLayout(): Boolean = !currentWindowAdaptiveInfo().windowSizeClass
     .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
 
 /**
- * A dialog's header in the desktop design (Figma desktop: Custom Export, Modify Contributors): a
- * 24sp bold title and a close-circle button, over a divider.
+ * A dialog's header: a 24sp bold title and a close-circle button, over a divider.
  */
 @Composable
 fun OratureDialogHeader(title: String, onClose: () -> Unit, closeEnabled: Boolean = true) {
@@ -73,7 +72,7 @@ fun OratureDialogHeader(title: String, onClose: () -> Unit, closeEnabled: Boolea
 }
 
 /**
- * The desktop design's menu under a "⋮" button: 320dp wide, rounded, with the same rows a sheet
+ * The desktop layout's menu under a "⋮" button: 320dp wide, rounded, with the same rows a sheet
  * has ([OratureSheetAction]). Put it in a Box with its button so it opens under it.
  */
 @Composable
@@ -133,7 +132,7 @@ fun OratureSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> U
     }
 }
 
-/** A sheet's heading (Figma: 24sp title, optional 16sp line under it), with the gap below it. */
+/** A sheet's heading, with the gap below it. */
 @Composable
 fun OratureSheetTitle(title: String, subtitle: String? = null) {
     Text(title, fontSize = 24.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = OratureColors.RegularText)
@@ -149,7 +148,7 @@ fun OratureSheetTitle(title: String, subtitle: String? = null) {
     Box(Modifier.padding(top = 24.dp))
 }
 
-/** One action in a sheet (Figma: 24dp icon, 20sp label); [color] marks a destructive one. */
+/** One action in a sheet; [color] marks a destructive one. */
 @Composable
 fun OratureSheetAction(
     icon: ImageVector,

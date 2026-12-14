@@ -84,10 +84,9 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Orature's project-creation wizard, docked in the home center pane in place of the book table
- * (Figma desktop: New Project; JVM `ProjectWizardSection`). Each step has a header (back, the step
- * title and, for the language steps, a search field) over a white card: the project types, or a
- * table to pick from. There is no mobile frame, so phones get the same look, the search under the
- * title and the narrow columns left out.
+ * (JVM `ProjectWizardSection`). Each step has a header (back, the step title and, for the language
+ * steps, a search field) over a white card: the project types, or a table to pick from. Phones get
+ * the same look, with the search under the title and the narrow columns left out.
  */
 @Composable
 fun OratureProjectWizardSection(
@@ -102,9 +101,9 @@ fun OratureProjectWizardSection(
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(OratureColors.Background)) {
-        // Figma: 48dp sides at 1920; narrower windows keep more room for the table.
+        // 48dp sides on a wide window; narrower windows keep more room for the table.
         val sides = if (maxWidth >= 1000.dp) 48.dp else 16.dp
-        // Figma: the search takes up to 400dp at the end, the title the rest (at least half).
+        // The search takes up to 400dp at the end, the title the rest (at least half).
         val searchWidth = minOf(400.dp, (maxWidth - sides * 2) / 2)
         Column(
             modifier = Modifier.fillMaxSize().padding(start = sides, end = sides, top = 16.dp, bottom = 16.dp),
@@ -168,7 +167,7 @@ fun OratureProjectWizardSection(
     }
 }
 
-/** Figma desktop: back, "Pick a … (n of 4)", and the search field at the end (under it on a phone). */
+/** Back, "Pick a … (n of 4)", and the search field at the end (under it on a phone). */
 @Composable
 private fun WizardHeader(
     title: StringResource,
@@ -202,7 +201,7 @@ private fun WizardHeader(
 
 private val CardShape = RoundedCornerShape(16.dp)
 
-/** Figma desktop: the white, bordered card the wizard's steps sit in. */
+/** The white, bordered card the wizard's steps sit in. */
 @Composable
 private fun WizardCard(modifier: Modifier, content: @Composable () -> Unit) {
     Box(
@@ -210,7 +209,7 @@ private fun WizardCard(modifier: Modifier, content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** Figma desktop: New Project / Start — each type with its description and Select. */
+/** The project types, each with its description and Select. */
 @Composable
 private fun ProjectTypes(onModeSelected: (ProjectMode) -> Unit) {
     val types = listOf(
@@ -231,7 +230,7 @@ private fun ProjectTypes(onModeSelected: (ProjectMode) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Figma draws a placeholder image here; the type's icon stands in for it.
+                // The type's icon, on a tinted square.
                 Box(
                     modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(OratureColors.PrimaryLight),
                     contentAlignment = Alignment.Center
@@ -260,7 +259,7 @@ internal fun projectModeIcon(mode: ProjectMode): ImageVector = when (mode) {
 private enum class LanguageColumn { NAME, ANGLICIZED, CODE, GATEWAY }
 
 /**
- * A language table (Figma desktop: New Project / Source Language; JVM `languageTableView`):
+ * A language table (JVM `languageTableView`):
  * Language, Anglicized, Code and Gateway. A header click sorts by it, again reverses, a third time
  * returns to the search's order. A narrow table drops Gateway, then Anglicized.
  */
@@ -329,8 +328,8 @@ private fun LanguageTable(languages: List<Language>, onLanguageSelected: (Langua
 }
 
 /**
- * A table to pick one row from (Figma desktop: New Project / Translation Version): the first cell
- * strong and wide, the second at the end. [headers] null leaves the header row out.
+ * A table to pick one row from: the first cell strong and wide, the second at the end. [headers]
+ * null leaves the header row out.
  */
 @Composable
 private fun <T> PickTable(

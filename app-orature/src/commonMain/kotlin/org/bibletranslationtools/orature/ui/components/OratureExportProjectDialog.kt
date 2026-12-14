@@ -112,7 +112,7 @@ fun OratureExportProjectContent(
     onExport: () -> Unit
 ) {
     val exporting = state.progress != null
-    // Figma desktop: Custom Export, up to 970dp wide; on a phone it fills the width.
+    // Up to 970dp wide; on a phone it fills the width.
     Dialog(onDismissRequest = { if (!exporting) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.padding(16.dp).widthIn(max = 970.dp),
@@ -214,8 +214,8 @@ fun OratureExportProjectContent(
 }
 
 /**
- * An export kind (Figma desktop: Custom Export): the name and a radio mark at the end; the chosen
- * one on the brand tint, in brand. [dense] narrows its padding for the phone layout.
+ * An export kind: the name and a radio mark at the end; the chosen one on the brand tint, in brand.
+ * [dense] narrows its padding for the phone layout.
  */
 @Composable
 private fun ExportTypeCard(label: String, selected: Boolean, dense: Boolean = false, onSelect: () -> Unit) {
@@ -235,9 +235,8 @@ private fun ExportTypeCard(label: String, selected: Boolean, dense: Boolean = fa
 }
 
 /**
- * The chapter table (Figma desktop: Custom Export): a header with select-all, Chapter and Progress,
- * then a row per chapter with its checkbox, number and progress. Chapters the kind can't export are
- * dimmed and can't be ticked.
+ * The chapter table: a header with select-all, Chapter and Progress, then a row per chapter with
+ * its checkbox, number and progress. Chapters the kind can't export are dimmed and can't be ticked.
  */
 @Composable
 private fun ChapterTable(

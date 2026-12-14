@@ -58,7 +58,7 @@ import org.koin.mp.KoinPlatform.getKoin
 import java.util.Locale
 
 // Orature's semantic palette, mapped from the JVM app's -wa- light-theme.css / dark-theme.css vars.
-// Light values that the Orature Mobile Figma redefines (brand, text, background) follow Figma.
+// Light values for brand, text and background are the new palette.
 // The whole UI reads these directly (not just via MaterialTheme.colorScheme), so each color resolves
 // light/dark from [darkTheme] — set by OratureTheme, which re-keys the tree on theme change so these
 // getters are re-read. This makes dark mode apply everywhere, not only the few color-scheme roles.
@@ -76,11 +76,11 @@ object OratureColors {
     val Foreground get() = pick(0xFFFFFFFF, 0xFF343434)           // -wa-foreground / surface-primary
     val SurfaceSecondary get() = pick(0xFFF2F2F2, 0xFF1F1F1F)     // -wa-surface-secondary
     val SurfaceTertiary get() = pick(0xFFE6E6E6, 0xFF4D4D4D)      // surfaces + standard borders/dividers
-    val CardInset get() = pick(0xFFEBF2F8, 0xFF1F1F1F)             // Figma: tinted box inside a card
-    val Highlight get() = pick(0xFFE9F2FE, 0xFF00102E)             // Figma: the row or button in use
-    val CardBorder get() = pick(0xFFE1ECF4, 0xFF4D4D4D)            // Figma: list cards and their dividers
-    val ControlBorder get() = pick(0xFFD0DEE9, 0x33FFFFFF)         // Figma: icon buttons, fields, chips
-    val TextTertiary get() = pick(0xFF999999, 0x99FFFFFF)          // Figma: on-surface/tertiary
+    val CardInset get() = pick(0xFFEBF2F8, 0xFF1F1F1F)             // tinted box inside a card
+    val Highlight get() = pick(0xFFE9F2FE, 0xFF00102E)             // the row or button in use
+    val CardBorder get() = pick(0xFFE1ECF4, 0xFF4D4D4D)            // list cards and their dividers
+    val ControlBorder get() = pick(0xFFD0DEE9, 0x33FFFFFF)         // icon buttons, fields, chips
+    val TextTertiary get() = pick(0xFF999999, 0x99FFFFFF)          // on-surface/tertiary
     val TableHeaderBackground get() = pick(0xFFDCE0E5, 0xFF4D4D4D) // -wa-table-header-background
     val OnPrimary get() = pick(0xFFFFFFFF, 0xFF001533)           // text on the primary fill
     val RegularText get() = pick(0xFF0F2F4C, 0xFFE6E6E6)         // -wa-regular-text
@@ -90,7 +90,7 @@ object OratureColors {
     val BorderLight get() = pick(0x1A1A1A1A, 0x1AFFFFFF)         // -wa-border-light
     val BtnIconBorderColor get() = pick(0x33001533, 0x33FFFFFF)  // -wa-btn-icon-border-color
     val StatusComplete get() = pick(0xFF82A93F, 0xFF2EC144)      // -wa-status-complete
-    val Accent get() = pick(0xFFFDB400, 0xFFF39422)             // -wa-accent; light value from Figma
+    val Accent get() = pick(0xFFFDB400, 0xFFF39422)             // -wa-accent
     val OnAccent get() = pick(0xFF0F2F4C, 0xFF001533)
 
     // Waveform rendering (JVM common/data/ColorTheme.kt: WAV_COLOR_* / WAV_BACKGROUND_COLOR_*).
@@ -98,7 +98,7 @@ object OratureColors {
     val WaveformBackground get() = pick(0xFFFFFFFF, 0xFF343434)  // WAV_BACKGROUND_COLOR_LIGHT / _DARK
     val WaveformCursor = Color(0xFFD32F2F)                       // playback position line
 
-    val SheetScrim = Color(0x8000265F)                           // Figma overlay: rgba(0, 38, 95, 0.5)
+    val SheetScrim = Color(0x8000265F)                           // rgba(0, 38, 95, 0.5)
     val DropBorder = Color(0x4D1A1A1A)                           // -wa-black-30: resting import drop area
 
     // Explicit dark values for the dark color scheme below (JVM dark-theme.css).
@@ -173,7 +173,7 @@ fun OratureTheme(content: @Composable () -> Unit) {
     }
 }
 
-// Material's type scale in Noto Sans (the Figma font). Scripts Noto Sans lacks (Arabic, Burmese,
+// Material's type scale in Noto Sans. Scripts Noto Sans lacks (Arabic, Burmese,
 // Telugu, Chinese) fall back to the platform font.
 @Composable
 internal fun oratureTypography(): Typography {

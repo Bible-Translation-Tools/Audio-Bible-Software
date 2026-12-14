@@ -18,12 +18,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.orature.ui.OratureColors
 
-/** Seconds as the design writes them: "0:14". */
+/** Seconds as minutes and seconds: "0:14". */
 internal fun clockText(seconds: Int) = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 
 /**
- * The time pill on a waveform (Figma: "0:01", or "0:14 / 4:42" with [totalFramesProvider]): where
- * the playhead is. It reads the position every frame but redraws only when the second changes.
+ * The time pill on a waveform ("0:01", or "0:14 / 4:42" with [totalFramesProvider]): where the
+ * playhead is. It reads the position every frame but redraws only when the second changes.
  */
 @Composable
 fun OratureTimeBadge(

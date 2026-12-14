@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.dp
 import org.bibletranslationtools.orature.ui.OratureColors
 
 /**
- * The 44dp square icon button of the mobile design (Figma: header and transport actions): white
- * with a hairline border by default; [label] is what a screen reader says.
+ * The 44dp square icon button: white with a hairline border by default; [label] is what a screen
+ * reader says.
  */
 @Composable
 fun OratureIconButton(

@@ -81,9 +81,9 @@ private fun OratureProjectGroupUiModel.title() = "${resourceSlug.uppercase()} ${
 private fun OratureProjectGroupUiModel.resourceName() = edition?.main?.title ?: resourceSlug.uppercase()
 
 /**
- * A project-GROUP card (Figma: Projects / Body-Project): "{resourceSlug} {mode}" with an info
- * button, "{mode} • {resource}", the source and target languages, and how far the project's books
- * are recorded. The selected project has a brand border.
+ * A project-GROUP card: "{resourceSlug} {mode}" with an info button, "{mode} • {resource}", the
+ * source and target languages, and how far the project's books are recorded. The selected project
+ * has a brand border.
  */
 @Composable
 fun OratureProjectGroupCard(
@@ -131,7 +131,7 @@ fun OratureProjectGroupCard(
                 lineHeight = 32.sp,
                 color = OratureColors.RegularText80
             )
-            // Not in the Figma card: shown only when there is something to act on or to explain.
+            // Shown only when there is something to act on or to explain.
             group.edition?.takeIf { it.mixed || it.updateAvailable }?.let { EditionLine(it, onUpdateEdition) }
         }
 
@@ -170,9 +170,9 @@ fun OratureProjectGroupCard(
 }
 
 /**
- * A project-group card in the desktop design (Figma desktop: Project Card): "{resourceSlug} {mode}"
- * with an info button, then the source and target language codes. The selected one has a brand
- * border and spells out Source Language and Target Language instead.
+ * A project-group card in the desktop layout: "{resourceSlug} {mode}" with an info button, then the
+ * source and target language codes. The selected one has a brand border and spells out Source
+ * Language and Target Language instead.
  */
 @Composable
 fun OratureProjectGroupTile(
@@ -236,9 +236,9 @@ fun OratureProjectGroupTile(
 private val TileShape = RoundedCornerShape(16.dp)
 
 /**
- * The project the new-project wizard is making, as a selected desktop card (Figma desktop: New
- * Project): its mode once chosen, and each language as it is picked. The language being picked
- * says "Choose a Language"; one not reached yet a dash.
+ * The project the new-project wizard is making, as a selected desktop card: its mode once chosen,
+ * and each language as it is picked. The language being picked says "Choose a Language"; one not
+ * reached yet a dash.
  */
 @Composable
 fun OratureWizardProjectTile(state: WizardUiState, modifier: Modifier = Modifier) {
@@ -349,8 +349,7 @@ private fun EditionLine(edition: OratureGroupEdition, onUpdateEdition: () -> Uni
 }
 
 /**
- * What a project is (Figma: Project-Page / Info-Bottom-Sheet): its languages, source and how many
- * of its books have recordings.
+ * What a project is: its languages, source and how many of its books have recordings.
  */
 @Composable
 fun OratureProjectInfoSheet(group: OratureProjectGroupUiModel, onDismiss: () -> Unit) {

@@ -33,7 +33,7 @@ import kotlin.test.assertTrue
 
 /**
  * The home screen at phone and desktop window sizes: one pane with back, or two side by side.
- * Each test also writes what it rendered to build/ui-snapshots, to compare with the Figma frames.
+ * Each test also writes what it rendered to build/ui-snapshots, to look at.
  */
 @OptIn(ExperimentalTestApi::class)
 class OratureHomeLayoutTest {

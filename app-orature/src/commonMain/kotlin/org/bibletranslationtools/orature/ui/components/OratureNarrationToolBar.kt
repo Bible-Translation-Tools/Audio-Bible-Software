@@ -34,8 +34,8 @@ import org.bibletranslationtools.orature.ui.OratureColors
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The narration transport row (Figma: Narration / Header, under the waveform): Play all at the
- * start, previous / next verse at the end. Grey until there is something to play ([enabled]).
+ * The narration transport row: Play all at the start, previous / next verse at the end. Grey until
+ * there is something to play ([enabled]).
  */
 @Composable
 fun OratureNarrationToolBar(

@@ -81,8 +81,8 @@ fun OratureQuickBackup(
 }
 
 /**
- * Work that can't be left until it ends (Figma desktop: Progress): a message over a running bar,
- * in a dialog that back and outside clicks don't close.
+ * Work that can't be left until it ends: a message over a running bar, in a dialog that back and
+ * outside clicks don't close.
  */
 @Composable
 fun OratureProgressDialog(message: String) {

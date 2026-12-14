@@ -131,13 +131,13 @@ internal fun actionRow(verses: List<OratureVerseItem>, selectedIndex: Int?): Ora
 }
 
 /**
- * The narration verse list (Figma: Narration / Body): book and chapter titles, then the verses.
- * Each row has play/pause; a recorded row can be tapped to pick it for re-recording and has a "⋮"
- * for its options. The row the action bar acts on is outlined. [header] scrolls with the rows,
- * for windows too short to keep it on screen.
+ * The narration verse list: book and chapter titles, then the verses. Each row has play/pause; a
+ * recorded row can be tapped to pick it for re-recording and has a "⋮" for its options. The row the
+ * action bar acts on is outlined. [header] scrolls with the rows, for windows too short to keep it
+ * on screen.
  *
- * [desktop] draws the rows as the desktop design does (Figma desktop: Narration 2.0): what the row
- * in use is doing, the verse in large type, Re-Record beside it; rows not recorded yet are dimmed.
+ * [desktop] draws the rows for the desktop layout: what the row in use is doing, the verse in large
+ * type, Re-Record beside it; rows not recorded yet are dimmed.
  */
 @Composable
 fun OratureTeleprompter(
@@ -303,11 +303,11 @@ private fun VerseRow(
 private val RECORDING_STATES = ACTIVE_ITEM_STATES - TeleprompterItemState.PLAYING_WHILE_RECORDING_PAUSED
 
 /**
- * A verse row in the desktop design (Figma desktop: Narration 2.0): "Currently Recording" or
- * "Currently Playing" for the row in use, the verse in 20sp, and Re-Record with the verse's options
- * once it is recorded and in use. The row in use is white; the rest sit on the page's tint, the
- * ones not recorded yet dimmed. A recorded row is picked by clicking it. Without [roomy] width
- * the label goes above the verse and the buttons take only what they need.
+ * A verse row in the desktop layout: "Currently Recording" or "Currently Playing" for the row in
+ * use, the verse in 20sp, and Re-Record with the verse's options once it is recorded and in use.
+ * The row in use is white; the rest sit on the page's tint, the ones not recorded yet dimmed. A
+ * recorded row is picked by clicking it. Without [roomy] width the label goes above the verse and
+ * the buttons take only what they need.
  */
 @Composable
 private fun DesktopVerseRow(
@@ -385,7 +385,7 @@ private fun DesktopVerseRow(
     }
 }
 
-/** Figma: a 32dp play mark — boxed and dark once the verse has a recording, bare grey before. */
+/** A 32dp play mark — boxed and dark once the verse has a recording, bare grey before. */
 @Composable
 private fun PlayPauseButton(isPlaying: Boolean, enabled: Boolean, boxed: Boolean, onPlay: () -> Unit, onPause: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
@@ -406,9 +406,9 @@ private fun PlayPauseButton(isPlaying: Boolean, enabled: Boolean, boxed: Boolean
 }
 
 /**
- * The record bar (Figma: Narration, bottom): the buttons for the row [actionRow] picks — Record;
- * Pause or Resume with Next (Save on the last verse); Re-Record; and Pause or Resume with Save
- * while re-recording. Nothing when no row is picked.
+ * The record bar: the buttons for the row [actionRow] picks — Record; Pause or Resume with Next
+ * (Save on the last verse); Re-Record; and Pause or Resume with Save while re-recording. Nothing
+ * when no row is picked.
  */
 @Composable
 fun OratureNarrationActionBar(
@@ -431,7 +431,7 @@ fun OratureNarrationActionBar(
 
 /**
  * The record bar's buttons for [verse], sharing the row they are put in. [withTarget] names the
- * verse they act on, as the desktop design does ("Record: Verse 4", "Next: Verse 5"), and says
+ * verse they act on ("Record: Verse 4", "Next: Verse 5"), as the desktop layout does, and says
  * "Pause Recording" for Pause.
  */
 @Composable

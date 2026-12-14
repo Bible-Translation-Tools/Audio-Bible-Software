@@ -29,9 +29,9 @@ enum class NarrationButtonStyle { PRIMARY, SECONDARY, ACCENT }
 private val ButtonShape = RoundedCornerShape(16.dp)
 
 /**
- * A narration action button (Figma: the record bar): 48dp tall, 16dp radius, 20sp text, an
- * optional leading icon. [active] gives a secondary button the
- * engaged light-blue fill (JVM `:active` pseudo, e.g. the Pause button while recording).
+ * A narration action button: 48dp tall, 16dp radius, 20sp text, an optional leading icon. [active]
+ * gives a secondary button the engaged light-blue fill (JVM `:active` pseudo, e.g. the Pause button
+ * while recording).
  */
 @Composable
 fun NarrationButton(

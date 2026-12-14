@@ -47,9 +47,9 @@ import org.jetbrains.compose.resources.stringResource
 private const val GRID_COLUMNS = 6
 
 /**
- * Orature's chapter selector (Figma: Narration / Header, second row): previous, a "Chapter 1 of 50"
- * pill, next. The pill opens the chapter grid as a sheet. With [fill] the pill takes the width
- * left between the two buttons; without, it is as wide as its text.
+ * Orature's chapter selector: previous, a "Chapter 1 of 50" pill, next. The pill opens the chapter
+ * grid as a sheet. With [fill] the pill takes the width left between the two buttons; without, it
+ * is as wide as its text.
  */
 @Composable
 fun OratureChapterSelector(
@@ -127,7 +127,7 @@ fun OratureChapterSelector(
     }
 }
 
-/** Figma: Chapter-Navigation-Bottom-Sheet — six chapters to a row. */
+/** The chapter grid sheet: six chapters to a row. */
 @Composable
 private fun ChapterGrid(chapters: List<OratureChapterGridItem>, onSelect: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

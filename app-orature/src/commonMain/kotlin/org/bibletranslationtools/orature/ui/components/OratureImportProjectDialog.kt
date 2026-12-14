@@ -98,7 +98,7 @@ fun OratureImportProjectDialog(onDismiss: () -> Unit, showDropArea: Boolean = tr
         // Without the drop area there is nothing to come back to when the picker is cancelled.
         if (file != null) importVm.importFile(file) else if (!showDropArea) onDismiss()
     }
-    // A phone has nothing to drag from: go straight to the file picker (Figma: "Choose a file").
+    // A phone has nothing to drag from: go straight to the file picker.
     if (!showDropArea) LaunchedEffect(Unit) { picker.launch() }
 
     val inProgress = importState is OratureImportState.InProgress

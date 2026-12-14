@@ -6,7 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import java.io.File
 import javax.imageio.ImageIO
 
-/** Writes what the test has rendered to build/ui-snapshots/[name].png, to compare with Figma. */
+/** Writes what the test has rendered to build/ui-snapshots/[name].png, to look at. */
 @OptIn(ExperimentalTestApi::class)
 internal fun DesktopComposeUiTest.snapshot(name: String) {
     waitForIdle()

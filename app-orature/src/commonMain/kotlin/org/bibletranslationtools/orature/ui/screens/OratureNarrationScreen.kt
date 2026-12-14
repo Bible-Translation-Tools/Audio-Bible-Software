@@ -264,13 +264,12 @@ fun OratureNarrationScreen(
 }
 
 /**
- * The narration page (Figma: Narration): a white header — title with undo, redo and options; the
- * chapter selector; the waveform ([workspace]); the transport row — over the verse list, with the
- * record bar at the bottom.
+ * The narration page: a white header — title with undo, redo and options; the chapter selector; the
+ * waveform ([workspace]); the transport row — over the verse list, with the record bar at the
+ * bottom.
  *
- * The mobile layout (under 840dp) stacks the header as in the design. The desktop layout follows
- * the desktop design instead ([DesktopNarration]). In a window too short for both, the waveform and
- * transport scroll with the verses.
+ * This is the mobile layout (under 840dp); the desktop layout is [DesktopNarration]. In a window
+ * too short for both, the waveform and transport scroll with the verses.
  */
 @Composable
 fun OratureNarrationContent(
@@ -392,7 +391,7 @@ fun OratureNarrationContent(
                         )
                     }
                 }
-                // Figma's 132dp waveform; a wide window that is tall enough gives it a third instead.
+                // A 132dp waveform; a wide window that is tall enough gives it a third instead.
                 if (!short) {
                     audio(if (wide) Modifier.fillMaxHeight(0.33f) else Modifier.height(132.dp))
                     HorizontalDivider(color = OratureColors.CardBorder)
@@ -418,7 +417,7 @@ fun OratureNarrationContent(
         }
     }
 
-    // Figma: Options-Bottom-Sheet (JVM: NarrationMenu).
+    // The options sheet (JVM: NarrationMenu).
     if (showOptions) {
         OratureSheet(onDismiss = { showOptions = false }) {
             OratureSheetTitle(stringResource(Res.string.options))
@@ -466,10 +465,9 @@ private fun importAllowed(state: NarrationStateType?) = state != NarrationStateT
     state != NarrationStateType.PLAYING
 
 /**
- * The narration page in the desktop design (Figma desktop: Narration 2.0): the book and chapter
- * selector with the chapter's actions — as buttons where there is room, in a menu otherwise; the
- * microphone row; the waveform edge to edge; one row with play controls, the record buttons and
- * undo / redo; then the verses as the desktop design lists them.
+ * The narration page in the desktop layout: the book and chapter selector with the chapter's
+ * actions — as buttons where there is room, in a menu otherwise; the microphone row; the waveform
+ * edge to edge; one row with play controls, the record buttons and undo / redo; then the verses.
  */
 @Composable
 private fun DesktopNarration(
@@ -489,7 +487,7 @@ private fun DesktopNarration(
 ) {
     Column(modifier = Modifier.fillMaxSize().background(OratureColors.Background)) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().background(OratureColors.Foreground)) {
-            // Room for the frame's three buttons beside the title and selector; a menu otherwise.
+            // Room for three buttons beside the title and selector; a menu otherwise.
             val roomy = maxWidth >= 1100.dp
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -518,7 +516,7 @@ private fun DesktopNarration(
                         )
                     }
                 }
-                // Restart Chapter has no place in the frame; it stays in the menu, with everything
+                // Restart Chapter is always in the menu, with everything
                 // else when there is no room for the buttons.
                 Box {
                     OratureIconButton(Icons.Rounded.MoreVert, stringResource(Res.string.options), { menuOpen = true })
@@ -570,7 +568,7 @@ private fun DesktopNarration(
     }
 }
 
-/** Figma desktop: an outlined header button with an icon and a label, as tall as the icon buttons. */
+/** An outlined header button with an icon and a label, as tall as the icon buttons. */
 @Composable
 private fun DesktopHeaderAction(icon: ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true) {
     val shape = RoundedCornerShape(12.dp)
@@ -592,7 +590,7 @@ private fun DesktopHeaderAction(icon: ImageVector, label: String, onClick: () ->
 }
 
 /**
- * Figma desktop: previous / play / next at the start, the record buttons in the middle — named
+ * Previous / play / next at the start, the record buttons in the middle — named
  * for the verse they act on — and Undo / Redo at the end.
  */
 @Composable

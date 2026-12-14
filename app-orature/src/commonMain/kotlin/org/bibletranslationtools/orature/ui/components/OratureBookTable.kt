@@ -77,10 +77,10 @@ enum class BookSortColumn { NAME, CODE, PROGRESS }
 private val TableShape = RoundedCornerShape(16.dp)
 
 /**
- * A project's books as the desktop design's table (Figma desktop: Home / Ideal): Book Name, Code,
- * Anthology and Progress over 88dp rows, each with a "⋮" opening [bookMenu]. Clicking Book Name,
- * Code or Progress sorts by it, again reverses, a third time returns to [books]' own order. The
- * Anthology header filters by testament. A narrow table drops Code, then Anthology.
+ * A project's books as a table: Book Name, Code, Anthology and Progress over 88dp rows, each with a
+ * "⋮" opening [bookMenu]. Clicking Book Name, Code or Progress sorts by it, again reverses, a third
+ * time returns to [books]' own order. The Anthology header filters by testament. A narrow table
+ * drops Code, then Anthology.
  *
  * Under the rows, how many books the filters hide ([hiddenCount]), with a link that clears them.
  */
@@ -92,7 +92,7 @@ fun OratureBookTable(
     onAnthologyChange: (Anthology?) -> Unit,
     onRemoveFilters: () -> Unit,
     onBookClick: (OratureBookUiModel) -> Unit,
-    /** The edition most of the project's books are on; a book on another shows its own (O1-Q2). */
+    /** The edition most of the project's books are on; a book on another shows its own. */
     groupEditionId: Int?,
     bookMenu: @Composable (book: OratureBookUiModel, expanded: Boolean, onDismiss: () -> Unit) -> Unit,
     modifier: Modifier = Modifier
@@ -122,7 +122,7 @@ fun OratureBookTable(
             .background(OratureColors.Foreground)
             .border(1.dp, OratureColors.CardBorder, TableShape)
     ) {
-        // Figma columns are 213dp at 1920; narrower tables get narrower columns, then fewer.
+        // 213dp columns on a wide table; narrower tables get narrower columns, then fewer.
         val full = maxWidth >= 1000.dp
         val columns = Columns(
             code = if (maxWidth >= 800.dp) (if (full) 213.dp else 120.dp) else null,
@@ -168,7 +168,7 @@ private fun HeaderRow(
     anthology: Anthology?,
     onAnthologyChange: (Anthology?) -> Unit
 ) {
-    // An arrow up only on the column sorted ascending; the rest show the design's arrow down.
+    // An arrow up only on the column sorted ascending; the rest show an arrow down.
     fun up(column: BookSortColumn) = sortColumn == column && ascending
     Row(modifier = Modifier.fillMaxWidth().background(OratureColors.Background)) {
         OratureTableHeaderCell(stringResource(Res.string.bookName), Modifier.weight(1f), Icons.Outlined.Book, up(BookSortColumn.NAME)) {
@@ -204,7 +204,7 @@ private fun HeaderRow(
     }
 }
 
-/** A column header of the desktop design's tables: label and sort arrow, optional icon first. */
+/** A column header of the desktop tables: label and sort arrow, optional icon first. */
 @Composable
 internal fun OratureTableHeaderCell(
     label: String,
@@ -281,7 +281,7 @@ private fun BookTableRow(
 @Composable
 private fun OratureTableCell(text: String, width: Dp) = OratureTableCell(text, Modifier.width(width))
 
-/** A plain cell of the desktop design's tables; [strong] for the row's name. */
+/** A plain cell of the desktop tables; [strong] for the row's name. */
 @Composable
 internal fun OratureTableCell(text: String, modifier: Modifier, strong: Boolean = false) {
     Text(
@@ -292,7 +292,7 @@ internal fun OratureTableCell(text: String, modifier: Modifier, strong: Boolean 
     )
 }
 
-/** Figma desktop: "40 Books Hidden — Remove some filters to see more books." */
+/** "40 Books Hidden" over "Remove some filters to see more books.", the first part a link. */
 @Composable
 private fun HiddenBooks(count: Int, onRemoveFilters: () -> Unit) {
     Column(

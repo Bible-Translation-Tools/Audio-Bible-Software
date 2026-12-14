@@ -71,9 +71,9 @@ internal fun dbFraction(level: Float): Float =
 private val DbTicks = listOf(-60, -48, -36, -24, -12, 0)
 
 /**
- * The desktop design's microphone row (Figma desktop: Narration / Input-Good, -Quiet, -Loud): the
- * label and how the level reads, the level on a -60..0 dB scale with a clip mark at its end, and the
- * playhead's time. Read every frame from [volumeProvider] and [positionProvider].
+ * The microphone row of the desktop narration page: the label and how the level reads, the level on
+ * a -60..0 dB scale with a clip mark at its end, and the playhead's time. Read every frame from
+ * [volumeProvider] and [positionProvider].
  */
 @Composable
 fun OratureMicrophoneLevel(
@@ -152,7 +152,7 @@ fun OratureMicrophoneLevel(
     }
 }
 
-/** "02 m 43 s 17 ms": digits large and fixed-width, units small. The last part is hundredths, two digits as in Figma. */
+/** "02 m 43 s 17 ms": digits large and fixed-width, units small; the last part is hundredths. */
 @Composable
 private fun timeText(ms: Int) = buildAnnotatedString {
     val digits = SpanStyle(fontSize = 22.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)

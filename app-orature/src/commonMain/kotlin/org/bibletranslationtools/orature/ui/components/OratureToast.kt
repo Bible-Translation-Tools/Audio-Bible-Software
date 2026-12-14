@@ -43,7 +43,7 @@ import org.bibletranslationtools.orature.resources.close
 import org.bibletranslationtools.orature.ui.OratureColors
 import org.jetbrains.compose.resources.stringResource
 
-/** What a toast reports: done (Figma desktop: Export Successful), a loss (Project Deleted), or news. */
+/** What a toast reports: done, a loss (Project Deleted), or news. */
 enum class ToastKind { INFO, SUCCESS, WARNING }
 
 /** A snackbar message with its [kind], drawn by [OratureToast]. */
@@ -66,9 +66,9 @@ suspend fun SnackbarHostState.showToast(
 private val ToastShape = RoundedCornerShape(16.dp)
 
 /**
- * A snackbar as the desktop design's toast (Figma desktop: Export Success, Project Deleted Toast):
- * a white card up to 800dp wide with a tinted block and icon for its kind, the message, the action
- * as an outlined button, and a close button. Plain snackbars show as [ToastKind.INFO].
+ * A snackbar as a toast: a white card up to 800dp wide with a tinted block and icon for its kind,
+ * the message, the action as an outlined button, and a close button. Plain snackbars show as
+ * [ToastKind.INFO].
  */
 @Composable
 fun OratureToast(data: SnackbarData) {

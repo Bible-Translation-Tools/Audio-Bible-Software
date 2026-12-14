@@ -225,7 +225,7 @@ private fun SourceMarkerNode(
             .fillMaxHeight()
     ) {
         if (onClick != null) {
-            // Figma (Add-Verse): a hairline, a small filled chip under the badges, and a pill handle.
+            // A hairline, a small filled chip under the badges, and a pill handle.
             Box(modifier = Modifier.align(Alignment.TopStart).width(1.dp).fillMaxHeight().background(OratureColors.RegularText80))
             Row(
                 modifier = Modifier
