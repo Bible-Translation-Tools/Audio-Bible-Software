@@ -18,17 +18,16 @@
  */
 package org.bibletranslationtools.otter.common.domain.project.exporter
 
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import java.io.File
 
 interface IProjectExporter {
-    fun export(
+    suspend fun export(
         outputDirectory: File,
         workbook: Workbook,
         callback: ProjectExporterCallback? = null,
         options: ExportOptions? = null
-    ): Single<ExportResult>
+    ): ExportResult
 
     suspend fun estimateExportSize(workbook: Workbook, chapterFilter: List<Int>): Long
 }

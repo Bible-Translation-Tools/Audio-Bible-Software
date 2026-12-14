@@ -1,8 +1,6 @@
 package org.bibletranslationtools.otter.common.io.utils
 
-import io.reactivex.Observable
-import io.reactivex.rxkotlin.toObservable
-import org.bibletranslationtools.otter.common.utils.mapNotNull
+import org.bibletranslationtools.otter.common.utils.UnhandledErrors
 import java.io.File
 import java.net.URI
 import java.nio.file.Files
@@ -19,41 +17,80 @@ internal fun File.jarUri() = toURI().run { URI("jar:" + scheme, path, null) }
 /** If this file's parent directories don't exist, create them. */
 internal fun Path.createParentDirectories() = parent?.let { Files.createDirectories(it) }
 
-/** Recursively copy a directory, possibly to another [java.nio.file.FileSystem], with per-file filter predicate. */
-internal fun Path.copyDirectoryTo(dest: Path, filter: (String) -> Boolean): Observable<String> {
-    val sourceRoot = toAbsolutePath()
-    val pairsOfFilesToCopy = Files.walk(sourceRoot)
-        .asSequence()
-        .toObservable()
-        .filter { Files.isRegularFile(it) }
-        .mapNotNull { fromFile ->
-            val relativePath = sourceRoot.relativize(fromFile).toString()
-            if (filter(relativePath)) {
-                val toFile = dest.resolve(relativePath)
-                fromFile to toFile
-            } else null
-        }
-        .cache()
+/**
+ * What [copyDirectoryTo] copied: the destination [paths], and the error that stopped the walk
+ * partway, if one did. The files found before it are copied either way.
+ */
+internal class DirectoryCopy(val paths: List<String>, val walkError: Exception?)
 
-    pairsOfFilesToCopy.forEach { (fromFile, toFile) ->
-        toFile.createParentDirectories()
-        Files.copy(fromFile, toFile, StandardCopyOption.REPLACE_EXISTING)
+/**
+ * Recursively copy a directory, possibly to another [java.nio.file.FileSystem], with per-file filter predicate.
+ *
+ * Keeps the outcomes of the Rx version this replaced until its callers can handle failures:
+ * - A walk that cannot start throws.
+ * - A failed copy stops the rest and goes to [UnhandledErrors], as the Rx forEach that copied sent
+ *   it to Rx's global handler; every path found is still returned.
+ * - A walk that fails partway goes to [UnhandledErrors] too (unless a copy already failed) and comes
+ *   back as [DirectoryCopy.walkError]: readers threw it, because their callers subscribed, and the
+ *   zip writer, whose callers never did, did not.
+ */
+internal fun Path.copyDirectoryTo(dest: Path, filter: (String) -> Boolean): DirectoryCopy {
+    val sourceRoot = toAbsolutePath()
+    val pairsOfFilesToCopy = mutableListOf<Pair<Path, Path>>()
+    val walkError = Files.walk(sourceRoot).use { files ->
+        try {
+            files.asSequence()
+                .filter { Files.isRegularFile(it) }
+                .mapNotNull { fromFile ->
+                    val relativePath = sourceRoot.relativize(fromFile).toString()
+                    if (filter(relativePath)) {
+                        val toFile = dest.resolve(relativePath)
+                        fromFile to toFile
+                    } else null
+                }
+                .forEach(pairsOfFilesToCopy::add)
+            null
+        } catch (e: Exception) {
+            e
+        }
     }
 
-    return pairsOfFilesToCopy.map { (_, toFile) -> toFile.toString() }
+    var copyFailed = false
+    try {
+        pairsOfFilesToCopy.forEach { (fromFile, toFile) ->
+            toFile.createParentDirectories()
+            Files.copy(fromFile, toFile, StandardCopyOption.REPLACE_EXISTING)
+        }
+    } catch (e: Exception) {
+        copyFailed = true
+        UnhandledErrors.report(e)
+    }
+    if (walkError != null && !copyFailed) {
+        UnhandledErrors.report(walkError)
+    }
+
+    return DirectoryCopy(pairsOfFilesToCopy.map { (_, toFile) -> toFile.toString() }, walkError)
 }
 
-/** Copy a File, possibly to another [java.nio.file.FileSystem] */
-internal fun Path.copyFileTo(dest: Path): Observable<String> {
+/**
+ * Copy a File, possibly to another [java.nio.file.FileSystem]. Returns the destination path.
+ *
+ * Keeps the outcome of the Rx forEach that copied: a failed copy goes to [UnhandledErrors], and the
+ * destination path is still returned.
+ */
+internal fun Path.copyFileTo(dest: Path): String {
     val sourceRoot = toAbsolutePath().parent
     val fromFile = this
     val relativePath = sourceRoot.relativize(fromFile).toString()
     val toFile = dest.resolve(relativePath)
     toFile.createParentDirectories()
-    val pairsOfFilesToCopy = Observable.just(Pair(fromFile, toFile)).cache()
-    pairsOfFilesToCopy.forEach { (fromFile, toFile) ->
+    try {
         toFile.createParentDirectories()
         Files.copy(fromFile, toFile, StandardCopyOption.REPLACE_EXISTING)
+    } catch (e: Throwable) {
+        // As Rx did, a fatal JVM error still propagates.
+        if (e is VirtualMachineError || e is ThreadDeath || e is LinkageError) throw e
+        UnhandledErrors.report(e)
     }
-    return pairsOfFilesToCopy.map { (_, toFile) -> toFile.toString() }
+    return toFile.toString()
 }

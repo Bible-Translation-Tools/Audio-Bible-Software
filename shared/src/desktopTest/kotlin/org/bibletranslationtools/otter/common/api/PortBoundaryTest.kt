@@ -87,6 +87,21 @@ class PortBoundaryTest {
     ) { it.startsWith("org.bibletranslationtools.otter.common.persistence") }
 
     /**
+     * Ports are declared with suspend functions and Flow, not RxJava: callers should not have to
+     * know how an implementation schedules its work, and the app is moving off RxJava. An
+     * implementation may still use Rx inside until it is rewritten.
+     */
+    @Test
+    fun `ports do not depend on RxJava`() = assertNoImportMatching(
+        forbidden = "RxJava",
+        rationale = "declare ports with suspend functions and Flow; Rx stays inside implementations."
+    ) {
+        it.startsWith("io.reactivex") ||
+            it.startsWith("kotlinx.coroutines.rx2") ||
+            it.startsWith("com.jakewharton.rxrelay2")
+    }
+
+    /**
      * The inner layers must not depend on a UI framework.
      *
      * `initialization/` and `domain/project/` used to read the bundled GL zips, langnames

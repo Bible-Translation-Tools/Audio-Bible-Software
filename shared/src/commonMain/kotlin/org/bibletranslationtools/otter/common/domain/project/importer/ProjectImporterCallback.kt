@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.domain.project.importer
 
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
 
@@ -33,7 +32,7 @@ interface ProjectImporterCallback {
      *
      * @return the user's input
      */
-    fun onRequestUserInput(): Single<ImportOptions>
+    suspend fun onRequestUserInput(): ImportOptions
     /**
      * Requests for user input with the parameter provided.
      *
@@ -41,7 +40,7 @@ interface ProjectImporterCallback {
      * @return the user's selection
      * @see ProjectImporterCallback.onRequestUserInput
      */
-    fun onRequestUserInput(parameter: ImportCallbackParameter): Single<ImportOptions>
+    suspend fun onRequestUserInput(parameter: ImportCallbackParameter): ImportOptions
 
     /**
      * Sends progress status information to the listeners/handlers of this callback.

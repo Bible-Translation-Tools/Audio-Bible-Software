@@ -46,6 +46,17 @@ subprojects {
     }
 }
 
+// ── Test JVMs ──────────────────────────────────────────────────────────────
+// Gradle's default is one test JVM per task with a 512 MB heap. Split each task's test classes
+// across several JVMs instead. Tests that touch disk each make their own temp directory, so
+// separate JVMs do not collide.
+subprojects {
+    tasks.withType<Test>().configureEach {
+        maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+        maxHeapSize = "1g"
+    }
+}
+
 // ── Static analysis (detekt) ───────────────────────────────────────────────
 // Opt-in: only the rules switched on in config/detekt/detekt.yml run. Each module keeps
 // a detekt-baseline.xml of existing findings to burn down; the build fails only on new ones.

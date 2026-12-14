@@ -67,7 +67,7 @@ class InitializeTranslations(
     }
 
     private suspend fun fetchProjects(): List<Workbook> =
-        runCatching { workbookRepository.getProjectsSuspend() }
+        runCatching { workbookRepository.getProjects() }
             .onFailure { log.error("Error in loading projects", it) }
             .getOrThrow()
 
@@ -77,7 +77,7 @@ class InitializeTranslations(
             workBook.target.language,
             LocalDateTime.now()
         )
-        runCatching { languageRepository.insertTranslationSuspend(translation) }
+        runCatching { languageRepository.insertTranslation(translation) }
             .onFailure { log.error("Error in inserting translation", it) }
     }
 }

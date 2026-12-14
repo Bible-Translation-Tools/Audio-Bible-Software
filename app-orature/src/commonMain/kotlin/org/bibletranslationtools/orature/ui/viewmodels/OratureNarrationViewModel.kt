@@ -5,7 +5,6 @@ import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeBookEdition
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.reactivex.disposables.Disposable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.audio.DEFAULT_SAMPLE_RATE
 import org.bibletranslationtools.otter.common.device.AudioFileReader
@@ -245,7 +243,7 @@ class OratureNarrationViewModel(
     // ---- narration domain (rebuilt per active chapter) ----------------------------------
     private var narration: Narration? = null
     private var stateMachine: TeleprompterStateMachine? = null
-    private var activeVersesDisposable: Disposable? = null
+    private var activeVersesJob: Job? = null
     // Source scripture text for the teleprompter: by verse label (verses) and by marker index (titles).
     private var verseTextByLabel: Map<String, String> = emptyMap()
     private var sourceTextByIndex: List<String> = emptyList()
@@ -529,8 +527,8 @@ class OratureNarrationViewModel(
         waveformFront = FloatArray(NARRATION_WAVEFORM_WIDTH * 2)
         volumeLevel = 0f
         _isRecordingActive.value = false
-        activeVersesDisposable?.dispose()
-        activeVersesDisposable = null
+        activeVersesJob?.cancel()
+        activeVersesJob = null
         narration?.close()
         narration = null
         stateMachine = null
@@ -550,7 +548,7 @@ class OratureNarrationViewModel(
             val workbook = workbookDataStore.workbook
             val prepared = withContext(ioDispatcher) {
                 val n = narrationFactory.create(workbook, chapter, viewModelScope)
-                n.initialize().await()
+                n.initialize()
                 // Teleprompter text comes from the SOURCE scripture (the target project has no
                 // text yet) — LoadChapterSourceText matches the source book's chapter by sort.
                 // Missing source text is not fatal: the teleprompter renders empty. It used to be
@@ -646,15 +644,16 @@ class OratureNarrationViewModel(
 
             // The domain re-emits active verses after a record/finalize; refresh markers + verses
             // (the record transitions already advanced the state machine).
-            activeVersesDisposable = prepared.narration.onActiveVersesUpdated
-                .subscribe({
+            activeVersesJob = launchLogged {
+                prepared.narration.onActiveVersesUpdated.collect {
                     launchLogged {
                         refreshVerses(); updateMarkers(); syncChapterTake()
                         // The chapter audio changed (new/re-recorded/edited verse) — rebuild the
                         // frame-stable playback cache so the next play reflects it.
                         buildChapterPeakCache()
                     }
-                }, { })
+                }
+            }
 
             _uiState.value = _uiState.value.copy(actionsEnabled = true)
             refreshVerses()
@@ -1023,7 +1022,7 @@ class OratureNarrationViewModel(
         val n = narration ?: return
         launchLogged {
             try {
-                withContext(ioDispatcher) { n.onEditVerse(index, file).blockingAwait() }
+                withContext(ioDispatcher) { n.onEditVerse(index, file) }
                 refreshVerses()
                 resetNarratableList()
             } catch (e: CancellationException) {
@@ -1106,7 +1105,9 @@ class OratureNarrationViewModel(
      *  (JVM: onChapterReturnFromPlugin → loadFromSelectedChapterFile). */
     private suspend fun reloadAfterMarkerEdit() {
         val n = narration ?: return
-        withContext(ioDispatcher) { runCatching { n.loadFromSelectedChapterFile().blockingAwait() } }
+        withContext(ioDispatcher) {
+            runCatching { n.loadFromSelectedChapterFile() }.onFailure { if (it is CancellationException) throw it }
+        }
         refreshVerses()
         resetNarratableList()
     }
@@ -1129,7 +1130,9 @@ class OratureNarrationViewModel(
                 beginPluginOpen()
                 org.bibletranslationtools.orature.plugins.launchPlugin(plugin, take.file, narrationPluginParams(0))
                 endPluginOpen()
-                withContext(ioDispatcher) { runCatching { n.loadFromSelectedChapterFile().blockingAwait() } }
+                withContext(ioDispatcher) {
+                    runCatching { n.loadFromSelectedChapterFile() }.onFailure { if (it is CancellationException) throw it }
+                }
                 refreshVerses()
                 resetNarratableList()
             } catch (e: CancellationException) {
@@ -1159,7 +1162,7 @@ class OratureNarrationViewModel(
         val n = narration ?: return
         launchLogged {
             try {
-                withContext(ioDispatcher) { n.importChapterAudioFile(java.io.File(path)).blockingAwait() }
+                withContext(ioDispatcher) { n.importChapterAudioFile(java.io.File(path)) }
                 refreshVerses()
                 resetNarratableList()
             } catch (e: CancellationException) {
@@ -1185,7 +1188,7 @@ class OratureNarrationViewModel(
                 beginPluginOpen()
                 org.bibletranslationtools.orature.plugins.launchPlugin(plugin, file, narrationPluginParams(index))
                 endPluginOpen()
-                withContext(ioDispatcher) { n.onEditVerse(index, file).blockingAwait() }
+                withContext(ioDispatcher) { n.onEditVerse(index, file) }
                 refreshVerses()
                 resetNarratableList()
             } catch (e: CancellationException) {
@@ -1474,7 +1477,7 @@ class OratureNarrationViewModel(
         playerEventsJob?.cancel()
         _audioScene.value?.close()
         runCatching { sceneReader?.release() }
-        activeVersesDisposable?.dispose()
+        activeVersesJob?.cancel()
         narration?.close()
         super.onCleared()
     }

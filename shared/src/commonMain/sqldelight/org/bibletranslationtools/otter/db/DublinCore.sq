@@ -98,6 +98,17 @@ SELECT DISTINCT dublin_core_entity.* FROM resource_link
 JOIN dublin_core_entity ON dublin_core_entity.id = resource_link.dublin_core_fk
 WHERE resource_link.content_fk = :contentId;
 
+-- ResourceRepository.getResourceMetadata(contentIds): which metadata rows link to each of many contents,
+-- in one query (the rows themselves come from fetchByIds). resourceMetadataByContent walks
+-- idx_resource_link_content, so each content's rows come in resource_link order; this orders by the
+-- same. Duplicates are dropped by the caller, keeping the first, as that query's DISTINCT does. The
+-- join keeps only links whose metadata row exists, as that query's join does.
+resourceMetadataIdsByContents:
+SELECT resource_link.content_fk, resource_link.dublin_core_fk FROM resource_link
+JOIN dublin_core_entity ON dublin_core_entity.id = resource_link.dublin_core_fk
+WHERE resource_link.content_fk IN :contentIds
+ORDER BY resource_link.content_fk, resource_link.id;
+
 -- ResourceRepository.getResourceMetadata(collection): distinct metadata rows linked via resource_link.collection_fk.
 resourceMetadataByCollection:
 SELECT DISTINCT dublin_core_entity.* FROM resource_link

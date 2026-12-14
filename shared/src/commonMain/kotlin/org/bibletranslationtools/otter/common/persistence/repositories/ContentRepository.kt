@@ -19,14 +19,14 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
-import com.jakewharton.rxrelay2.BehaviorRelay
-import io.reactivex.Completable
-import io.reactivex.Observable
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.rx2.asFlow
-import kotlinx.coroutines.rx2.await
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Content
@@ -46,7 +46,14 @@ class ContentRepository(
 ) : IContentRepository {
     private val logger = LoggerFactory.getLogger(ContentRepository::class.java)
 
-    private val activeConnections = mutableMapOf<Collection, BehaviorRelay<List<Content>>>()
+    /**
+     * The persistent connections, by chapter. Each replays its latest list and emits every update,
+     * equal or not, and has nothing until its first load, as the BehaviorRelay it replaces did.
+     */
+    private val activeConnections = mutableMapOf<Collection, MutableSharedFlow<List<Content>>>()
+
+    /** Where a connection's first load runs: nothing waits for it, as nothing waited for its subscribe(). */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val contentDao = database.contentDao
     private val takeDao = database.takeDao
@@ -57,134 +64,119 @@ class ContentRepository(
     private val takeMapper: TakeMapper = TakeMapper(database.checkingStatusDao)
     private val markerMapper: MarkerMapper = MarkerMapper()
 
-    override fun getByCollection(collection: Collection): Single<List<Content>> {
-        return Single
-            .fromCallable {
-                contentDao
-                    .fetchByCollectionId(collection.id)
-                    .map(this::buildContent)
-                    .filter { !it.bridged }
-            }
-            .doOnError { e ->
-                logger.error("Error in getByCollection for collection: $collection", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
+    override suspend fun getByCollection(collection: Collection): List<Content> =
+        logger.loggedRead({ getByCollectionError(collection) }) { loadByCollection(collection) }
 
-    override fun getByCollectionWithPersistentConnection(collection: Collection): Observable<List<Content>> {
+    private fun loadByCollection(collection: Collection): List<Content> =
+        contentDao
+            .fetchByCollectionId(collection.id)
+            .map(this::buildContent)
+            .filter { !it.bridged }
+
+    private fun getByCollectionError(collection: Collection) = "Error in getByCollection for collection: $collection"
+
+    override fun getByCollectionFlow(collection: Collection): Flow<List<Content>> {
         activeConnections.getOrDefault(collection, null)?.let { return it }
 
-        val connection = BehaviorRelay.create<List<Content>>()
+        val connection = connection()
         activeConnections[collection] = connection
-        getByCollection(collection)
-            .map {
-                connection.accept(it)
+        // A failed load is logged, and leaves the connection empty.
+        background.launch {
+            try {
+                connection.tryEmit(loadByCollection(collection))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logger.error(getByCollectionError(collection), e)
             }
-            .subscribeOn(Schedulers.io())
-            .subscribe()
+        }
 
         return connection
     }
 
-    override fun getCollectionMetaContent(collection: Collection): Single<Content> {
-        return Single
-            .fromCallable {
-                contentDao
-                    .fetchByCollectionIdAndType(collection.id, ContentType.META)
-                    .map(this::buildContent)
-                    .minByOrNull { it.start }
-                    ?: throw IllegalStateException("Missing meta info for chapter.")
-            }
-            .doOnError { e ->
-                logger.error("Error in getByCollectionMetaContent for collection: $collection", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
+    /** Keeps only the latest list for a slow collector, so an update never waits on one. */
+    private fun connection() = MutableSharedFlow<List<Content>>(
+        replay = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
 
-    override fun getSources(content: Content): Single<List<Content>> {
-        return Single
-            .fromCallable {
-                contentDao
-                    .fetchSources(contentMapper.mapToEntity(content))
-                    .map(this::buildContent)
-            }
-            .doOnError { e ->
-                logger.error("Error in getSources for content: $content", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
+    /** The connection's current list, as BehaviorRelay.value gave it: null before the first load. */
+    private val MutableSharedFlow<List<Content>>.current: List<Content>?
+        get() = replayCache.lastOrNull()
 
-    override fun updateSources(content: Content, sourceContents: List<Content>): Completable {
-        return Completable
-            .fromAction {
+    override suspend fun getCollectionMetaContent(collection: Collection): Content =
+        logger.loggedRead({ "Error in getByCollectionMetaContent for collection: $collection" }) {
+            contentDao
+                .fetchByCollectionIdAndType(collection.id, ContentType.META)
+                .map(this::buildContent)
+                .minByOrNull { it.start }
+                ?: throw IllegalStateException("Missing meta info for chapter.")
+        }
+
+    override suspend fun getSources(content: Content): List<Content> =
+        logger.loggedRead({ "Error in getSources for content: $content" }) {
+            contentDao
+                .fetchSources(contentMapper.mapToEntity(content))
+                .map(this::buildContent)
+        }
+
+    override suspend fun updateSources(content: Content, sourceContents: List<Content>) =
+        try {
+            databaseWriter.write {
                 contentDao.updateSources(
                     contentMapper.mapToEntity(content),
                     sourceContents.map { contentMapper.mapToEntity(it) }
                 )
             }
-            .doOnError { e ->
-                logger.error("Error in updateSources for content: $content")
-                logger.error("Source Content, Begin:")
-                sourceContents.forEach {
-                    logger.error("$it")
-                }
-                logger.error("End source content", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error("Error in updateSources for content: $content")
+            logger.error("Source Content, Begin:")
+            sourceContents.forEach {
+                logger.error("$it")
             }
-            .subscribeOn(databaseWriter.scheduler)
-    }
+            logger.error("End source content", e)
+            throw e
+        }
 
-    override fun deleteForCollection(
-        chapterCollection: Collection,
-        typeFilter: ContentType?
-    ): Completable {
+    // Not logged, as before.
+    override suspend fun deleteForCollection(chapterCollection: Collection, typeFilter: ContentType?) {
         val typeId = typeFilter?.let {
             contentTypeDao.fetchId(typeFilter)
         }
 
         activeConnections.getOrDefault(chapterCollection, null)
-            ?.let { it.value?.forEach { chunk -> chunk.draftNumber = -1 } }
+            ?.let { it.current?.forEach { chunk -> chunk.draftNumber = -1 } }
 
-        return Completable.fromCallable {
+        databaseWriter.write {
             contentDao.deleteForCollection(
                 collectionMapper.mapToEntity(chapterCollection),
                 typeId
             )
-        }.subscribeOn(databaseWriter.scheduler)
+        }
     }
 
-    override fun delete(obj: Content): Completable {
-        return Completable
-            .fromAction {
-                contentDao.delete(contentMapper.mapToEntity(obj))
+    override suspend fun delete(obj: Content) =
+        databaseWriter.loggedWrite(logger, { "Error in delete for content: $obj" }) {
+            contentDao.delete(contentMapper.mapToEntity(obj))
+        }
+
+    override suspend fun getAll(): List<Content> = logger.loggedRead({ "Error in getAll" }) {
+        contentDao
+            .fetchAll()
+            .map(this::buildContent)
+            .filter {
+                if (it.bridged) {
+                    logger.info("Ignoring bridged content: ${it}")
+                }
+                !it.bridged
             }
-            .doOnError { e ->
-                logger.error("Error in delete for content: $obj", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
     }
 
-    override fun getAll(): Single<List<Content>> {
-        return Single
-            .fromCallable {
-                contentDao
-                    .fetchAll()
-                    .map(this::buildContent)
-                    .filter {
-                        if (it.bridged) {
-                            logger.info("Ignoring bridged content: ${it}")
-                        }
-                        !it.bridged
-                    }
-            }
-            .doOnError { e ->
-                logger.error("Error in getAll", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
-
-    override fun insertForCollection(contentList: List<Content>, collection: Collection): Single<List<Content>> {
-        return Single
-            .fromCallable {
+    override suspend fun insertForCollection(contentList: List<Content>, collection: Collection): List<Content> {
+        val contentsAfterInsertion =
+            databaseWriter.loggedWrite(logger, { "Error in insertForCollection for collection: $collection" }) {
                 contentList.forEach { content ->
                     val id = contentDao.insert(
                         contentMapper
@@ -193,16 +185,18 @@ class ContentRepository(
                     )
                     content.id = id
                 }
-                val contentsAfterInsertion = getByCollection(collection).blockingGet()
-                activeConnections.getOrDefault(collection, null)
-                    ?.accept(contentsAfterInsertion)
+                // Read back in the same transaction. Logged as a read too, as before.
+                try {
+                    loadByCollection(collection)
+                } catch (e: Throwable) {
+                    logger.error(getByCollectionError(collection), e)
+                    throw e
+                }
+            }
+        activeConnections.getOrDefault(collection, null)
+            ?.tryEmit(contentsAfterInsertion)
 
-                contentsAfterInsertion
-            }
-            .doOnError { e ->
-                logger.error("Error in insertForCollection for collection: $collection", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
+        return contentsAfterInsertion
     }
 
     /**
@@ -211,52 +205,36 @@ class ContentRepository(
      * [ContentDao.updateAll] deliberately does not write `collection_fk` (unlike [ContentDao.update],
      * which does, and which is why [update] re-reads the existing row before mapping).
      */
-    override fun updateAll(content: List<Content>): Completable {
-        return Completable
-            .fromAction {
-                val entities = content.map { obj ->
-                    contentMapper.mapToEntity(obj)
-                }
-                contentDao.updateAll(entities)
+    override suspend fun updateAll(content: List<Content>) =
+        databaseWriter.loggedWrite(logger, { "Error in updateAll for ${content.size} content row(s)" }) {
+            val entities = content.map { obj ->
+                contentMapper.mapToEntity(obj)
             }
-            .doOnError { e ->
-                logger.error("Error in updateAll for ${content.size} content row(s)", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
-    }
+            contentDao.updateAll(entities)
+        }
 
-    override fun linkDerivedToSource(
-        derivedContents: List<Content>,
-        sourceContents: List<Content>
-    ): Completable {
-        return Completable
-            .fromAction {
-                derivedContents.forEach { derived ->
-                    sourceContents.forEach { source ->
-                        if (derived.labelKey == source.labelKey && derived.type == source.type) {
-                            contentDao.linkDerivative(derived.id, source.id)
-                        }
+    // Not logged, as before.
+    override suspend fun linkDerivedToSource(derivedContents: List<Content>, sourceContents: List<Content>) =
+        databaseWriter.write {
+            derivedContents.forEach { derived ->
+                sourceContents.forEach { source ->
+                    if (derived.labelKey == source.labelKey && derived.type == source.type) {
+                        contentDao.linkDerivative(derived.id, source.id)
                     }
                 }
             }
-            .subscribeOn(databaseWriter.scheduler)
-    }
+        }
 
-    override fun update(obj: Content): Completable {
-        return Completable
-            .fromAction {
-                val existing = contentDao.fetchById(obj.id)
-                val entity = contentMapper.mapToEntity(obj)
-                // Make sure we don't overwrite the collection relationship
-                entity.collectionFk = existing.collectionFk
-                contentDao.update(entity)
-
-                updateConnection(obj, entity.collectionFk)
-            }
-            .doOnError { e ->
-                logger.error("Error in update for content: $obj", e)
-            }
-            .subscribeOn(databaseWriter.scheduler)
+    override suspend fun update(obj: Content) {
+        val collectionFk = databaseWriter.loggedWrite(logger, { "Error in update for content: $obj" }) {
+            val existing = contentDao.fetchById(obj.id)
+            val entity = contentMapper.mapToEntity(obj)
+            // Make sure we don't overwrite the collection relationship
+            entity.collectionFk = existing.collectionFk
+            contentDao.update(entity)
+            entity.collectionFk
+        }
+        updateConnection(obj, collectionFk)
     }
 
     /**
@@ -270,7 +248,7 @@ class ContentRepository(
     ) {
         activeConnections.keys.find { it.id == collectionId }?.let { collection ->
             activeConnections[collection]?.let { connection ->
-                connection.value?.find {
+                connection.current?.find {
                     it.id == newContent.id
                 }?.let { contentInRelay ->
                     contentInRelay.apply {
@@ -289,37 +267,6 @@ class ContentRepository(
             }
         }
     }
-
-    override suspend fun getAllSuspend(): List<Content> = getAll().await()
-    override suspend fun updateSuspend(obj: Content) = update(obj).await()
-    override suspend fun deleteSuspend(obj: Content) = delete(obj).await()
-
-    override suspend fun insertForCollectionSuspend(contentList: List<Content>, collection: Collection): List<Content> =
-        insertForCollection(contentList, collection).await()
-
-    override suspend fun getByCollectionSuspend(collection: Collection): List<Content> =
-        getByCollection(collection).await()
-
-    override fun getByCollectionFlow(collection: Collection): Flow<List<Content>> =
-        getByCollectionWithPersistentConnection(collection).asFlow()
-
-    override suspend fun getCollectionMetaContentSuspend(collection: Collection): Content =
-        getCollectionMetaContent(collection).await()
-
-    override suspend fun getSourcesSuspend(content: Content): List<Content> =
-        getSources(content).await()
-
-    override suspend fun updateSourcesSuspend(content: Content, sourceContents: List<Content>) =
-        updateSources(content, sourceContents).await()
-
-    override suspend fun deleteForCollectionSuspend(chapterCollection: Collection, typeFilter: ContentType?) =
-        deleteForCollection(chapterCollection, typeFilter).await()
-
-    override suspend fun linkDerivedToSourceSuspend(derivedContents: List<Content>, sourceContents: List<Content>) =
-        linkDerivedToSource(derivedContents, sourceContents).await()
-
-    override suspend fun updateAllSuspend(content: List<Content>) =
-        updateAll(content).await()
 
     private fun buildContent(entity: ContentEntity): Content {
         // No fetchSources() here. It ran TWO queries per content row — one over CONTENT_DERIVATIVE

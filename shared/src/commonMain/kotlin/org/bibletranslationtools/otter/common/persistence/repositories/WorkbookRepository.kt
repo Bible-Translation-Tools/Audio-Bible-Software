@@ -18,15 +18,13 @@
  */
 package org.bibletranslationtools.otter.common.persistence.repositories
 
-import io.reactivex.Maybe
-import io.reactivex.Observable
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.rx2.awaitSingleOrNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.data.primitives.Collection
@@ -104,6 +102,9 @@ class WorkbookRepository(
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
+    /** Where [ensureTranslation] runs: nothing waits for it, as nothing waited for its subscribe(). */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** The open workbooks, by source and target book collection ids: one live copy per project. */
     private val open = ConcurrentHashMap<Pair<Int, Int>, Workbook>()
 
@@ -156,18 +157,24 @@ class WorkbookRepository(
     /**
      * Creates the source-to-target translation row if it is missing, in the background, as main's
      * workbook did on open. Startup and project creation normally make it; this repairs a project
-     * opened without one.
+     * opened without one. Nothing waits for it, and a failure is only logged.
      */
     private fun ensureTranslation(source: Language, target: Language) {
-        db.getTranslation(source, target)
-            .map { it.id }
-            .onErrorResumeNext {
-                db.insertTranslation(Translation(source = source, target = target, modifiedTs = LocalDateTime.now()))
-            }
-            .subscribeOn(Schedulers.io())
-            .subscribe({}, { e ->
+        background.launch {
+            try {
+                try {
+                    db.getTranslation(source, target)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    db.insertTranslation(Translation(source = source, target = target, modifiedTs = LocalDateTime.now()))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
                 logger.error("Error ensuring the translation, source: $source, target: $target", e)
-            })
+            }
+        }
     }
 
     override suspend fun closeWorkbook(workbook: Workbook) = withContext(NonCancellable) {
@@ -183,60 +190,47 @@ class WorkbookRepository(
         open.filterKeys { (_, target) -> target == projectBookId }.values.forEach { closeWorkbook(it) }
     }
 
-    override fun getSoftDeletedTakes(book: Book): Single<List<ModelTake>> {
+    override suspend fun getSoftDeletedTakes(book: Book): List<ModelTake> {
         return db.getSoftDeletedTakes(book.resourceMetadata, book.slug)
     }
 
-    override fun getProjects(): Single<List<Workbook>> {
-        return db.getDerivedProjects()
-            .map { projects ->
-                projects.filter {
-                    it.resourceContainer?.type == ContainerType.Book
-                }
-            }
-            .flattenAsObservable { it }
-            .flatMapMaybe(::getWorkbook)
-            .toList()
+    override suspend fun getProjects(): List<Workbook> {
+        val projects = db.getDerivedProjects()
+            .filter { it.resourceContainer?.type == ContainerType.Book }
+        return workbooksFor(projects)
     }
 
-    override fun getProjects(translation: Translation): Single<List<Workbook>> {
-        return db.getDerivedProjects()
-            .map { projects ->
-                projects
-                    .filter { it.resourceContainer?.type == ContainerType.Book }
-                    .filter { it.resourceContainer?.language == translation.target }
-                    .filter {
-                        val sourceProject = db.getSourceProject(it).blockingGet()
-                        sourceProject.resourceContainer?.language == translation.source
-                    }
-            }
-            .flattenAsObservable { it }
-            .flatMapMaybe(::getWorkbook)
-            .toList()
+    /**
+     * A project whose source can't be found fails the whole call with a NullPointerException, as
+     * it did when the Rx version read a missing source as null.
+     */
+    override suspend fun getProjects(translation: Translation): List<Workbook> {
+        val projects = db.getDerivedProjects()
+            .filter { it.resourceContainer?.type == ContainerType.Book }
+            .filter { it.resourceContainer?.language == translation.target }
+            .filter { db.getSourceProject(it)!!.resourceContainer?.language == translation.source }
+        return workbooksFor(projects)
     }
 
-    override fun getWorkbook(project: Collection): Maybe<Workbook> {
-        return db.getSourceProject(project)
-            .map { sourceProject ->
-                get(sourceProject, project)
-            }
+    /**
+     * The workbooks for [projects], opened at the same time, as flatMapMaybe did; a project
+     * without a source is left out. They come back in [projects]' order, where Rx gave them in the
+     * order they finished.
+     */
+    private suspend fun workbooksFor(projects: List<Collection>): List<Workbook> = withContext(Dispatchers.IO) {
+        projects
+            .map { async { workbookFor(it) } }
+            .awaitAll()
+            .filterNotNull()
     }
 
-    override suspend fun getSoftDeletedTakesSuspend(book: Book): List<ModelTake> {
-        return getSoftDeletedTakes(book).await()
+    override suspend fun getWorkbook(project: Collection): Workbook? = withContext(Dispatchers.IO) {
+        workbookFor(project)
     }
 
-    override suspend fun getProjectsSuspend(): List<Workbook> {
-        return getProjects().await()
-    }
-
-    override suspend fun getProjectsSuspend(translation: Translation): List<Workbook> {
-        return getProjects(translation).await()
-    }
-
-    override suspend fun getWorkbookSuspend(project: Collection): Workbook? {
-        return getWorkbook(project).awaitSingleOrNull()
-    }
+    /** Opening a workbook runs blocking queries; callers run this on the io dispatcher. */
+    private suspend fun workbookFor(project: Collection): Workbook? =
+        db.getSourceProject(project)?.let { sourceProject -> get(sourceProject, project) }
 
     private fun book(bookCollection: Collection, writer: WorkbookWriter): Book {
         val resourceMetadata = bookCollection.resourceContainer
@@ -259,14 +253,14 @@ class WorkbookRepository(
     /** Builds the chapters concurrently, in order, as main's concatMapEager did. */
     private suspend fun constructBookChapters(bookCollection: Collection, writer: WorkbookWriter): List<Chapter> {
         return withContext(Dispatchers.IO) {
-            db.getChildren(bookCollection).await()
+            db.getChildren(bookCollection)
                 .map { async { constructChapter(it, writer) } }
                 .awaitAll()
         }
     }
 
     private suspend fun constructChapter(chapterCollection: Collection, writer: WorkbookWriter): Chapter {
-        val metaContent = db.getCollectionMetaContent(chapterCollection).await()
+        val metaContent = db.getCollectionMetaContent(chapterCollection)
         val chapterId = ChapterId(chapterCollection.id)
         // The chapter's active chunk layout, as last loaded or saved; null while it has only one. It
         // changes inside the writer, so a chunk's change checks its layout against what is saved.
@@ -299,8 +293,8 @@ class WorkbookRepository(
      * [chapterId]'s chunks. A text chunk is retired once [activeDraft] is another layout than its own,
      * or once [chunkChanges] has counted a change since it was built and the chunks were rebuilt:
      * its audio then refuses every change rather than write to a layout nobody sees, or beside the
-     * chunk's newer copy. Runs on [Dispatchers.IO] as a whole: each chunk's resource lookup is a
-     * blocking query.
+     * chunk's newer copy. Runs on [Dispatchers.IO] as a whole: the chunks' resource lookup is a
+     * blocking query, made once for the whole chapter rather than once per chunk.
      */
     private suspend fun constructChunks(
         chapterId: ChapterId,
@@ -311,6 +305,7 @@ class WorkbookRepository(
         val built = chunkChanges.get()
         val layout = store.loadChunks(chapterId)
         activeDraft.set(layout.draft)
+        val metadataByChunk = db.getResourceMetadata(layout.chunks.map { contentStub(it.id.contentRaw) })
         layout.chunks.map { record ->
             val retired = {
                 val active = activeDraft.get()
@@ -321,7 +316,7 @@ class WorkbookRepository(
                 sort = record.sort,
                 label = record.label,
                 audio = AssociatedAudio(record.id, record.audio, store, writer) { if (retired()) RejectReason.RETIRED else null },
-                resources = constructResourceGroups(record.id, writer),
+                resources = constructResourceGroups(record.id, metadataByChunk.getValue(record.id.contentRaw), writer),
                 textItem = record.textItem,
                 start = record.start,
                 end = record.end,
@@ -374,11 +369,12 @@ class WorkbookRepository(
 
     private fun constructResourceGroups(
         chunk: ChunkId,
+        resourceMetadataList: List<ResourceMetadata>,
         writer: WorkbookWriter
     ): List<ResourceGroup> {
         val content = contentStub(chunk.contentRaw)
         return constructResourceGroups(
-            resourceMetadataList = db.getResourceMetadata(content),
+            resourceMetadataList = resourceMetadataList,
             getResourceContents = { db.getResources(content, it) },
             writer = writer
         )
@@ -395,13 +391,13 @@ class WorkbookRepository(
 
     private fun constructResourceGroups(
         resourceMetadataList: List<ResourceMetadata>,
-        getResourceContents: (ResourceMetadata) -> Observable<Content>,
+        getResourceContents: suspend (ResourceMetadata) -> List<Content>,
         writer: WorkbookWriter
     ): List<ResourceGroup> {
         return resourceMetadataList.map {
             ResourceGroup(it) {
                 withContext(Dispatchers.IO) {
-                    getResourceContents(it).toList().await()
+                    getResourceContents(it)
                         .contentsToResources(it.identifier, writer)
                 }
             }

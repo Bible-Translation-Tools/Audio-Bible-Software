@@ -18,10 +18,12 @@
  */
 package org.bibletranslationtools.otter.common.domain.plugins
 
-import io.reactivex.Completable
 import java.io.File
 
+/**
+ * Not called by either app today; kept for the screens still being ported.
+ */
 interface IAudioPluginRegistrar {
-    fun import(pluginFile: File): Completable
-    fun importAll(pluginDir: File): Completable
+    suspend fun import(pluginFile: File)
+    suspend fun importAll(pluginDir: File)
 }

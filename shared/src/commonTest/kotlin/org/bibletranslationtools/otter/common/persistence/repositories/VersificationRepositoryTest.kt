@@ -1,7 +1,6 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import io.mockk.*
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.persistence.database.dao.DaoProvider
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
@@ -21,8 +20,6 @@ class VersificationRepositoryTest {
 
     @BeforeTest
     fun setup() {
-        mockkStatic(Schedulers::class)
-        every { Schedulers.io() } returns Schedulers.trampoline()
 
         every { db.versificationDao } returns versificationDao
         
@@ -36,7 +33,7 @@ class VersificationRepositoryTest {
         
         every { versificationDao.upsert(slug, any<String>()) } just Runs
         
-        repository.insertVersificationSuspend(slug, path)
+        repository.insertVersification(slug, path)
         verify { versificationDao.upsert(slug, any<String>()) }
     }
 }

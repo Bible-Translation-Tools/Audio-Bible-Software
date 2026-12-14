@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
@@ -327,7 +326,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
                     }
 
                     override fun onError(project: OratureCollection) {
-                        // Surfaced via the export Single's error path below.
+                        // Surfaced through the export's result below.
                     }
                 }
 
@@ -336,7 +335,6 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
 
                 val result = exporter
                     .export(tempDir, workbook, callback, exportOptions)
-                    .await()
 
                 if (result != ExportResult.SUCCESS) {
                     // The Orature exporters swallow the underlying cause
@@ -430,7 +428,7 @@ class ExportProjectViewModel : ViewModel(), KoinComponent {
      * `project_mode.json` (the original failure: BackupProjectExporter.copyProjectModeFile
      * threw FileNotFoundException at 99%).
      */
-    private fun ensureProjectInitialized(workbook: Workbook, mode: ProjectMode) {
+    private suspend fun ensureProjectInitialized(workbook: Workbook, mode: ProjectMode) {
         val accessor = workbook.projectFilesAccessor
 
         // 1. The resource container in the project dir (isInitialized precondition).

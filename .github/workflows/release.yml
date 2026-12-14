@@ -259,7 +259,11 @@ jobs:
           distribution: ${{ env.JAVA_DISTRIBUTION }}
           java-version: ${{ env.JAVA_VERSION }}
       - uses: gradle/actions/setup-gradle@v4
+      # Not the default packages ("tools platform-tools"): `tools` no longer exists and
+      # sdkmanager fails on it. See the same step in build.yml.
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Cache bundled GL sources
         uses: actions/cache@v4

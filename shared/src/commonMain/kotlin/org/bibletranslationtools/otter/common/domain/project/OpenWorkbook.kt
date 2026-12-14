@@ -78,7 +78,7 @@ class OpenWorkbook(
      *   navigated to with an id that no longer exists — not something a screen can recover from.
      */
     suspend fun open(workbookDescriptorId: Int): OpenedProject = withContext(ioDispatcher) {
-        val descriptor = workbookDescriptorRepository.getByIdSuspend(workbookDescriptorId)
+        val descriptor = workbookDescriptorRepository.getById(workbookDescriptorId)
             ?: error("No workbook descriptor with id=$workbookDescriptorId")
         OpenedProject(
             workbook = workbookRepository.get(

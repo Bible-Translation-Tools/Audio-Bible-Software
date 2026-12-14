@@ -1,10 +1,8 @@
 package org.bibletranslationtools.otter.common.domain.project.exporter.resourcecontainer
 
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.rxSingle
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
 import org.bibletranslationtools.otter.common.data.AppInfo
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
@@ -77,20 +75,20 @@ class BurritoWrapperExporter(
     private val appName = appInfo.appName
     private val appVersion = appInfo.appVersion
 
-    override fun export(
+    override suspend fun export(
         outputDirectory: File,
         workbook: Workbook,
         callback: ProjectExporterCallback?,
         options: ExportOptions?
-    ): Single<ExportResult> {
-        return rxSingle(Dispatchers.IO) {
+    ): ExportResult {
+        return withContext(Dispatchers.IO) {
             val projectSourceMetadata = workbook.source.linkedResources
                 .firstOrNull { it.identifier == workbook.target.resourceMetadata.identifier }
                 ?: workbook.source.resourceMetadata
 
             val projectAccessor = workbook.projectFilesAccessor
             if (!projectAccessor.isInitialized()) {
-                return@rxSingle ExportResult.FAILURE
+                return@withContext ExportResult.FAILURE
             }
 
             val zipFilename = makeExportFilename(workbook, projectSourceMetadata)
@@ -193,7 +191,7 @@ class BurritoWrapperExporter(
                 // Cleanup
                 tempWrapperDir.deleteRecursively()
             }
-        }.subscribeOn(Schedulers.io())
+        }
     }
 
     override suspend fun estimateExportSize(workbook: Workbook, chapterFilter: List<Int>): Long {
@@ -512,7 +510,7 @@ class BurritoWrapperExporter(
         }
     }
 
-    private fun convertAudioFiles(
+    private suspend fun convertAudioFiles(
         workbook: Workbook,
         takes: Map<ChapterNumber, List<File>>,
         targetFormat: AudioFileFormat,
@@ -547,7 +545,7 @@ class BurritoWrapperExporter(
                             markers = cues
                         )
 
-                        audioExporter.exportMp3(audioFile, mp3File, metadata).blockingAwait()
+                        audioExporter.exportMp3(audioFile, mp3File, metadata)
                         convertedFiles.add(mp3File)
                     } else {
                         // Unsupported conversion, use original

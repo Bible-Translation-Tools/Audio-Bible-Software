@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.data.workbook
 
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.primitives.Anthology
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Language
@@ -31,7 +30,8 @@ data class WorkbookDescriptor(
     val sourceCollection: Collection,
     val targetCollection: Collection,
     val mode: ProjectMode,
-    val progress: Single<Double>,
+    /** Reads the book's progress, from 0 to 1. Each call reads it again. */
+    val progress: suspend () -> Double,
     val hasSourceAudio: Boolean = false
 ) {
     val slug: String = targetCollection.slug

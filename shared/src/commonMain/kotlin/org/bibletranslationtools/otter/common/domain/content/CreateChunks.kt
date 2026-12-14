@@ -102,7 +102,7 @@ class CreateChunks(
                     }?.versification ?: ""
                 }
             // No versification: nothing is added, as main's empty Maybe completed without chunks.
-            val versification = versificationRepository.getVersificationSuspend(vrsSlug)
+            val versification = versificationRepository.getVersification(vrsSlug)
                 ?: return@withContext SaveResult.Saved(Unit)
 
             val allocatedVerses = preallocateVerses(versification, workbook.target, chapterNumber, draftNumber)

@@ -144,4 +144,27 @@ class RecorderBoundaryTest {
             actual = violations
         )
     }
+
+    /**
+     * RxJava is gone from the build, so this holds absolutely. It catches an import that comes back
+     * with the dependency.
+     */
+    @Test
+    fun `main code does not use RxJava`() {
+        val violations = sources().filter { file ->
+            file.toRelativeString(sourceRoot).substringBefore(File.separatorChar).endsWith("Main") &&
+                importsOf(file).any { name -> RX_PACKAGES.any { name.startsWith(it) } }
+        }.map { it.modulePath() }.toSet()
+
+        assertRatchet(
+            rule = "Main code must not import RxJava, RxRelay or the Rx coroutine bridge.",
+            why = "Call the suspend APIs :shared offers instead.",
+            expected = emptySet(),
+            actual = violations
+        )
+    }
+
+    private companion object {
+        val RX_PACKAGES = listOf("io.reactivex", "com.jakewharton.rxrelay2", "kotlinx.coroutines.rx2")
+    }
 }

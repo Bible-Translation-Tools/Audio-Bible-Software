@@ -50,7 +50,7 @@ class UnitTargetLoaderTest {
             every { this@mockk.source } returns sourceBook
             every { this@mockk.target } returns targetBook
         }
-        coEvery { workbookRepository.getProjectsSuspend() } returns listOf(workbook)
+        coEvery { workbookRepository.getProjects() } returns listOf(workbook)
         return workbook
     }
 

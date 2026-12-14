@@ -2,11 +2,12 @@ package org.bibletranslationtools.orature.ui.viewmodels
 
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.Runs
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
-import io.reactivex.Completable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -196,7 +197,7 @@ class OratureSettingsViewModelTest {
 
     @Test
     fun `updateLanguageNames reaches Success when the fetch completes`() = runVmTest {
-        every { importLanguages.update(any()) } returns Completable.complete()
+        coEvery { importLanguages.update(any()) } just Runs
 
         val vm = createViewModel()
         vm.uiState.first { it.outputDevices.isNotEmpty() } // ensure init settled
@@ -205,13 +206,12 @@ class OratureSettingsViewModelTest {
         val state = vm.uiState.first { it.langNamesUpdateState is OratureLangNamesUpdateState.Success }
 
         assertTrue(state.langNamesUpdateState is OratureLangNamesUpdateState.Success)
-        verify { importLanguages.update(any()) }
+        coVerify { importLanguages.update(any()) }
     }
 
     @Test
     fun `updateLanguageNames reaches Error with the message when the fetch fails`() = runVmTest {
-        every { importLanguages.update(any()) } returns
-            Completable.error(RuntimeException("boom"))
+        coEvery { importLanguages.update(any()) } throws RuntimeException("boom")
 
         val vm = createViewModel()
         vm.uiState.first { it.outputDevices.isNotEmpty() }
@@ -225,7 +225,7 @@ class OratureSettingsViewModelTest {
 
     @Test
     fun `dismissLangNamesResult returns state to Idle`() = runVmTest {
-        every { importLanguages.update(any()) } returns Completable.complete()
+        coEvery { importLanguages.update(any()) } just Runs
         val vm = createViewModel()
         vm.uiState.first { it.outputDevices.isNotEmpty() }
 

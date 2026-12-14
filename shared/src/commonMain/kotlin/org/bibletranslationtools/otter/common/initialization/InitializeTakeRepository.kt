@@ -47,8 +47,8 @@ class InitializeTakeRepository(
                     log.error("Error deleting the inactive chunk layouts of chapter $chapter", e)
                 }
             }
-            takeRepository.removeNonExistentTakesSuspend()
-            takeRepository.deleteExpiredTakesSuspend()
+            takeRepository.removeNonExistentTakes()
+            takeRepository.deleteExpiredTakes()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

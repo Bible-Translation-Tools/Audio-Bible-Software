@@ -24,10 +24,10 @@ class InitializeTranslationsTest {
         every { getInstalledVersion(any()) } returns null
     }
     private val workbooks = mockk<IWorkbookRepository> {
-        coEvery { getProjectsSuspend() } returns listOf(project(english, french), project(english, spanish))
+        coEvery { getProjects() } returns listOf(project(english, french), project(english, spanish))
     }
     private val languages = mockk<ILanguageRepository> {
-        coEvery { insertTranslationSuspend(any()) } returns 1
+        coEvery { insertTranslation(any()) } returns 1
     }
     private val initializer = InitializeTranslations(installed, workbooks, languages)
 
@@ -40,8 +40,8 @@ class InitializeTranslationsTest {
     fun `a fresh install records a translation for every project and then the version`() = runTest {
         initializer.exec {}
 
-        coVerify(exactly = 1) { languages.insertTranslationSuspend(match { it.source == english && it.target == french }) }
-        coVerify(exactly = 1) { languages.insertTranslationSuspend(match { it.source == english && it.target == spanish }) }
+        coVerify(exactly = 1) { languages.insertTranslation(match { it.source == english && it.target == french }) }
+        coVerify(exactly = 1) { languages.insertTranslation(match { it.source == english && it.target == spanish }) }
         verify(exactly = 1) { installed.install(initializer) }
     }
 
@@ -51,7 +51,7 @@ class InitializeTranslationsTest {
 
         initializer.exec {}
 
-        coVerify(exactly = 0) { workbooks.getProjectsSuspend() }
+        coVerify(exactly = 0) { workbooks.getProjects() }
         verify(exactly = 0) { installed.install(any()) }
     }
 
@@ -59,18 +59,18 @@ class InitializeTranslationsTest {
     @Test
     fun `a translation that cannot be written does not stop the others or the version`() = runTest {
         coEvery {
-            languages.insertTranslationSuspend(match { it.target == french })
+            languages.insertTranslation(match { it.target == french })
         } throws IllegalStateException("database is locked")
 
         initializer.exec {}
 
-        coVerify(exactly = 1) { languages.insertTranslationSuspend(match { it.target == spanish }) }
+        coVerify(exactly = 1) { languages.insertTranslation(match { it.target == spanish }) }
         verify(exactly = 1) { installed.install(initializer) }
     }
 
     @Test
     fun `projects that cannot be loaded fail the step and record nothing`() = runTest {
-        coEvery { workbooks.getProjectsSuspend() } throws IllegalStateException("database is locked")
+        coEvery { workbooks.getProjects() } throws IllegalStateException("database is locked")
 
         assertFailsWith<IllegalStateException> { initializer.exec {} }
 

@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.domain.narration
 
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.audio.AudioFile
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.data.audio.AudioMarker
@@ -40,16 +39,13 @@ class SplitAudioOnCues(private val directoryProvider: ITempFileProvider) {
         return splitAudio(file, cues)
     }
 
-    fun executeAsync(file: File, initialMarker: AudioMarker): Single<VerseSegments> {
-        return Single.fromCallable {
-            execute(file, initialMarker)
-        }
-    }
-
-    fun execute(file: File, cues: List<AudioMarker>): Single<VerseSegments> {
-        return Single.fromCallable {
-            splitAudio(file, cues)
-        }
+    /**
+     * [execute], for a coroutine. It runs on the caller's dispatcher, as the Single it was ran on
+     * its subscriber's thread. Not called by either app today; kept for the screens still being
+     * ported.
+     */
+    suspend fun executeAsync(file: File, initialMarker: AudioMarker): VerseSegments {
+        return execute(file, initialMarker)
     }
 
     private fun splitAudio(file: File, cues: List<AudioMarker>): VerseSegments {

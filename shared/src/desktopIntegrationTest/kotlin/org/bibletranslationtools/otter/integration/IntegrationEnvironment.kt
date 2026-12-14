@@ -68,6 +68,7 @@ import org.bibletranslationtools.shared.di.koin.sharedCommonModules
 import org.koin.core.Koin
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.koin.core.module.Module
 import org.koin.dsl.module
 import java.io.File
 import java.util.zip.ZipEntry
@@ -128,7 +129,7 @@ class IntegrationEnvironment private constructor(
 
     /** Imports an arbitrary resource container file — see [withBookTruncated]. */
     fun import(rc: File): IntegrationEnvironment {
-        val result = importer.import(rc).blockingGet()
+        val result = runBlocking { importer.import(rc) }
         assertEquals(ImportResult.SUCCESS, result, "importing ${rc.name}")
         return this
     }
@@ -235,7 +236,7 @@ class IntegrationEnvironment private constructor(
 
     /** A versification as source import reads it, or null if it isn't installed. */
     fun versification(code: String): Versification? =
-        koin.get<IVersificationRepository>().getVersification(code).blockingGet()
+        runBlocking { koin.get<IVersificationRepository>().getVersification(code) }
 
     /** The single installed source's stored fingerprint, or null if it has none. */
     fun storedFingerprint(): EditionFingerprint? = runBlocking {
@@ -267,7 +268,7 @@ class IntegrationEnvironment private constructor(
 
     /** Deletes the source edition stored at [path], as the app would. */
     fun deleteSource(path: String): DeleteResult =
-        koin.get<DeleteResourceContainer>().deleteSync(File(path))
+        runBlocking { koin.get<DeleteResourceContainer>().delete(File(path)) }
 
     /** Runs the startup step that re-imports bundled sources whose zip changed. */
     fun refreshBundledSources() {
@@ -284,13 +285,13 @@ class IntegrationEnvironment private constructor(
     fun projectDirectory(project: Collection): File {
         val target = project.resourceContainer!!
         val sourceId = derivedFromOf(target.id)!!
-        val source = koin.get<IResourceMetadataRepository>().getAllSources().blockingGet().single { it.id == sourceId }
+        val source = runBlocking { koin.get<IResourceMetadataRepository>().getAllSources() }.single { it.id == sourceId }
         return directoryProvider.getProjectDirectory(source, target, project.slug)
     }
 
     /** How the app would describe the installed source edition [sourceId]. */
     fun describeEdition(sourceId: Int): SourceEditionSummary = runBlocking {
-        val edition = koin.get<IResourceMetadataRepository>().getAllSourcesSuspend().single { it.id == sourceId }
+        val edition = koin.get<IResourceMetadataRepository>().getAllSources().single { it.id == sourceId }
         koin.get<DescribeSourceEditions>().describe(edition)
     }
 
@@ -302,7 +303,7 @@ class IntegrationEnvironment private constructor(
 
     /** A source edition as the app's domain sees it. */
     fun editionMetadata(sourceId: Int) =
-        koin.get<IResourceMetadataRepository>().getAllSources().blockingGet().single { it.id == sourceId }
+        runBlocking { koin.get<IResourceMetadataRepository>().getAllSources() }.single { it.id == sourceId }
 
     fun projectBookRow(project: Collection): CollectionEntity = db.collectionDao.fetchById(project.id)
 
@@ -387,18 +388,18 @@ class IntegrationEnvironment private constructor(
 
     /** Backs [project] up as the app's export does, into a file in this environment's temp directory. */
     fun backup(project: Collection): File {
-        val descriptor = koin.get<IWorkbookDescriptorRepository>().getAll().blockingGet().single { it.targetCollection.id == project.id }
+        val descriptor = runBlocking { koin.get<IWorkbookDescriptorRepository>().getAll() }.single { it.targetCollection.id == project.id }
         val workbook = koin.get<IWorkbookRepository>().get(descriptor.sourceCollection, descriptor.targetCollection)!!
         val accessor = workbook.projectFilesAccessor
         if (!accessor.isInitialized()) {
             accessor.initializeResourceContainerInDir(overwrite = false)
             accessor.copySourceFiles(null)
-            accessor.writeSelectedTakesFile(workbook, isBook = true)
+            runBlocking { accessor.writeSelectedTakesFile(workbook, isBook = true) }
         }
         accessor.setProjectMode(descriptor.mode)
         val outDir = File(tempRoot, "backups-${System.nanoTime()}").apply { mkdirs() }
         var produced: File? = null
-        val result = koin.get<BackupProjectExporter>().export(
+        val result = runBlocking { koin.get<BackupProjectExporter>().export(
             outDir, workbook,
             object : ProjectExporterCallback {
                 override fun onNotifyProgress(percent: Double, messageKey: String?) = Unit
@@ -406,7 +407,7 @@ class IntegrationEnvironment private constructor(
                 override fun onError(project: Collection) = Unit
             },
             null
-        ).blockingGet()
+        ) }
         assertEquals(ExportResult.SUCCESS, result, "backing up ${project.slug}")
         runBlocking { koin.get<IWorkbookRepository>().closeWorkbook(workbook) }
         return produced!!
@@ -519,7 +520,7 @@ class IntegrationEnvironment private constructor(
 
     /** [project] as the app opens it: the project's live workbook over its source and target books. */
     fun workbook(project: Collection): Workbook {
-        val descriptor = koin.get<IWorkbookDescriptorRepository>().getAll(computeSourceAudio = false).blockingGet()
+        val descriptor = runBlocking { koin.get<IWorkbookDescriptorRepository>().getAll(computeSourceAudio = false) }
             .single { it.targetCollection.id == project.id }
         return koin.get<IWorkbookRepository>().get(descriptor.sourceCollection, descriptor.targetCollection)
     }
@@ -562,8 +563,8 @@ class IntegrationEnvironment private constructor(
 
     /** The startup purge of soft-deleted takes, as `InitializeTakeRepository` runs it. */
     fun purgeDeletedTakesAsStartupDoes() {
-        koin.get<org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository>()
-            .deleteExpiredTakes().blockingAwait()
+        runBlocking { koin.get<org.bibletranslationtools.otter.common.api.persistence.repositories.ITakeRepository>()
+            .deleteExpiredTakes() }
     }
 
     /**
@@ -580,7 +581,7 @@ class IntegrationEnvironment private constructor(
     fun moveProjectToLegacyFolder(project: Collection): File {
         val current = projectDirectory(project)
         val target = project.resourceContainer!!
-        val source = koin.get<IResourceMetadataRepository>().getAllSources().blockingGet().single { it.id == derivedFromOf(target.id) }
+        val source = runBlocking { koin.get<IResourceMetadataRepository>().getAllSources() }.single { it.id == derivedFromOf(target.id) }
         val legacy = ProjectDirectoryLayout.legacyPath(source, target, project.slug)
             .fold(directoryProvider.getUserDataDirectory(), File::resolve)
         legacy.parentFile.mkdirs()
@@ -624,8 +625,8 @@ class IntegrationEnvironment private constructor(
 
     /** Deletes every project, as the app's project management does. */
     fun deleteAllProjects() {
-        val descriptors = koin.get<IWorkbookDescriptorRepository>().getAll(computeSourceAudio = false).blockingGet()
-        koin.get<DeleteProject>().deleteProjects(descriptors).blockingAwait()
+        val descriptors = runBlocking { koin.get<IWorkbookDescriptorRepository>().getAll(computeSourceAudio = false) }
+        runBlocking { koin.get<DeleteProject>().deleteProjects(descriptors) }
     }
 
     /** The internal directory source editions live under. */
@@ -644,32 +645,32 @@ class IntegrationEnvironment private constructor(
         targetLanguage: Language,
         mode: ProjectMode? = null,
         deriveProjectFromVerses: Boolean = false
-    ): Collection = koin.get<CreateProject>()
-        .create(sourceProject, targetLanguage, mode, resourceId = null, deriveProjectFromVerses)
-        .blockingGet()
+    ): Collection = runBlocking {
+        koin.get<CreateProject>().create(sourceProject, targetLanguage, mode, resourceId = null, deriveProjectFromVerses)
+    }
 
     /** Creates every book of [source]'s source into [targetLanguage], as Orature's project wizard does. */
     fun createAllBooks(source: Int, targetLanguage: Language, mode: ProjectMode = ProjectMode.NARRATION) {
         val edition = editionMetadata(source)
-        koin.get<CreateProject>().createAllBooks(edition.language, targetLanguage, mode, edition = edition).blockingAwait()
+        runBlocking { koin.get<CreateProject>().createAllBooks(edition.language, targetLanguage, mode, edition = edition) }
     }
 
     val upgradeProjectEdition: UpgradeProjectEdition get() = koin.get()
 
     /** An imported source book by slug, e.g. "jud"; of edition [sourceId] when several are installed. */
     fun sourceBook(slug: String, sourceId: Int? = null): Collection {
-        val projects = koin.get<ICollectionRepository>().getSourceProjects().blockingGet()
+        val projects = runBlocking { koin.get<ICollectionRepository>().getSourceProjects() }
         return projects.firstOrNull { it.slug == slug && (sourceId == null || it.resourceContainer?.id == sourceId) }
             ?: error("no source project '$slug'; imported: ${projects.map { it.slug }.sorted().take(10)}…")
     }
 
-    fun language(slug: String): Language = koin.get<ILanguageRepository>().getBySlug(slug).blockingGet()
+    fun language(slug: String): Language = runBlocking { koin.get<ILanguageRepository>().getBySlug(slug) }
 
     fun derivedProjects(): List<Collection> =
-        koin.get<ICollectionRepository>().getDerivedProjects().blockingGet()
+        runBlocking { koin.get<ICollectionRepository>().getDerivedProjects() }
 
     fun childrenOf(collection: Collection): List<Collection> =
-        koin.get<ICollectionRepository>().getChildren(collection).blockingGet()
+        runBlocking { koin.get<ICollectionRepository>().getChildren(collection) }
 
     /**
      * Content rows for a collection, and for each one the source content it derives from.
@@ -782,8 +783,10 @@ class IntegrationEnvironment private constructor(
          * Builds an environment over a fresh temp directory. The database bootstraps itself:
          * SQLDelight creates the schema from the `.sq` files when the file does not exist, then
          * applies migrations.
+         *
+         * [overrides] replaces definitions of the app's graph, for a test that needs a part to fail.
          */
-        fun create(): IntegrationEnvironment {
+        fun create(overrides: Module? = null): IntegrationEnvironment {
             val tempRoot = File.createTempFile("orature-integration", "").let {
                 it.delete()
                 it.mkdirs()
@@ -800,7 +803,7 @@ class IntegrationEnvironment private constructor(
                 modules(
                     sharedCommonModules + appDatabaseModule + module {
                         single<IDirectoryProvider> { provider }
-                    }
+                    } + listOfNotNull(overrides)
                 )
             }.koin
 
@@ -833,7 +836,7 @@ class IntegrationEnvironment private constructor(
          */
         private fun IntegrationEnvironment.importLanguages() {
             langNamesFile().inputStream().use { stream ->
-                koin.get<ImportLanguages>().import(stream).blockingAwait()
+                runBlocking { koin.get<ImportLanguages>().import(stream) }
             }
         }
 
@@ -844,7 +847,7 @@ class IntegrationEnvironment private constructor(
             return file
         }
 
-        private fun rcResourceFile(rcFile: String): File {
+        fun rcResourceFile(rcFile: String): File {
             val url = IntegrationEnvironment::class.java.classLoader
                 .getResource("resource-containers/$rcFile")
             assertNotNull(

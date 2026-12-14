@@ -19,14 +19,11 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import org.bibletranslationtools.otter.common.persistence.database.DatabaseWriter
-import io.reactivex.Completable
-import io.reactivex.Maybe
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.rx2.awaitSingleOrNull
-import kotlinx.coroutines.rx2.rxSingle
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
@@ -53,32 +50,27 @@ class WorkbookDescriptorRepository(
     private val workbookDescriptorDao = database.workbookDescriptorDao
     private val workbookTypeDao = database.workbookTypeDao
 
-    override fun getById(id: Int): Maybe<WorkbookDescriptor> {
-        return Maybe
-            .fromCallable {
-                workbookDescriptorDao.fetchById(id)
-            }
-            .map { entity ->
-                val target = collectionRepository.getProject(entity.targetFk).blockingGet()
-                val source = collectionRepository.getProject(entity.sourceFk).blockingGet()
-                buildWorkbookDescriptor(entity, source, target, sourceAudioFor(listOf(source)), HashMap())
-            }
-            .subscribeOn(Schedulers.io())
+    // Not logged, as before. A missing project fails with a NullPointerException, as it did.
+    override suspend fun getById(id: Int): WorkbookDescriptor? = withContext(Dispatchers.IO) {
+        val entity = workbookDescriptorDao.fetchById(id) ?: return@withContext null
+        val target = collectionRepository.getProject(entity.targetFk)!!
+        val source = collectionRepository.getProject(entity.sourceFk)!!
+        buildWorkbookDescriptor(entity, source, target, sourceAudioFor(listOf(source)), HashMap())
     }
 
-    override fun getAll(computeSourceAudio: Boolean): Single<List<WorkbookDescriptor>> {
-        return Single
-            .fromCallable {
+    override suspend fun getAll(computeSourceAudio: Boolean): List<WorkbookDescriptor> =
+        logFailure(logger, { "Error getting workbook descriptors." }) {
+            withContext(Dispatchers.IO) {
                 // Batch-resolve every referenced source/target collection in ~3 queries (vs ~3 per
                 // descriptor). With many projects the per-descriptor getProject chain (collection +
                 // dublin_core + language fetchById, on one SQLite connection) dominated the home-page
                 // load. When [computeSourceAudio] is true, source audio is resolved by opening each
                 // unique source resource container (a zip) ONCE; that RC open is still ~hundreds of ms
                 // each, so callers that render a list first (Orature home) pass false and resolve it
-                // later via [getSourceAudioSuspend], off the critical path.
+                // later via [getSourceAudio], off the critical path.
                 val entities = workbookDescriptorDao.fetchAll()
                 val projectIds = entities.flatMap { listOf(it.sourceFk, it.targetFk) }
-                val projectsById = collectionRepository.getProjects(projectIds).blockingGet()
+                val projectsById = collectionRepository.getProjects(projectIds)
                 val sourceAudioCache: Map<String, Boolean> =
                     if (computeSourceAudio) sourceAudioFor(entities.mapNotNull { projectsById[it.sourceFk] })
                     else emptyMap()
@@ -89,26 +81,18 @@ class WorkbookDescriptorRepository(
                     buildWorkbookDescriptor(entity, source, target, sourceAudioCache, typeCache)
                 }
             }
-            .subscribeOn(Schedulers.io())
-            .doOnError {
-                logger.error("Error getting workbook descriptors.", it)
-            }
-    }
+        }
 
     /** Resolve hasSourceAudio (descriptorId -> has) for the given descriptors, opening each unique
-     *  source resource container once. Runs on the IO scheduler. */
-    private fun resolveSourceAudio(descriptors: List<WorkbookDescriptor>): Single<Map<Int, Boolean>> {
-        return Single
-            .fromCallable {
-                val byKey = sourceAudioFor(descriptors.map { it.sourceCollection })
-                descriptors.associate { d ->
-                    val rc = d.sourceCollection.resourceContainer
-                    d.id to (rc?.let { byKey["${it.path}|${d.sourceCollection.slug}"] } ?: false)
-                }
+     *  source resource container once. Runs on the io dispatcher. */
+    override suspend fun getSourceAudio(descriptors: List<WorkbookDescriptor>): Map<Int, Boolean> =
+        logger.loggedRead({ "Error resolving source audio." }) {
+            val byKey = sourceAudioFor(descriptors.map { it.sourceCollection })
+            descriptors.associate { d ->
+                val rc = d.sourceCollection.resourceContainer
+                d.id to (rc?.let { byKey["${it.path}|${d.sourceCollection.slug}"] } ?: false)
             }
-            .subscribeOn(Schedulers.io())
-            .doOnError { logger.error("Error resolving source audio.", it) }
-    }
+        }
 
     /** Resolve hasSourceAudio for a set of source collections, opening each unique resource container
      *  (zip) only ONCE. Keyed by "rcPath|slug". */
@@ -126,20 +110,14 @@ class WorkbookDescriptorRepository(
         return out
     }
 
-    override fun delete(list: List<WorkbookDescriptor>): Completable {
-        return Completable
-            .fromAction {
-                list
-                    .map(::mapToEntity)
-                    .forEach {
-                        workbookDescriptorDao.delete(it)
-                    }
-            }
-            .subscribeOn(databaseWriter.scheduler)
-            .doOnError {
-                logger.error("Error deleting workbook descriptors.", it)
-            }
-    }
+    override suspend fun delete(list: List<WorkbookDescriptor>) =
+        databaseWriter.loggedWrite(logger, { "Error deleting workbook descriptors." }) {
+            list
+                .map(::mapToEntity)
+                .forEach {
+                    workbookDescriptorDao.delete(it)
+                }
+        }
 
     private fun buildWorkbookDescriptor(
         entity: WorkbookDescriptorEntity,
@@ -153,11 +131,11 @@ class WorkbookDescriptorRepository(
     ): WorkbookDescriptor {
         val sourceRc = sourceCollection.resourceContainer!!
         // Read from the prefilled cache only — never open the RC here (that zip open is the expensive
-        // part callers may defer). Absent → false until resolved via getSourceAudioSuspend.
+        // part callers may defer). Absent → false until resolved via getSourceAudio.
         val hasSourceAudio = sourceAudioCache["${sourceRc.path}|${sourceCollection.slug}"] ?: false
         val mode = typeCache.getOrPut(entity.typeFk) { workbookTypeDao.fetchById(entity.typeFk)!! }
-        val progress = rxSingle(Dispatchers.IO) {
-            getProgress(sourceCollection, targetCollection, mode)
+        val progress: suspend () -> Double = {
+            withContext(Dispatchers.IO) { getProgress(sourceCollection, targetCollection, mode) }
         }
 
         return WorkbookDescriptor(
@@ -185,13 +163,13 @@ class WorkbookDescriptorRepository(
         }
     }
 
-    private fun calculateTranslationProgress(target: Collection): Double {
-        val chapters = collectionRepository.getChildren(target)
-            .flattenAsObservable { it }
-            .flatMapSingle { chapter ->
-                contentRepository.getCollectionMetaContent(chapter)
-            }
-            .blockingIterable().toList()
+    /** Reads each chapter's meta content at the same time, as flatMapSingle did. */
+    private suspend fun calculateTranslationProgress(target: Collection): Double {
+        val chapters = coroutineScope {
+            collectionRepository.getChildren(target)
+                .map { chapter -> async { contentRepository.getCollectionMetaContent(chapter) } }
+                .awaitAll()
+        }
 
         return chapters.count { it.selectedTake != null }.toDouble() / chapters.size
     }
@@ -216,13 +194,6 @@ class WorkbookDescriptorRepository(
         }
         return chapterProgress.count { it == 1.0 }.toDouble() / chapterProgress.size
     }
-
-    override suspend fun getByIdSuspend(id: Int): WorkbookDescriptor? = getById(id).awaitSingleOrNull()
-    override suspend fun getAllSuspend(computeSourceAudio: Boolean): List<WorkbookDescriptor> =
-        getAll(computeSourceAudio).await()
-    override suspend fun getSourceAudioSuspend(descriptors: List<WorkbookDescriptor>): Map<Int, Boolean> =
-        resolveSourceAudio(descriptors).await()
-    override suspend fun deleteSuspend(list: List<WorkbookDescriptor>) = delete(list).await()
 
     private fun mapToEntity(obj: WorkbookDescriptor): WorkbookDescriptorEntity {
         return WorkbookDescriptorEntity(

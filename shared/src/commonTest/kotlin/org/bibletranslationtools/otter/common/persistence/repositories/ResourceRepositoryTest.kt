@@ -1,10 +1,6 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import io.mockk.*
-import io.reactivex.Completable
-import io.reactivex.Observable
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.persistence.database.dao.DaoProvider
@@ -40,8 +36,6 @@ class ResourceRepositoryTest {
 
     @BeforeTest
     fun setup() {
-        mockkStatic(Schedulers::class)
-        every { Schedulers.io() } returns Schedulers.trampoline()
 
         every { db.contentDao } returns contentDao
         every { db.contentTypeDao } returns contentTypeDao
@@ -69,7 +63,7 @@ class ResourceRepositoryTest {
         every { contentDao.fetchSources(any()) } returns emptyList()
         every { entity.selectedTakeFk } returns null
         
-        val result = repository.getAllSuspend()
+        val result = repository.getAll()
         assertEquals(1, result.size)
         verify { contentDao.fetchAll() }
     }
@@ -84,7 +78,7 @@ class ResourceRepositoryTest {
         every { content.id } returns 2
         every { resourceLinkDao.insertNoReturn(any()) } just Runs
 
-        repository.linkToContentSuspend(resource, content, dublinCoreFk)
+        repository.linkToContent(resource, content, dublinCoreFk)
         verify { resourceLinkDao.insertNoReturn(any()) }
     }
 
@@ -94,7 +88,7 @@ class ResourceRepositoryTest {
         
         every { contentDao.delete(any()) } just Runs
 
-        repository.deleteSuspend(content)
+        repository.delete(content)
         verify { contentDao.delete(any()) }
     }
 }

@@ -18,7 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.domain.content
 
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
 import org.bibletranslationtools.otter.common.data.audio.OratureCueType
 import org.bibletranslationtools.otter.common.data.audio.VerseMarker
@@ -27,11 +26,12 @@ import java.io.File
 
 class ConcatenateAudio(private val directoryProvider: ITempFileProvider) {
 
+    /** Joins [files] into one temporary WAV file, in order. It reads and writes on the calling thread. */
     fun execute(
         files: List<File>,
         includeMarkers: Boolean = true
-    ): Single<File> {
-        return Single.fromCallable {
+    ): File {
+        return run {
             val inputFile = OratureAudioFile(files.first())
             val tempFile = directoryProvider.createTempFile("output", ".wav")
             val outputFile = OratureAudioFile(

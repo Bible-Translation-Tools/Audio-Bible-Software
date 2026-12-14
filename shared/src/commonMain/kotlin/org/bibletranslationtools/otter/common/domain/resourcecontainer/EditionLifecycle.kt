@@ -1,5 +1,6 @@
 package org.bibletranslationtools.otter.common.domain.resourcecontainer
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IEditionUpgradeRepository
@@ -25,18 +26,19 @@ class EditionLifecycle(
     private val logger = LoggerFactory.getLogger(EditionLifecycle::class.java)
 
     suspend fun isInUse(edition: ResourceMetadata): Boolean =
-        metadataRepository.getAllDerivativesSuspend(edition).isNotEmpty() ||
+        metadataRepository.getAllDerivatives(edition).isNotEmpty() ||
             withContext(Dispatchers.IO) { upgradeRepository.chapterUsage(edition.id) } > 0 ||
-            metadataRepository.getLinkedSuspend(edition).isNotEmpty()
+            metadataRepository.getLinked(edition).isNotEmpty()
 
     /** Removes [edition] and its files if nothing uses it; true when it was removed. */
     suspend fun removeIfUnused(edition: ResourceMetadata): Boolean {
         if (isInUse(edition)) return false
-        val result = withContext(Dispatchers.IO) {
-            runCatching { deleteResourceContainer.deleteSync(edition.path) }
-                .onFailure { logger.error("Could not remove edition ${edition.path}", it) }
-                .getOrNull()
-        }
+        val result = runCatching { deleteResourceContainer.delete(edition.path) }
+            .onFailure {
+                if (it is CancellationException) throw it
+                logger.error("Could not remove edition ${edition.path}", it)
+            }
+            .getOrNull()
         if (result == DeleteResult.SUCCESS) {
             logger.info("Removed edition ${edition.language.slug}_${edition.identifier} v${edition.version} at ${edition.path}")
         }

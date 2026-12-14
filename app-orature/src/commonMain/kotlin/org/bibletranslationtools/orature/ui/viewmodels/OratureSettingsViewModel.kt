@@ -4,6 +4,7 @@ import org.jetbrains.compose.resources.getString
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.errUnknown
 import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,7 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.rx2.await
 import org.bibletranslationtools.otter.common.device.AudioConfig
 import org.bibletranslationtools.shared.preferences.AppSettings
 import org.bibletranslationtools.shared.preferences.AppSettings.Companion.DEFAULT_LANG_NAMES_URL
@@ -167,7 +167,8 @@ class OratureSettingsViewModel(
             withContext(Dispatchers.Main) {
                 _uiState.update { it.copy(langNamesUpdateState = OratureLangNamesUpdateState.InProgress) }
             }
-            val result = runCatching { importLanguages.update(url).await() }
+            val result = runCatching { importLanguages.update(url) }
+                .onFailure { if (it is CancellationException) throw it }
             val unknownError = getString(Res.string.errUnknown)
             withContext(Dispatchers.Main) {
                 _uiState.update {

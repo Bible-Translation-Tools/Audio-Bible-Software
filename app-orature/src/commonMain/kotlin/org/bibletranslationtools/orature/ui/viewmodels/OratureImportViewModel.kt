@@ -10,14 +10,12 @@ import androidx.lifecycle.ViewModel
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readBytes
-import io.reactivex.Single
-import io.reactivex.subjects.SingleSubject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.importFailed
@@ -72,7 +70,7 @@ class OratureImportViewModel : ViewModel(), KoinComponent {
     val importState: StateFlow<OratureImportState> = _importState.asStateFlow()
 
     // Resolved by the UI's overwrite/cancel dialog; unblocks the importer waiting on user input.
-    private var conflictSubject: SingleSubject<ImportOptions>? = null
+    private var conflictAnswer: CompletableDeferred<ImportOptions>? = null
 
     // Captured from the importer's success callback for the success message (project = book title,
     // language = anglicized language name).
@@ -108,7 +106,7 @@ class OratureImportViewModel : ViewModel(), KoinComponent {
                     val tmp = File.createTempFile("import_", ".$ext", directoryProvider.tempDirectory)
                     tmp.writeBytes(platformFile.readBytes())
                     staged = tmp
-                    importProjectUseCase.import(tmp, callback).await()
+                    importProjectUseCase.import(tmp, callback)
                 }
                 logger.info("Import of ${platformFile.name} finished with result=$result")
                 _importState.value = when (result) {
@@ -161,14 +159,14 @@ class OratureImportViewModel : ViewModel(), KoinComponent {
     }
 
     private fun buildCallback() = object : ProjectImporterCallback {
-        override fun onRequestUserInput(): Single<ImportOptions> {
-            val subject = SingleSubject.create<ImportOptions>()
-            conflictSubject = subject
+        override suspend fun onRequestUserInput(): ImportOptions {
+            val answer = CompletableDeferred<ImportOptions>()
+            conflictAnswer = answer
             _importState.value = OratureImportState.ConflictPrompt
-            return subject
+            return answer.await()
         }
 
-        override fun onRequestUserInput(parameter: ImportCallbackParameter): Single<ImportOptions> =
+        override suspend fun onRequestUserInput(parameter: ImportCallbackParameter): ImportOptions =
             onRequestUserInput()
 
         override fun onNotifyProgress(localizeKey: String?, message: String?, percent: Double?) {
@@ -212,10 +210,10 @@ class OratureImportViewModel : ViewModel(), KoinComponent {
 
     /** Answer the overwrite prompt (JVM: ConfirmDialog): true = overwrite existing source. */
     fun resolveConflict(overwrite: Boolean) {
-        val subject = conflictSubject ?: return
-        conflictSubject = null
+        val answer = conflictAnswer ?: return
+        conflictAnswer = null
         _importState.value = OratureImportState.InProgress()
-        subject.onSuccess(ImportOptions(confirmed = overwrite))
+        answer.complete(ImportOptions(confirmed = overwrite))
     }
 
     fun acknowledge() {
@@ -232,7 +230,7 @@ class OratureImportViewModel : ViewModel(), KoinComponent {
         successLanguage = null
         successBookId = null
         successBookMode = null
-        conflictSubject = null
+        conflictAnswer = null
         _importState.value = OratureImportState.Idle
     }
 }

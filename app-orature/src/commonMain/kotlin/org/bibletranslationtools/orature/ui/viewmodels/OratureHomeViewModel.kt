@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDescriptorRepository
 import org.bibletranslationtools.otter.common.data.primitives.Anthology
@@ -157,7 +156,7 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
     /**
      * Recompute a single book's progress and patch its ring.
      *
-     * The descriptor's `progress` is a cold Single that re-reads on every subscription, so awaiting
+     * The descriptor's `progress` re-reads on every call, so calling
      * the one built by the last load returns current state rather than a memoized value. If the id
      * is not in the current list there is nothing on screen to patch.
      */
@@ -165,7 +164,7 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
         val descriptor = loadedDescriptors.firstOrNull { it.id == workbookDescriptorId } ?: return
         val job = launchLogged {
             val resolved = try {
-                descriptor.progress.await()
+                descriptor.progress()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -213,10 +212,10 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
             try {
                 // Skip source audio here: resolving it opens each source resource container (a zip),
                 // ~hundreds of ms each, which blocked the list. Resolve it in the background below.
-                // (getAllSuspend already runs its DB work on the Rx IO scheduler.)
+                // (getAll already runs its DB work on the Rx IO scheduler.)
                 val t0 = System.currentTimeMillis()
-                val descriptors = workbookDescriptorRepository.getAllSuspend(computeSourceAudio = false)
-                logDebug { "getAllSuspend (${descriptors.size}, no source-audio) took ${System.currentTimeMillis() - t0}ms" }
+                val descriptors = workbookDescriptorRepository.getAll(computeSourceAudio = false)
+                logDebug { "getAll (${descriptors.size}, no source-audio) took ${System.currentTimeMillis() - t0}ms" }
                 // Phase A: build + publish the list IMMEDIATELY with progress (0.0) and source audio
                 // (false) unresolved. The per-book progress scans and the source-RC zip opens are the
                 // expensive parts; keeping them off the critical path is what makes the home page
@@ -262,7 +261,7 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
         listOf(inView to "in-view", rest to "rest").filter { it.first.isNotEmpty() }.forEach { (batch, label) ->
             val job = launchLogged {
                 val byId = try {
-                    workbookDescriptorRepository.getSourceAudioSuspend(batch) // resolves on Rx IO
+                    workbookDescriptorRepository.getSourceAudio(batch) // resolves on Rx IO
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -277,15 +276,15 @@ class OratureHomeViewModel : ViewModel(), KoinComponent {
     }
 
     /**
-     * Compute each descriptor's progress concurrently (each [WorkbookDescriptor.progress] is a
-     * Single that subscribes on the Rx IO pool, so N awaits run in parallel), then patch that book's
+     * Compute each descriptor's progress concurrently (each [WorkbookDescriptor.progress] reads
+     * on the IO dispatcher, so N calls run in parallel), then patch that book's
      * ring into the published state on the main dispatcher (serialized — no race on [allGroups]).
      */
     private fun computeProgressInBackground(descriptors: List<WorkbookDescriptor>) {
         descriptors.forEach { descriptor ->
             val job = launchLogged {
                 val resolved = try {
-                    descriptor.progress.await() // Single subscribes on the Rx IO scheduler
+                    descriptor.progress() // reads on the IO dispatcher
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

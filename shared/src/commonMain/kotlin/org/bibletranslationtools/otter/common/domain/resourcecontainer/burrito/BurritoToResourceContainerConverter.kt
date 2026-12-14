@@ -871,7 +871,7 @@ open class BurritoToResourceContainerConverter(
             }
         }
     }
-    internal fun getVersificationSchema(
+    internal suspend fun getVersificationSchema(
         burrito: MetadataSchema,
         inputAccessor: IContainerAccessor
     ): Versification? {
@@ -891,7 +891,7 @@ open class BurritoToResourceContainerConverter(
                 null
             }
         } else {
-            versificationRepository.getVersification(StandardVersifications.DEFAULT).blockingGet()
+            versificationRepository.getVersification(StandardVersifications.DEFAULT)
         }
     }
 }

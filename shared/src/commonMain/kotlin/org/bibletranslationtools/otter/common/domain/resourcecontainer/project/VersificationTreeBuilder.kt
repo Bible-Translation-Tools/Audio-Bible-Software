@@ -39,7 +39,7 @@ class VersificationTreeBuilder(
     private val versificationRepository: IVersificationRepository
 ) {
     /** One tree per book [the container's declared versification][getVersification] lists. */
-    fun build(container: ResourceContainer): List<OtterTree<CollectionOrContent>>? {
+    suspend fun build(container: ResourceContainer): List<OtterTree<CollectionOrContent>>? {
         val versification = getVersification(container) ?: return null
         val versificationSlug = container.manifest.projects.firstOrNull()?.versification ?: DEFAULT_VERSIFICATION
         return versification.getBookSlugs().map { book ->
@@ -47,10 +47,10 @@ class VersificationTreeBuilder(
         }
     }
 
-    private fun getVersification(container: ResourceContainer): Versification? {
+    private suspend fun getVersification(container: ResourceContainer): Versification? {
         val versificationCode = container.manifest.projects.firstOrNull()?.versification ?: return null
         if (versificationCode == "") return null
-        return versificationRepository.getVersification(versificationCode).blockingGet()
+        return versificationRepository.getVersification(versificationCode)
     }
 
     /**

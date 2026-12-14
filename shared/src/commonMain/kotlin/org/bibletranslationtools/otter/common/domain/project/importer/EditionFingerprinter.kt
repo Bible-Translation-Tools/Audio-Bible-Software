@@ -14,18 +14,22 @@ class EditionFingerprinter(
     private val structurePlanner: SourceStructurePlanner,
     private val zipEntryTreeBuilder: IZipEntryTreeBuilder
 ) {
-    /**
-     * The fingerprint of [parsedTree], the text of [container] as parsed, before any gap-filling.
-     * Pass [detectedVersification] when it is already known, to skip detecting it again.
-     */
+    /** The fingerprint of [parsedTree], the text of [container] as parsed, before any gap-filling. */
+    suspend fun fingerprint(
+        container: ResourceContainer,
+        parsedTree: OtterTree<CollectionOrContent>
+    ): EditionFingerprint = fingerprint(container, parsedTree, structurePlanner.detect(container, parsedTree)?.code)
+
+    /** As above, with the versification [parsedTree] was already found to follow. */
+    @Suppress("UNUSED_PARAMETER") // the container is kept so both overloads read alike
     fun fingerprint(
         container: ResourceContainer,
         parsedTree: OtterTree<CollectionOrContent>,
-        detectedVersification: String? = structurePlanner.detect(container, parsedTree)?.code
+        detectedVersification: String?
     ): EditionFingerprint = EditionFingerprint.of(parsedTree, detectedVersification)
 
     /** The fingerprint of the source stored at [path], read from its files. */
-    fun fingerprint(path: File): EditionFingerprint =
+    suspend fun fingerprint(path: File): EditionFingerprint =
         ResourceContainer.load(path, OtterResourceContainerConfig()).use { container ->
             fingerprint(container, IProjectReader.constructContainerTree(container, zipEntryTreeBuilder))
         }

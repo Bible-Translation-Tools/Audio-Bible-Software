@@ -18,10 +18,6 @@
  */
 package org.bibletranslationtools.otter.common.api.io.zip
 
-import io.reactivex.Observable
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStream
@@ -33,20 +29,12 @@ interface IFileReader : AutoCloseable {
 
     fun exists(filepath: String): Boolean
 
+    /** Copies the files under [source] that pass [filter], before it returns, and returns the paths they were copied to. */
     fun copyDirectory(
         source: String,
         destinationDirectory: File,
         filter: (String) -> Boolean = { _ -> true }
-    ): Observable<String>
-
-    /** Suspending [copyDirectory]: copies the files and returns the paths they were copied to. */
-    suspend fun copyDirectorySuspend(
-        source: String,
-        destinationDirectory: File,
-        filter: (String) -> Boolean = { _ -> true }
-    ): List<String> = withContext(Dispatchers.IO) {
-        copyDirectory(source, destinationDirectory, filter).toList().await()
-    }
+    ): List<String>
 
     fun list(directory: String): Sequence<String>
 }

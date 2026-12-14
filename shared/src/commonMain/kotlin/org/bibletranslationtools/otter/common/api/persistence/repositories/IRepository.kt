@@ -18,15 +18,9 @@
  */
 package org.bibletranslationtools.otter.common.api.persistence.repositories
 
-import io.reactivex.Completable
-import io.reactivex.Single
 
 interface IRepository<T> {
-    fun getAll(): Single<List<T>>
-    fun update(obj: T): Completable
-    fun delete(obj: T): Completable
-
-    suspend fun getAllSuspend(): List<T>
-    suspend fun updateSuspend(obj: T)
-    suspend fun deleteSuspend(obj: T)
+    suspend fun getAll(): List<T>
+    suspend fun update(obj: T)
+    suspend fun delete(obj: T)
 }

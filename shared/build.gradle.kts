@@ -50,11 +50,8 @@ kotlin {
     }
 
     // Backend library versions (moved verbatim from the recorder app during the split).
-    val rxkotlinVer = "2.4.0"
-    val rxrelayVer = "2.1.0"
     val kotlinVer = "1.9.23"
     val retrofitVer = "2.9.0"
-    val retrofitRxJava2Ver = "2.9.0"
     val kotlinresourcecontainerVer = "0.12.0"
     val kotlinscriptureburritoVer = "1.0.1"
     val slf4jApiVer = "2.0.13"
@@ -88,13 +85,6 @@ kotlin {
                 api(compose.components.resources)
 
                 api(libs.kotlinx.coroutines.core)
-                api(libs.kotlinx.coroutines.rx2)
-
-                // The entity layer's public API is RxRelay-shaped (AssociatedAudio.takes/selected),
-                // so both apps see Rx whether they want to or not. Demoting these means fixing
-                // that first.
-                api("io.reactivex.rxjava2:rxkotlin:$rxkotlinVer")
-                api("com.jakewharton.rxrelay2:rxrelay:$rxrelayVer")
 
                 api("org.slf4j:slf4j-api:$slf4jApiVer")
                 api(libs.koin.core)
@@ -127,7 +117,6 @@ kotlin {
                 // The converter factory takes an okhttp MediaType; Retrofit pulls okhttp in
                 // transitively but does not put it on our compile classpath.
                 implementation("com.squareup.okhttp3:okhttp:3.14.9")
-                implementation("com.squareup.retrofit2:adapter-rxjava2:$retrofitRxJava2Ver")
 
                 // commons-io, declared directly. It used to arrive transitively through
                 // tika-core, which is gone now that :libs:resource-container and
@@ -309,6 +298,13 @@ tasks.register("downloadGLSources") {
     inputs.property("recheck", recheckGlSources)
     outputs.dir(glContentDir)
     outputs.file(glUnavailableCache)
+    // Local copies: doLast must not reach the script's own vals, or the configuration cache
+    // cannot store the task.
+    val glSourcesManifest = glSourcesManifest
+    val glContentDir = glContentDir
+    val glUnavailableCache = glUnavailableCache
+    val recheckGlSources = recheckGlSources
+    val mandatoryGlSources = mandatoryGlSources
     doLast {
         val jsonFile = glSourcesManifest
         if (!jsonFile.exists()) {
@@ -405,6 +401,10 @@ tasks.register("generateEmbeddedSourcesManifest") {
     dependsOn("downloadGLSources")
     outputs.file(embeddedManifest)
     outputs.file(embeddedChecksums)
+    // Local copies, for the configuration cache (see downloadGLSources).
+    val glContentDir = glContentDir
+    val embeddedManifest = embeddedManifest
+    val embeddedChecksums = embeddedChecksums
     doLast {
         val zips = (glContentDir.listFiles() ?: emptyArray())
             .filter { it.isFile && it.extension == "zip" }

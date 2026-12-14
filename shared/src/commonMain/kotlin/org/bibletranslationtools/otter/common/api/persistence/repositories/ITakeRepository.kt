@@ -18,31 +18,19 @@
  */
 package org.bibletranslationtools.otter.common.api.persistence.repositories
 
-import io.reactivex.Completable
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.primitives.Content
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.Take
 
 interface ITakeRepository : IRepository<Take> {
-    fun insertForContent(take: Take, content: Content): Single<Int>
-    fun getByContent(content: Content, includeDeleted: Boolean = false): Single<List<Take>>
-    fun deleteForContent(content: Content): Completable
-    fun removeNonExistentTakes(): Completable
-    fun markDeleted(take: Take): Completable
-    fun getSoftDeletedTakes(project: Collection): Single<List<Take>>
-    fun deleteExpiredTakes(expiry: Int = 0): Completable
-    fun getByCollection(chapterCollection: Collection, includeDeleted: Boolean = false): Single<List<Take>>
-    fun getContentType(take: Take): Single<ContentType>
-
-    suspend fun insertForContentSuspend(take: Take, content: Content): Int
-    suspend fun getByContentSuspend(content: Content, includeDeleted: Boolean = false): List<Take>
-    suspend fun deleteForContentSuspend(content: Content)
-    suspend fun removeNonExistentTakesSuspend()
-    suspend fun markDeletedSuspend(take: Take)
-    suspend fun getSoftDeletedTakesSuspend(project: Collection): List<Take>
-    suspend fun deleteExpiredTakesSuspend(expiry: Int = 0)
-    suspend fun getByCollectionSuspend(chapterCollection: Collection, includeDeleted: Boolean = false): List<Take>
-    suspend fun getContentTypeSuspend(take: Take): ContentType
+    suspend fun insertForContent(take: Take, content: Content): Int
+    suspend fun getByContent(content: Content, includeDeleted: Boolean = false): List<Take>
+    suspend fun deleteForContent(content: Content)
+    suspend fun removeNonExistentTakes()
+    suspend fun markDeleted(take: Take)
+    suspend fun getSoftDeletedTakes(project: Collection): List<Take>
+    suspend fun deleteExpiredTakes(expiry: Int = 0)
+    suspend fun getByCollection(chapterCollection: Collection, includeDeleted: Boolean = false): List<Take>
+    suspend fun getContentType(take: Take): ContentType
 }

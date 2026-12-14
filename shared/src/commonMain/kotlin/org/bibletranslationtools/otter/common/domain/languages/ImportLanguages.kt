@@ -18,10 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.domain.languages
 
-import io.reactivex.Completable
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.ILanguageDataSource
 import org.slf4j.LoggerFactory
@@ -31,6 +28,7 @@ import java.io.InputStream
 import org.bibletranslationtools.otter.common.OTTER_JSON
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.Serializable
+import kotlin.coroutines.cancellation.CancellationException
 
 // Imports from langnames.json
 class ImportLanguages(
@@ -40,49 +38,51 @@ class ImportLanguages(
 
     private val logger = LoggerFactory.getLogger(ImportLanguages::class.java)
 
-    fun import(inputStream: InputStream): Completable {
-        return Completable
-            .fromCallable {
+    /** Reads the languages in [inputStream] and saves them. */
+    suspend fun import(inputStream: InputStream) {
+        withContext(Dispatchers.IO) {
+            logFailure("Error in ImportLanguages") {
+                languageRepo.insertAll(mapLanguages(inputStream))
+            }
+        }
+    }
+
+    /** Reads the languages in [inputStream] and updates the regions of those already saved. */
+    suspend fun updateRegions(inputStream: InputStream) {
+        withContext(Dispatchers.IO) {
+            logFailure("Error in updateRegions") {
                 val languages = mapLanguages(inputStream)
-                languageRepo.insertAll(languages).blockingGet()
+                // Today's outcome, kept by the coroutine migration: a failed update is dropped
+                // here (the repository logs it), as Completable.blockingGet() dropped it.
+                try {
+                    languageRepo.updateRegions(languages)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                }
             }
-            .doOnError { e ->
-                logger.error("Error in ImportLanguages", e)
-            }
-            .subscribeOn(Schedulers.io())
+        }
     }
 
-    /** Suspending [import]. It runs the Rx one until the language repository is ported. */
-    suspend fun importSuspend(inputStream: InputStream) {
-        withContext(Dispatchers.IO) { import(inputStream).await() }
+    /** Fetches the language names at [url] and saves them. */
+    suspend fun update(url: String) {
+        withContext(Dispatchers.IO) {
+            logFailure("Error in update languages") {
+                languageRepo.upsertAll(languageDataSource.fetchLanguageNames(url))
+            }
+        }
     }
 
-    /** Suspending [updateRegions]. It runs the Rx one until the language repository is ported. */
-    suspend fun updateRegionsSuspend(inputStream: InputStream) {
-        withContext(Dispatchers.IO) { updateRegions(inputStream).await() }
-    }
-
-    fun update(url: String): Completable {
-        return languageDataSource.fetchLanguageNames(url)
-            .flatMapCompletable {
-                languageRepo.upsertAll(it)
-            }
-            .doOnError { e ->
-                logger.error("Error in update languages", e)
-            }
-            .subscribeOn(Schedulers.io())
-    }
-
-    fun updateRegions(inputStream: InputStream): Completable {
-        return Completable
-            .fromCallable {
-                val languages = mapLanguages(inputStream)
-                languageRepo.updateRegions(languages).blockingGet()
-            }
-            .doOnError { e ->
-                logger.error("Error in updateRegions", e)
-            }
-            .subscribeOn(Schedulers.io())
+    /** Runs [block], logging a failure as [message] before passing it on. */
+    private suspend fun logFailure(message: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error(message, e)
+            throw e
+        }
     }
 
     private fun mapLanguages(inputStream: InputStream): List<Language> {

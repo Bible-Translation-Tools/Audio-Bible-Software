@@ -1,8 +1,6 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import io.mockk.*
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.persistence.database.dao.DaoProvider
 import org.bibletranslationtools.otter.common.data.primitives.Language
@@ -30,8 +28,6 @@ class LanguageRepositoryTest {
 
     @BeforeTest
     fun setup() {
-        mockkStatic(Schedulers::class)
-        every { Schedulers.io() } returns Schedulers.trampoline()
 
         every { db.languageDao } returns languageDao
         every { db.translationDao } returns translationDao
@@ -48,7 +44,7 @@ class LanguageRepositoryTest {
         every { mapper.mapToEntity(language) } returns entity
         every { languageDao.insert(entity) } returns expectedId
         
-        val result = repository.insertSuspend(language)
+        val result = repository.insert(language)
         assertEquals(expectedId, result)
         verify { languageDao.insert(entity) }
     }
@@ -61,7 +57,7 @@ class LanguageRepositoryTest {
         every { languageDao.fetchAll() } returns listOf(entity)
         every { mapper.mapFromEntity(entity) } returns language
         
-        val result = repository.getAllSuspend()
+        val result = repository.getAll()
         assertEquals(1, result.size)
         verify { languageDao.fetchAll() }
     }
@@ -75,7 +71,7 @@ class LanguageRepositoryTest {
         every { languageDao.fetchBySlug(slug) } returns entity
         every { mapper.mapFromEntity(entity) } returns language
         
-        val result = repository.getBySlugSuspend(slug)
+        val result = repository.getBySlug(slug)
         assertEquals(language, result)
         verify { languageDao.fetchBySlug(slug) }
     }

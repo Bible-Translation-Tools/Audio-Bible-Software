@@ -40,6 +40,12 @@ interface ResourceMetadataDao {
     fun update(entity: ResourceMetadataEntity)
     fun delete(entity: ResourceMetadataEntity)
     fun resourceMetadataByContent(contentId: Int): List<ResourceMetadataEntity>
+
+    /**
+     * [resourceMetadataByContent] for each of [contentIds], in as few queries as the backend can
+     * manage. Every id is a key, with an empty list when nothing links to it.
+     */
+    fun resourceMetadataByContents(contentIds: Collection<Int>): Map<Int, List<ResourceMetadataEntity>>
     fun resourceMetadataByCollection(collectionId: Int): List<ResourceMetadataEntity>
     fun subtreeResourceMetadata(collectionId: Int): List<ResourceMetadataEntity>
 

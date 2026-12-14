@@ -17,9 +17,6 @@ ext {
     javaVer = '21'
     javaGridviewVer = '1.0.0'
     tornadofxVer = '2.1.1-WA-fork'
-    rxkotlinVer = '2.4.0'
-    rxkotlinfxVer = '2.2.2'
-    rxrelayVer = '2.1.0'
     jfoenixVer = '17-hotfix'
     kfoenixVer = "0.2.0"
     sqliteJdbcVer = '3.39.3.0'
@@ -27,7 +24,6 @@ ext {
     franzXaverSvgVer = 'unspecified'
     retrofitVer = '2.9.0'
     retrofitJacksonVer = '2.9.0'
-    retrofitRxJava2Ver = '2.9.0'
     jacksonVer = '2.15.1'
     daggerVer = '2.47'
     junitVer = '4.12'

@@ -18,9 +18,8 @@
  */
 package org.bibletranslationtools.otter.common.api.persistence
 
-import io.reactivex.Observable
 import org.bibletranslationtools.otter.common.data.primitives.Language
 
 interface ILanguageDataSource {
-    fun fetchLanguageNames(url: String): Observable<List<Language>>
+    suspend fun fetchLanguageNames(url: String): List<Language>
 }

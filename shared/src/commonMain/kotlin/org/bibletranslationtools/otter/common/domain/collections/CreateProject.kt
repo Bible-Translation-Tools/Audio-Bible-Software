@@ -19,10 +19,8 @@
 package org.bibletranslationtools.otter.common.domain.collections
 
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.EditionOrder
-import io.reactivex.Completable
-import io.reactivex.Single
-import io.reactivex.rxkotlin.flatMapIterable
-import io.reactivex.schedulers.Schedulers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceMetadataRepository
 import org.bibletranslationtools.otter.common.data.primitives.Collection
@@ -45,26 +43,16 @@ class CreateProject(
      * @param resourceId Filters the source and linked RCs by this optional filter
      * @param deriveProjectFromVerses Derives Content/Chunks for Chapters based on the Verses parsed in the text.
      */
-    fun create(
+    suspend fun create(
         sourceProject: Collection,
         targetLanguage: Language,
         mode: ProjectMode? = null,
         resourceId: String? = null,
         deriveProjectFromVerses: Boolean = false
-    ): Single<Collection> {
+    ): Collection {
         // Find the source RC and its linked (help) RCs
         val sourceRc = sourceProject.resourceContainer
             ?: throw NullPointerException("Source project has no metadata")
-        val sourceLinkedRcs = resourceMetadataRepo.getLinked(sourceRc)
-            .toObservable()
-            .flatMapIterable()
-        val sourceAndLinkedRcs = sourceLinkedRcs.startWith(sourceRc)
-
-        // If a resourceId filter is requested, apply it.
-        val matchingRcs = when (resourceId) {
-            null -> sourceAndLinkedRcs
-            else -> sourceAndLinkedRcs.filter { resourceId == it.identifier }
-        }
 
         val projectMode = when {
             mode != null -> mode
@@ -76,12 +64,16 @@ class CreateProject(
             }
         }
 
-        // Create derived projects for each of the sources
-        return matchingRcs
-            .toList()
-            .flatMap {
-                collectionRepo.deriveProject(it, sourceProject, targetLanguage, deriveProjectFromVerses, projectMode)
+        return withContext(Dispatchers.IO) {
+            val sourceAndLinkedRcs = listOf(sourceRc) + resourceMetadataRepo.getLinked(sourceRc)
+            // If a resourceId filter is requested, apply it.
+            val matchingRcs = when (resourceId) {
+                null -> sourceAndLinkedRcs
+                else -> sourceAndLinkedRcs.filter { resourceId == it.identifier }
             }
+            // Create derived projects for each of the sources
+            collectionRepo.deriveProject(matchingRcs, sourceProject, targetLanguage, deriveProjectFromVerses, projectMode)
+        }
     }
 
     /**
@@ -90,54 +82,47 @@ class CreateProject(
      * A book the language pair already has a project for, from any edition of that source, is left
      * alone: it keeps the edition it is on, and doesn't get a second, empty project.
      */
-    fun createAllBooks(
+    suspend fun createAllBooks(
         sourceLanguage: Language,
         targetLanguage: Language,
         projectMode: ProjectMode,
         resourceId: String? = null,
         edition: ResourceMetadata? = null
-    ): Completable {
+    ) {
         val isVerseByVerse = projectMode != ProjectMode.TRANSLATION
-        // One action with plain blocking calls, not blocking calls inside an Rx chain's callbacks:
-        // `firstOrError` hands its IO worker back to the pool while its callback still runs on it,
-        // so a blocking call made there could be queued behind itself on that same thread.
-        return Completable
-            .fromAction {
-                val rootCollection = collectionRepo.getRootSources().blockingGet()
-                    .filter { collection ->
-                        collection.resourceContainer?.language == sourceLanguage &&
-                            (resourceId?.let { collection.resourceContainer?.identifier == resourceId } ?: true) &&
-                            (edition?.let { collection.resourceContainer?.id == it.id } ?: true)
-                    }
-                    // Several editions of a source may be installed; new projects use the newest.
-                    .sortedWith(EditionOrder.newestFirstBy { it.resourceContainer })
-                    .firstOrNull()
-                    ?: throw NoSuchElementException("No source in ${sourceLanguage.slug} to create books from")
-                val translated = booksWithProjects(rootCollection.resourceContainer!!, targetLanguage)
-                collectionRepo.getChildren(rootCollection).blockingGet()
-                    .filter { it.slug !in translated }
-                    .forEach { book ->
-                        collectionRepo.deriveProject(
-                            listOf(book.resourceContainer!!), book, targetLanguage, isVerseByVerse, projectMode
-                        ).blockingGet()
-                    }
-            }
-            .subscribeOn(Schedulers.io())
-            .concatWith(
-                translationCreation.create(sourceLanguage, targetLanguage).ignoreElement()
-            )
+        withContext(Dispatchers.IO) {
+            val rootCollection = collectionRepo.getRootSources()
+                .filter { collection ->
+                    collection.resourceContainer?.language == sourceLanguage &&
+                        (resourceId?.let { collection.resourceContainer?.identifier == resourceId } ?: true) &&
+                        (edition?.let { collection.resourceContainer?.id == it.id } ?: true)
+                }
+                // Several editions of a source may be installed; new projects use the newest.
+                .sortedWith(EditionOrder.newestFirstBy { it.resourceContainer })
+                .firstOrNull()
+                ?: throw NoSuchElementException("No source in ${sourceLanguage.slug} to create books from")
+            val translated = booksWithProjects(rootCollection.resourceContainer!!, targetLanguage)
+            collectionRepo.getChildren(rootCollection)
+                .filter { it.slug !in translated }
+                .forEach { book ->
+                    collectionRepo.deriveProject(
+                        listOf(book.resourceContainer!!), book, targetLanguage, isVerseByVerse, projectMode
+                    )
+                }
+            translationCreation.create(sourceLanguage, targetLanguage)
+        }
     }
 
     /** Slugs of the books with a project in [targetLanguage] from any installed edition of [source]'s source. */
-    private fun booksWithProjects(source: ResourceMetadata, targetLanguage: Language): Set<String> {
-        val derived = resourceMetadataRepo.getAllSources().blockingGet()
+    private suspend fun booksWithProjects(source: ResourceMetadata, targetLanguage: Language): Set<String> {
+        val derived = resourceMetadataRepo.getAllSources()
             .filter { it.language.slug == source.language.slug && it.identifier == source.identifier }
-            .flatMap { resourceMetadataRepo.getAllDerivatives(it).blockingGet() }
+            .flatMap { resourceMetadataRepo.getAllDerivatives(it) }
             .filter { it.language.slug == targetLanguage.slug }
             .map { it.id }
             .toSet()
         if (derived.isEmpty()) return emptySet()
-        return collectionRepo.getDerivedProjects().blockingGet()
+        return collectionRepo.getDerivedProjects()
             .filter { it.resourceContainer?.id in derived }
             .map { it.slug }
             .toSet()

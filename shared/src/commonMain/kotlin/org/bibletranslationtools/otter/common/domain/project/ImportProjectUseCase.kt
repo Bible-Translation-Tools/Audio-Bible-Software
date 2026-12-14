@@ -18,28 +18,23 @@
  */
 package org.bibletranslationtools.otter.common.domain.project
 
+import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
+import org.bibletranslationtools.otter.common.domain.project.importer.OngoingProjectImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.InstalledSourceEditions
 import org.bibletranslationtools.otter.common.domain.project.importer.EditionFingerprinter
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
 import kotlinx.serialization.Serializable
 
-import io.reactivex.Completable
-import io.reactivex.Maybe
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import org.bibletranslationtools.otter.common.api.io.IBundledContentSource
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.data.primitives.Language
-import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.project.importer.BurritoImporterFactory
 import org.bibletranslationtools.otter.common.domain.project.importer.IProjectImporter
 import org.bibletranslationtools.otter.common.domain.project.importer.IProjectImporterFactory
 import org.bibletranslationtools.otter.common.domain.project.importer.ImportOptions
-import org.bibletranslationtools.otter.common.domain.project.importer.OngoingProjectImporter
 import org.bibletranslationtools.otter.common.domain.project.importer.ProjectImporterCallback
 import org.bibletranslationtools.otter.common.domain.project.importer.RCImporterFactory
 import org.bibletranslationtools.otter.common.domain.project.importer.TsImporterFactory
@@ -51,6 +46,7 @@ import org.bibletranslationtools.otter.common.api.persistence.IFileIOFactory
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import java.io.File
 import java.lang.IllegalArgumentException
+import kotlin.coroutines.cancellation.CancellationException
 
 // Packaged resource paths, resolved through IBundledContentSource. They are relative to the
 // resources root with no leading prefix; how that root is packaged (today: Compose
@@ -78,76 +74,67 @@ class ImportProjectUseCase(
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    fun import(
+    /**
+     * Imports [file] with the importer for its format. Failures come back as an [ImportResult],
+     * never as an exception.
+     */
+    suspend fun import(
         file: File,
-        callback: ProjectImporterCallback?,
-        options: ImportOptions? = null
-    ): Single<ImportResult> {
-        return Single
-            .fromCallable {
-                val format = try {
-                    ProjectFormatIdentifier.getProjectFormat(file)
-                } catch (e: IllegalArgumentException) {
-                    logger.info("No project-format identifier matched $file; treating as unsupported.", e)
-                    throw ImportException(ImportResult.UNSUPPORTED_CONTENT)
-                }
-                getImporter(format)
-            }
-            .flatMap {
-                it.import(file, callback, options)
-            }
-            .onErrorReturn { error ->
-                // An importer (or the format/importer selection above) can carry a specific
-                // ImportResult via ImportException — surface that rather than a blanket FAILED.
-                val carried = error.castOrFindImportException()?.result
-                if (carried != null) {
-                    logger.warn("Could not import project file: $file (result=$carried)", error)
-                    carried
-                } else {
-                    logger.error(
-                        "Failed to import project file: $file. See exception detail below.",
-                        error
-                    )
-                    ImportResult.FAILED
-                }
-            }
-    }
-
-    fun import(file: File): Single<ImportResult> {
-        return import(file, null, null)
-    }
-
-    /** Suspending [import]. It runs the Rx one until the importers are ported. */
-    suspend fun importSuspend(
-        file: File,
-        callback: ProjectImporterCallback?,
+        callback: ProjectImporterCallback? = null,
         options: ImportOptions? = null
     ): ImportResult = withContext(Dispatchers.IO) {
-        import(file, callback, options).await()
+        importOrResult(file, callback, options)
     }
 
-    fun sideloadSource(language: Language): Completable {
-        return Single
-            .fromCallable {
-                getEmbeddedSource(language)
+    private suspend fun importOrResult(
+        file: File,
+        callback: ProjectImporterCallback?,
+        options: ImportOptions?
+    ): ImportResult {
+        return try {
+            val format = try {
+                ProjectFormatIdentifier.getProjectFormat(file)
+            } catch (e: IllegalArgumentException) {
+                logger.info("No project-format identifier matched $file; treating as unsupported.", e)
+                throw ImportException(ImportResult.UNSUPPORTED_CONTENT)
             }
-            .subscribeOn(Schedulers.io())
-            .doOnError {
+            getImporter(format).import(file, callback, options)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (error: Throwable) {
+            // An importer (or the format/importer selection above) can carry a specific
+            // ImportResult via ImportException — surface that rather than a blanket FAILED.
+            val carried = error.castOrFindImportException()?.result
+            if (carried != null) {
+                logger.warn("Could not import project file: $file (result=$carried)", error)
+                carried
+            } else {
                 logger.error(
-                    "Failed to get embedded source file for ${language.slug}",
-                    it
+                    "Failed to import project file: $file. See exception detail below.",
+                    error
                 )
+                ImportResult.FAILED
             }
-            .flatMap { sourceFile ->
-                import(sourceFile, null, null)
+        }
+    }
+
+    /** Installs the bundled source for [language]. The import's own result is not checked. */
+    suspend fun sideloadSource(language: Language) {
+        withContext(Dispatchers.IO) {
+            val sourceFile = try {
+                getEmbeddedSource(language)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logger.error("Failed to get embedded source file for ${language.slug}", e)
+                throw e
             }
-            .doOnSuccess { result ->
-                // So RefreshBundledSources doesn't import this same zip again at the next launch.
-                if (result == ImportResult.SUCCESS || result == ImportResult.ALREADY_EXISTS) {
-                    glSourceCatalog.sources.find { it.languageCode == language.slug }?.name?.let(bundledStamps::markImported)
-                }
+            val result = importOrResult(sourceFile, null, null)
+            // So RefreshBundledSources doesn't import this same zip again at the next launch.
+            if (result == ImportResult.SUCCESS || result == ImportResult.ALREADY_EXISTS) {
+                glSourceCatalog.sources.find { it.languageCode == language.slug }?.name?.let(bundledStamps::markImported)
             }
-            .ignoreElement()
+        }
     }
 
     private fun getEmbeddedSource(language: Language): File {
@@ -177,19 +164,21 @@ class ImportProjectUseCase(
         }
     }
 
-    fun getSourceMetadata(file: File): Maybe<ResourceMetadata> {
-        return when (ProjectFormatIdentifier.getProjectFormat(file)) {
-            ProjectFormat.RESOURCE_CONTAINER -> {
-                rcImporter.getSourceMetadata(file)
-            }
-
-            else -> Maybe.empty()
-        }
-    }
-
     /**
      * Get the corresponding importer based on the project format.
      */
+    /**
+     * The installed source edition a resource container [file] was made from, or null when [file]
+     * isn't a resource container. Not called by either app today; kept for the screens still being
+     * ported.
+     */
+    suspend fun getSourceMetadata(file: File): ResourceMetadata? {
+        return when (ProjectFormatIdentifier.getProjectFormat(file)) {
+            ProjectFormat.RESOURCE_CONTAINER -> rcImporter.getSourceMetadata(file)
+            else -> null
+        }
+    }
+
     private fun getImporter(format: ProjectFormat): IProjectImporter {
         val factory: IProjectImporterFactory = when(format) {
             ProjectFormat.BURRITO_WRAPPER,

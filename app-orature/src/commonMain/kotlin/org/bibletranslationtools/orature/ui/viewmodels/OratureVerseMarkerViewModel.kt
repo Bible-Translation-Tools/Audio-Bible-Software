@@ -350,7 +350,7 @@ class OratureVerseMarkerViewModel : ViewModel(), KoinComponent {
 
     private fun writeMarkersBlocking() {
         val model = markerModel ?: return
-        runCatching { model.writeMarkers().blockingAwait() }
+        runCatching { model.writeMarkers() }
             .onFailure { logFailure("saving verse markers", it) }
     }
 

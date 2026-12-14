@@ -18,42 +18,38 @@
  */
 package org.bibletranslationtools.otter.common.api.persistence.repositories
 
-import io.reactivex.Completable
-import io.reactivex.Maybe
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 
 interface ICollectionRepository : IRepository<Collection> {
-    fun insert(collection: Collection): Single<Int>
-    fun getProject(id: Int): Maybe<Collection>
+    suspend fun insert(collection: Collection): Int
+    suspend fun getProject(id: Int): Collection?
     /** Batch-build project collections by id in a handful of queries (vs one getProject per id). */
-    fun getProjects(ids: List<Int>): Single<Map<Int, Collection>>
-    fun getDerivedProject(sourceProject: Collection): Maybe<Collection>
-    fun getDerivedProjects(): Single<List<Collection>>
-    fun getSourceProjects(): Single<List<Collection>>
-    fun getRootSources(): Single<List<Collection>>
-    fun getSource(project: Collection): Maybe<Collection>
-    fun getChildren(collection: Collection): Single<List<Collection>>
-    fun getProjectBySlugAndMetadata(slug: String, metadata: ResourceMetadata): Single<Collection>
-    fun updateSource(collection: Collection, newSource: Collection): Completable
-    fun updateParent(collection: Collection, newParent: Collection): Completable
-    fun deriveProject(
+    suspend fun getProjects(ids: List<Int>): Map<Int, Collection>
+    suspend fun getDerivedProject(sourceProject: Collection): Collection?
+    suspend fun getDerivedProjects(): List<Collection>
+    suspend fun getSourceProjects(): List<Collection>
+    suspend fun getRootSources(): List<Collection>
+    suspend fun getSource(project: Collection): Collection?
+    suspend fun getChildren(collection: Collection): List<Collection>
+    suspend fun getProjectBySlugAndMetadata(slug: String, metadata: ResourceMetadata): Collection
+    suspend fun updateSource(collection: Collection, newSource: Collection)
+    suspend fun updateParent(collection: Collection, newParent: Collection)
+    suspend fun deriveProject(
         sourceMetadatas: List<ResourceMetadata>,
         sourceCollection: Collection,
         language: Language,
         verseByVerse: Boolean,
         mode: ProjectMode
-    ): Single<Collection>
-    fun deriveProjects(
+    ): Collection
+    suspend fun deriveProjects(
         rootCollection: Collection,
         language: Language,
         verseByVerse: Boolean,
         mode: ProjectMode
-    ): Single<List<Collection>>
-
+    ): List<Collection>
     /**
      * Deletes a derived project. This should remove all associated derived collections, content, and takes associated
      * with the project. Any backing derived manifests will have the project removed, and if the project is the last
@@ -62,8 +58,7 @@ interface ICollectionRepository : IRepository<Collection> {
      * @param project the Collection corresponding to the project (Book) being deleted
      * @param deleteAudio flag for if take files referenced by Take entries should be removed from the filesystem
      */
-    fun deleteProject(project: Collection, deleteAudio: Boolean): Completable
-
+    suspend fun deleteProject(project: Collection, deleteAudio: Boolean)
     /**
      * Deletes a derived project's resources. This should remove all associated takes.
      * Because takes are not attached to a derived project, but instead the source, the collections and content entries
@@ -72,35 +67,6 @@ interface ICollectionRepository : IRepository<Collection> {
      * @param project the Collection corresponding to the project (Book) being deleted (Note: this is NOT the resource!)
      * @param deleteAudio flag for if take files referenced by Take entries should be removed from the filesystem
      */
-    fun deleteResources(project: Collection, deleteAudio: Boolean): Completable
-
-    fun collectionsWithoutTakes(project: Collection): Single<List<Collection>>
-
-    suspend fun insertSuspend(collection: Collection): Int
-    suspend fun getProjectSuspend(id: Int): Collection?
-    suspend fun getDerivedProjectSuspend(sourceProject: Collection): Collection?
-    suspend fun getDerivedProjectsSuspend(): List<Collection>
-    suspend fun getSourceProjectsSuspend(): List<Collection>
-    suspend fun getRootSourcesSuspend(): List<Collection>
-    suspend fun getSourceSuspend(project: Collection): Collection?
-    suspend fun getChildrenSuspend(collection: Collection): List<Collection>
-    suspend fun getProjectBySlugAndMetadataSuspend(slug: String, metadata: ResourceMetadata): Collection
-    suspend fun updateSourceSuspend(collection: Collection, newSource: Collection)
-    suspend fun updateParentSuspend(collection: Collection, newParent: Collection)
-    suspend fun deriveProjectSuspend(
-        sourceMetadatas: List<ResourceMetadata>,
-        sourceCollection: Collection,
-        language: Language,
-        verseByVerse: Boolean,
-        mode: ProjectMode
-    ): Collection
-    suspend fun deriveProjectsSuspend(
-        rootCollection: Collection,
-        language: Language,
-        verseByVerse: Boolean,
-        mode: ProjectMode
-    ): List<Collection>
-    suspend fun deleteProjectSuspend(project: Collection, deleteAudio: Boolean)
-    suspend fun deleteResourcesSuspend(project: Collection, deleteAudio: Boolean)
-    suspend fun collectionsWithoutTakesSuspend(project: Collection): List<Collection>
+    suspend fun deleteResources(project: Collection, deleteAudio: Boolean)
+    suspend fun collectionsWithoutTakes(project: Collection): List<Collection>
 }

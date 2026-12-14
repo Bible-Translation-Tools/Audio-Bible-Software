@@ -87,7 +87,7 @@ class InitializeProjects(
         migrateProjectsToVersion1(projects)
     }
 
-    private fun migrateProjectsToVersion1(workbooks: List<Workbook>) {
+    private suspend fun migrateProjectsToVersion1(workbooks: List<Workbook>) {
         workbooks.forEach { workbook ->
             // Migrate main rc
             migrateProjectToVersion1(workbook.target.resourceMetadata, workbook)
@@ -99,7 +99,7 @@ class InitializeProjects(
         }
     }
 
-    private fun migrateProjectToVersion1(targetMetadata: ResourceMetadata, workbook: Workbook) {
+    private suspend fun migrateProjectToVersion1(targetMetadata: ResourceMetadata, workbook: Workbook) {
         val projectFilesAccessor = ProjectFilesAccessor(
             directoryProvider,
             workbook.source.resourceMetadata,
@@ -117,7 +117,7 @@ class InitializeProjects(
     }
 
     private suspend fun migrateSourcesToVersion2() {
-        resourceMetadataRepo.getAllSourcesSuspend()
+        resourceMetadataRepo.getAllSources()
             .forEach { resourceMetadata ->
                 if (resourceMetadata.path.isFile) {
                     val sourceFile = resourceMetadata.path
@@ -132,11 +132,11 @@ class InitializeProjects(
                         when {
                             entries.size == 1 -> {
                                 // root is a directory, copy its content to avoid nested dirs
-                                reader.copyDirectorySuspend(entries.first(), targetDir)
+                                reader.copyDirectory(entries.first(), targetDir)
                             }
 
                             else -> {
-                                reader.copyDirectorySuspend("/", targetDir)
+                                reader.copyDirectory("/", targetDir)
                             }
                         }
                     }
@@ -145,13 +145,13 @@ class InitializeProjects(
                     resourceMetadata.path.delete()
 
                     val updatedRc = resourceMetadata.copy(path = targetDir)
-                    resourceMetadataRepo.updateSuspend(updatedRc)
+                    resourceMetadataRepo.update(updatedRc)
                 }
             }
     }
 
     private suspend fun migrateTakesToVersion1() {
-        takeRepo.getAllSuspend()
+        takeRepo.getAll()
             .forEach { take ->
                 val projectDir = take.path.parentFile.parentFile
 
@@ -169,7 +169,7 @@ class InitializeProjects(
                 take.path.renameTo(destFile)
 
                 val updatedTake = take.copy(path = destFile)
-                takeRepo.updateSuspend(updatedTake)
+                takeRepo.update(updatedTake)
 
                 // Delete empty dir
                 take.path.parentFile.delete()
@@ -190,13 +190,13 @@ class InitializeProjects(
 
     private suspend fun importProject(project: File) {
         // As in the Rx version, a project that fails to import does not stop the others.
-        runCatching { rcImporterFactory.makeImporter().importSuspend(project, callback) }
+        runCatching { rcImporterFactory.makeImporter().import(project, callback) }
             .onSuccess { log.info("${project.name} import result: $it") }
             .onFailure { log.error("Error importing ${project.name}.", it) }
     }
 
     private suspend fun fetchProjects(): List<Workbook> =
-        runCatching { workbookRepository.getProjectsSuspend() }
+        runCatching { workbookRepository.getProjects() }
             .onFailure { log.error("Error in loading projects", it) }
             .getOrThrow()
 

@@ -165,8 +165,8 @@ class UnitListViewModelTest : KoinTest {
         targetCollection: Collection? = mockk()
     ): Workbook {
         every { appPreferences.navState } returns flowOf(nav)
-        coEvery { collectionRepository.getProjectSuspend(sourceId) } returns sourceCollection
-        coEvery { collectionRepository.getProjectSuspend(targetId) } returns targetCollection
+        coEvery { collectionRepository.getProject(sourceId) } returns sourceCollection
+        coEvery { collectionRepository.getProject(targetId) } returns targetCollection
 
         val targetBook: Book = mockk { coEvery { chapters() } returns chapters }
         val workbook: Workbook = mockk(relaxed = true) {

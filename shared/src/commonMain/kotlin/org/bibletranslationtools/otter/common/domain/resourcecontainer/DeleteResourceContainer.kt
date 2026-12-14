@@ -18,7 +18,9 @@
  */
 package org.bibletranslationtools.otter.common.domain.resourcecontainer
 
-import io.reactivex.Single
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.api.persistence.IResourceContainerDirectories
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IResourceContainerRepository
@@ -31,31 +33,6 @@ class DeleteResourceContainer(
 ) {
     private val logger = LoggerFactory.getLogger(DeleteResourceContainer::class.java)
 
-    /**
-     * Removes the source edition stored at [resourceContainer]'s path: its database rows, then its
-     * files. Only that edition is removed, even when others of the same source share its version
-     * label or folder. Folders it leaves empty are removed too, up to the source directory.
-     */
-    fun delete(resourceContainer: ResourceContainer): Single<DeleteResult> {
-        val stored = resourceContainer.file
-        return resourceContainerRepository
-            .removeResourceContainer(resourceContainer)
-            .doOnError {
-                logger.error("Error when trying to delete rc: $stored.")
-            }
-            .doOnSuccess {
-                if (it == DeleteResult.SUCCESS) {
-                    logger.info("Deleting RC: $stored")
-                    if (stored.deleteRecursively()) {
-                        logger.info("RC deleted successfully!")
-                        removeEmptyParents(stored.parentFile)
-                    } else {
-                        logger.error("RC partially deleted: $stored")
-                    }
-                }
-            }
-    }
-
     private fun removeEmptyParents(from: File?) {
         val sourceRoot = directoryProvider.internalSourceRCDirectory.canonicalFile
         var dir = from?.canonicalFile
@@ -65,11 +42,33 @@ class DeleteResourceContainer(
         }
     }
 
-    fun delete(rcFile: File): Single<DeleteResult> {
-        ResourceContainer.load(rcFile).use {
-            return delete(it)
+    /**
+     * Removes the source edition stored at [rcFile]: its database rows, then its files. Only that
+     * edition is removed, even when others of the same source share its version label or folder.
+     * Folders it leaves empty are removed too, up to the source directory.
+     *
+     * Once started it runs to the end, as it did when callers blocked on it: cancelled between the
+     * database delete and the file delete, it would leave the edition's files behind with no rows.
+     */
+    suspend fun delete(rcFile: File): DeleteResult = withContext(Dispatchers.IO + NonCancellable) {
+        // Closed before anything is deleted, as before: the removal reads only its location.
+        val resourceContainer = ResourceContainer.load(rcFile).apply { close() }
+        val stored = resourceContainer.file
+        val result = try {
+            resourceContainerRepository.removeResourceContainer(resourceContainer)
+        } catch (e: Throwable) {
+            logger.error("Error when trying to delete rc: $stored.")
+            throw e
         }
+        if (result == DeleteResult.SUCCESS) {
+            logger.info("Deleting RC: $stored")
+            if (stored.deleteRecursively()) {
+                logger.info("RC deleted successfully!")
+                removeEmptyParents(stored.parentFile)
+            } else {
+                logger.error("RC partially deleted: $stored")
+            }
+        }
+        result
     }
-
-    fun deleteSync(rcFile: File) = delete(rcFile).blockingGet()
 }

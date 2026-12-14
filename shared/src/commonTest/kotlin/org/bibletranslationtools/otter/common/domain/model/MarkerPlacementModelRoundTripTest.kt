@@ -39,7 +39,7 @@ class MarkerPlacementModelRoundTripTest {
         model.addMarker(44_100)
         assertEquals(2, model.markerItems.count { it.placed }, "both verse markers should be placed")
 
-        model.writeMarkers().blockingAwait()
+        model.writeMarkers()
 
         // Re-read from a fresh handle: the two verse cues must survive at the frames we placed them.
         val reread = OratureAudioFile(wav).getMarker(OratureCueType.VERSE).sortedBy { it.location }
@@ -60,7 +60,7 @@ class MarkerPlacementModelRoundTripTest {
 
         // Move the second marker to a new frame and persist (the editor's moveMarker → writeMarkers).
         model.moveMarker(second, 44_100, 60_000)
-        model.writeMarkers().blockingAwait()
+        model.writeMarkers()
 
         val reread = OratureAudioFile(wav).getMarker(OratureCueType.VERSE).sortedBy { it.location }
         assertEquals(listOf(0, 60_000), reread.map { it.location }, "moved marker frame should persist")
@@ -94,7 +94,7 @@ class MarkerPlacementModelRoundTripTest {
             "the placed marker must still be a ChapterMarker, not silently swapped to BookMarker"
         )
 
-        model.writeMarkers().blockingAwait()
+        model.writeMarkers()
 
         val reread = OratureAudioFile(wav)
         assertEquals(0, reread.getMarker(OratureCueType.BOOK_TITLE).size, "no book marker should be persisted")
@@ -140,7 +140,7 @@ class MarkerPlacementModelRoundTripTest {
             "no book marker should have been placed"
         )
 
-        model.writeMarkers().blockingAwait()
+        model.writeMarkers()
         val reread = OratureAudioFile(wav)
         assertEquals(0, reread.getMarker(OratureCueType.BOOK_TITLE).size, "no book marker should be persisted")
         assertEquals(1, reread.getMarker(OratureCueType.CHAPTER_TITLE).size, "the chapter marker should persist")

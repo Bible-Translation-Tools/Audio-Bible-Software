@@ -79,7 +79,7 @@ class InitializeUlb(
             )
         )
         val callback = setupImportCallback(onProgress)
-        val result = runCatching { importer.importSuspend(enUlbFile, callback) }
+        val result = runCatching { importer.import(enUlbFile, callback) }
             .onFailure { log.error("Error importing $EN_ULB_FILENAME.", it) }
             .getOrThrow()
 

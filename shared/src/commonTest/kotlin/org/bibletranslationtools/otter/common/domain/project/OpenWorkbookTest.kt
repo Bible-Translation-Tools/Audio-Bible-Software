@@ -62,7 +62,7 @@ class OpenWorkbookTest {
         val workbook: Workbook = mockk(relaxed = true) {
             every { target } returns targetBook
         }
-        coEvery { descriptorRepo.getByIdSuspend(descriptorId) } returns descriptor
+        coEvery { descriptorRepo.getById(descriptorId) } returns descriptor
         every { workbookRepo.get(sourceCol, targetCol) } returns workbook
         return workbook
     }
@@ -104,7 +104,7 @@ class OpenWorkbookTest {
 
     @Test
     fun `open fails naming the descriptor when the id does not resolve`() = runTest {
-        coEvery { descriptorRepo.getByIdSuspend(descriptorId) } returns null
+        coEvery { descriptorRepo.getById(descriptorId) } returns null
 
         val error = assertFails { openWorkbook.open(descriptorId) }
 
@@ -200,7 +200,7 @@ class OpenWorkbookTest {
      */
     @Test
     fun `fails naming the descriptor when the id does not resolve`() = runTest {
-        coEvery { descriptorRepo.getByIdSuspend(descriptorId) } returns null
+        coEvery { descriptorRepo.getById(descriptorId) } returns null
 
         val error = assertFails { openWorkbook.openWithChapters(descriptorId) }
 

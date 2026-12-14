@@ -1,8 +1,6 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import io.mockk.*
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.persistence.database.dao.DaoProvider
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
@@ -19,6 +17,7 @@ import org.bibletranslationtools.otter.common.persistence.entities.CollectionEnt
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class CollectionRepositoryTest {
 
@@ -40,8 +39,6 @@ class CollectionRepositoryTest {
 
     @BeforeTest
     fun setup() {
-        mockkStatic(Schedulers::class)
-        every { Schedulers.io() } returns Schedulers.trampoline()
 
         every { db.collectionDao } returns collectionDao
         every { db.contentDao } returns contentDao
@@ -80,7 +77,7 @@ class CollectionRepositoryTest {
         every { languageDao.fetchById(any()) } returns mockk(relaxed = true)
         every { languageMapper.mapFromEntity(any()) } returns mockk(relaxed = true)
 
-        val result = repository.getAllSuspend()
+        val result = repository.getAll()
         assertEquals(1, result.size)
         verify { collectionDao.fetchAll() }
     }
@@ -94,8 +91,26 @@ class CollectionRepositoryTest {
         every { collectionMapper.mapToEntity(collection) } returns entity
         every { collectionDao.insert(entity) } returns expectedId
         
-        val result = repository.insertSuspend(collection)
+        val result = repository.insert(collection)
         assertEquals(expectedId, result)
         verify { collectionDao.insert(entity) }
+    }
+
+    // Kept from Rx's onErrorComplete(): a failed lookup reads as "no derived project".
+    @Test
+    fun `a failed derived project lookup reads as not found`() = runTest {
+        val source = mockk<Collection> { every { id } returns 7 }
+        every { collectionDao.fetchByLabel("project") } throws IllegalStateException("database closed")
+
+        assertNull(repository.getDerivedProject(source))
+    }
+
+    // Kept from Rx's onErrorComplete(): a failed lookup reads as "no source".
+    @Test
+    fun `a failed source lookup reads as not found`() = runTest {
+        val project = mockk<Collection>(relaxed = true) { every { id } returns 7 }
+        every { collectionDao.fetchById(7) } throws IllegalStateException("database closed")
+
+        assertNull(repository.getSource(project))
     }
 }

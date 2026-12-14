@@ -20,7 +20,6 @@ package org.bibletranslationtools.otter.common.domain.content
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
@@ -53,7 +52,7 @@ class ChapterTranslationBuilder(
                 .mapNotNull { it.audio.getSelectedTake()?.file }
             check(takes.isNotEmpty()) { "No takes to compile." }
 
-            val compiled = concatenateAudio.execute(takes, includeMarkers = false).await()
+            val compiled = concatenateAudio.execute(takes, includeMarkers = false)
             try {
                 val checksum = computeFileChecksum(compiled)
                 val result = if (checksum != null && !needNewChapterTake(checksum, chapter)) {

@@ -1,8 +1,7 @@
 package org.bibletranslationtools.otter.integration
 
-import io.reactivex.Single
-import io.reactivex.functions.Consumer
-import io.reactivex.plugins.RxJavaPlugins
+import org.bibletranslationtools.otter.common.utils.UnhandledErrors
+import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
@@ -28,23 +27,23 @@ import kotlin.test.assertTrue
  * Takes are staged and then moved into the project one by one. When both copies were staged to
  * the same path, the first move took the file and the second found nothing: a NoSuchFileException
  * on a subscriber with no error handler, which went to RxJava's global handler while the import
- * still reported SUCCESS. These tests watch that handler, so they fail on that behaviour rather
- * than passing because the first copy happened to land.
+ * still reported SUCCESS. These tests watch [UnhandledErrors], which replaced that handler, so they
+ * fail on that behaviour rather than passing because the first copy happened to land.
  */
 class DuplicateTakeImportTest {
     private var env: IntegrationEnvironment? = null
     private val uncaught = CopyOnWriteArrayList<Throwable>()
-    private var previousErrorHandler: Consumer<in Throwable>? = null
+    private var previousErrorHandler: ((Throwable) -> Unit)? = null
 
     @BeforeTest
-    fun watchRxErrorHandler() {
-        previousErrorHandler = RxJavaPlugins.getErrorHandler()
-        RxJavaPlugins.setErrorHandler { uncaught += it }
+    fun watchUnhandledErrors() {
+        previousErrorHandler = UnhandledErrors.handler
+        UnhandledErrors.handler = { uncaught += it }
     }
 
     @AfterTest
     fun tearDown() {
-        RxJavaPlugins.setErrorHandler(previousErrorHandler)
+        UnhandledErrors.handler = previousErrorHandler
         env?.close()
     }
 
@@ -82,7 +81,7 @@ class DuplicateTakeImportTest {
         environment.deleteAllProjects()
         val callback = TakeCounts()
 
-        assertEquals(ImportResult.SUCCESS, environment.importer.import(doubled, callback).blockingGet())
+        assertEquals(ImportResult.SUCCESS, runBlocking { environment.importer.import(doubled, callback) })
 
         val restored = environment.derivedProjects().single { it.slug == "act" }
         val takes = environment.takesOn(restored, 19, 41)
@@ -99,7 +98,7 @@ class DuplicateTakeImportTest {
         val doubled = withTakeInBothFolders(environment, backup)
         val callback = TakeCounts()
 
-        assertEquals(ImportResult.SUCCESS, environment.importer.import(doubled, callback).blockingGet())
+        assertEquals(ImportResult.SUCCESS, runBlocking { environment.importer.import(doubled, callback) })
 
         val takes = environment.takesOn(project, 19, 41)
         assertEquals(1, takes.size)
@@ -115,7 +114,7 @@ class DuplicateTakeImportTest {
         val doubled = withTakeInBothFolders(environment, backup, "imported recording".toByteArray())
         val callback = TakeCounts()
 
-        assertEquals(ImportResult.SUCCESS, environment.importer.import(doubled, callback).blockingGet())
+        assertEquals(ImportResult.SUCCESS, runBlocking { environment.importer.import(doubled, callback) })
 
         val takes = environment.takesOn(project, 19, 41)
         assertEquals(listOf(1, 2), takes.map { it.number }, "neither copy overwrote the other")
@@ -137,7 +136,7 @@ class DuplicateTakeImportTest {
         chapterFolder.setWritable(false)
         try {
             assumeFalse("this user can write into read-only folders (root?)", chapterFolder.canWrite())
-            assertEquals(ImportResult.FAILED, environment.importer.import(imported).blockingGet())
+            assertEquals(ImportResult.FAILED, runBlocking { environment.importer.import(imported) })
         } finally {
             chapterFolder.setWritable(true)
         }
@@ -147,8 +146,8 @@ class DuplicateTakeImportTest {
     /** A callback that keeps what the importer reports about takes. */
     private class TakeCounts : ProjectImporterCallback {
         var takes: Triple<Boolean, Int, Int>? = null
-        override fun onRequestUserInput(): Single<ImportOptions> = Single.just(ImportOptions(confirmed = true))
-        override fun onRequestUserInput(parameter: ImportCallbackParameter) = onRequestUserInput()
+        override suspend fun onRequestUserInput(): ImportOptions = ImportOptions(confirmed = true)
+        override suspend fun onRequestUserInput(parameter: ImportCallbackParameter) = onRequestUserInput()
         override fun onNotifyProgress(localizeKey: String?, message: String?, percent: Double?) = Unit
         override fun onNotifySuccess(language: String?, project: String?, workbookDescriptor: WorkbookDescriptor?) = Unit
         override fun onNotifyTakesImported(merged: Boolean, added: Int, alreadyThere: Int) {

@@ -1,8 +1,9 @@
 package org.bibletranslationtools.otter.common.domain.resourcecontainer.project
 
+import kotlinx.coroutines.test.runTest
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.reactivex.Maybe
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IVersificationRepository
 import org.bibletranslationtools.otter.common.collections.OtterTree
 import org.bibletranslationtools.otter.common.collections.OtterTreeNode
@@ -61,8 +62,7 @@ class VersificationTreeBuilderTest {
         books: Map<String, List<Int>>,
         slug: String = "ulb"
     ): VersificationTreeBuilder {
-        every { versificationRepository.getVersification(slug) } returns
-            Maybe.just(FakeVersification(books))
+        coEvery { versificationRepository.getVersification(slug) } returns FakeVersification(books)
         return VersificationTreeBuilder(versificationRepository)
     }
 
@@ -76,14 +76,14 @@ class VersificationTreeBuilderTest {
 
     /** Null, not an empty list — the importer's fallback is keyed on it. */
     @Test
-    fun `returns null when the container declares no projects`() {
+    fun `returns null when the container declares no projects`() = runTest {
         val builder = builderFor(mapOf("gen" to listOf(1)))
 
         assertNull(builder.build(container(emptyList())))
     }
 
     @Test
-    fun `returns null when the versification code is blank`() {
+    fun `returns null when the versification code is blank`() = runTest {
         val builder = builderFor(mapOf("gen" to listOf(1)))
 
         assertNull(builder.build(container(listOf(project("gen", versification = "")))))
@@ -97,7 +97,7 @@ class VersificationTreeBuilderTest {
      * other books, so they are recordable without re-importing.
      */
     @Test
-    fun `builds a tree for every book in the versification, not just those in the container`() {
+    fun `builds a tree for every book in the versification, not just those in the container`() = runTest {
         val builder = builderFor(mapOf("gen" to listOf(2), "exo" to listOf(3), "lev" to listOf(1)))
 
         val trees = builder.build(container(listOf(project("gen"))))!!
@@ -109,7 +109,7 @@ class VersificationTreeBuilderTest {
     }
 
     @Test
-    fun `builds one chapter per chapter in the book, numbered from one`() {
+    fun `builds one chapter per chapter in the book, numbered from one`() = runTest {
         val builder = builderFor(mapOf("gen" to listOf(5, 5, 5)))
 
         val gen = builder.build(container(listOf(project("gen"))))!!.single()
@@ -125,7 +125,7 @@ class VersificationTreeBuilderTest {
     }
 
     @Test
-    fun `builds one TEXT content per verse in the chapter`() {
+    fun `builds one TEXT content per verse in the chapter`() = runTest {
         val builder = builderFor(mapOf("gen" to listOf(3)))
 
         val chapter = builder.build(container(listOf(project("gen"))))!!.single()
@@ -142,7 +142,7 @@ class VersificationTreeBuilderTest {
      * [CHAPTER_TITLE_SORT]; the negative sort is what keeps the title ahead of verse 1.
      */
     @Test
-    fun `each chapter carries a meta chunk and a chapter title`() {
+    fun `each chapter carries a meta chunk and a chapter title`() = runTest {
         val builder = builderFor(mapOf("gen" to listOf(4)))
 
         val chapter = builder.build(container(listOf(project("gen"))))!!.single()
@@ -160,7 +160,7 @@ class VersificationTreeBuilderTest {
 
     /** The book title belongs to the book, so it is added once rather than to every chapter. */
     @Test
-    fun `only the first chapter carries the book title`() {
+    fun `only the first chapter carries the book title`() = runTest {
         val builder = builderFor(mapOf("gen" to listOf(2, 2, 2)))
 
         val chapters = builder.build(container(listOf(project("gen"))))!!.single().children
@@ -173,7 +173,7 @@ class VersificationTreeBuilderTest {
 
     /** Psalms are labelled "psalm", not "chapter" (ChapterLabel.of). */
     @Test
-    fun `psalms chapters use the psalm label`() {
+    fun `psalms chapters use the psalm label`() = runTest {
         val builder = builderFor(mapOf("psa" to listOf(6)))
 
         val chapter = builder.build(container(listOf(project("psa"))))!!.single()
@@ -183,7 +183,7 @@ class VersificationTreeBuilderTest {
     }
 
     @Test
-    fun `chapters of other books use the chapter label`() {
+    fun `chapters of other books use the chapter label`() = runTest {
         val builder = builderFor(mapOf("gen" to listOf(6)))
 
         val chapter = builder.build(container(listOf(project("gen"))))!!.single()

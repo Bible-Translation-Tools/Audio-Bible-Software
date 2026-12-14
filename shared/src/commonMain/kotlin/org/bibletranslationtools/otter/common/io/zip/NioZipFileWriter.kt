@@ -39,6 +39,7 @@ class NioZipFileWriter(
     override fun copyDirectory(source: File, destination: String, filter: (String) -> Boolean) {
         val sourcePath = source.toPath()
         val destPath = fileSystem.getPath(destination)
+        // A walk that fails partway is not thrown here: the writer never reported it (see copyDirectoryTo).
         sourcePath.copyDirectoryTo(destPath, filter)
     }
 

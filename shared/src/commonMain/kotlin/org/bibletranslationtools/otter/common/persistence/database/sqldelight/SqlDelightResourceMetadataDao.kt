@@ -118,6 +118,20 @@ internal class SqlDelightResourceMetadataDao(private val db: OtterDatabase) : Re
     override fun resourceMetadataByContent(contentId: Int): List<ResourceMetadataEntity> =
         queries.resourceMetadataByContent(contentId).executeAsList().map { it.toEntity() }
 
+    override fun resourceMetadataByContents(contentIds: Collection<Int>): Map<Int, List<ResourceMetadataEntity>> {
+        val links = contentIds.distinct().chunked(MAX_IDS_PER_QUERY).flatMap { ids ->
+            queries.resourceMetadataIdsByContents(ids).executeAsList()
+        }
+        val rows = fetchByIds(links.map { it.dublin_core_fk }.distinct()).associateBy { it.id }
+        val byContent = contentIds.associateWithTo(LinkedHashMap()) { mutableListOf<ResourceMetadataEntity>() }
+        links.forEach { link ->
+            val list = byContent.getValue(link.content_fk!!)
+            // resourceMetadataByContent's DISTINCT: a row appears once, where it first appeared.
+            if (list.none { it.id == link.dublin_core_fk }) list += rows.getValue(link.dublin_core_fk)
+        }
+        return byContent
+    }
+
     override fun resourceMetadataByCollection(collectionId: Int): List<ResourceMetadataEntity> =
         queries.resourceMetadataByCollection(collectionId).executeAsList().map { it.toEntity() }
 
@@ -143,4 +157,9 @@ internal class SqlDelightResourceMetadataDao(private val db: OtterDatabase) : Re
 
     override fun fetchSourceIdsWithoutFingerprint(): List<Int> =
         queries.fetchSourceIdsWithoutFingerprint().executeAsList()
+
+    private companion object {
+        /** Ids bound per query: under SQLite's bound-parameter limit, 999 on older Android builds. */
+        const val MAX_IDS_PER_QUERY = 500
+    }
 }

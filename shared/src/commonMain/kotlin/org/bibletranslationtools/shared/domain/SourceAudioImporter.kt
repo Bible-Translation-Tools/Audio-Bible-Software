@@ -3,8 +3,9 @@ package org.bibletranslationtools.shared.domain
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readBytes
-import io.reactivex.Single
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.IProjectDirectories
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
@@ -152,22 +153,22 @@ class SourceAudioImporter(
             // beside the old one), and if a question like that ever comes back it must be put to
             // the user, so it is declined here rather than approved on their behalf.
             val autoConfirm = object : ProjectImporterCallback {
-                override fun onRequestUserInput(): Single<ImportOptions> =
-                    Single.just(ImportOptions(confirmed = false))
+                override suspend fun onRequestUserInput(): ImportOptions =
+                    ImportOptions(confirmed = false)
 
-                override fun onRequestUserInput(parameter: ImportCallbackParameter): Single<ImportOptions> =
-                    Single.just(ImportOptions(confirmed = true))
+                override suspend fun onRequestUserInput(parameter: ImportCallbackParameter): ImportOptions =
+                    ImportOptions(confirmed = true)
 
                 override fun onNotifyProgress(localizeKey: String?, message: String?, percent: Double?) = Unit
                 override fun onNotifySuccess(language: String?, project: String?, workbookDescriptor: org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor?) = Unit
                 override fun onError(filePath: String) = Unit
             }
 
-            // blockingGet() is safe here because this suspend function is always called
-            // from a withContext(Dispatchers.IO) scope in the UI layer.
-            val importResult: ImportResult = importProjectUseCase
-                .import(stagedArchive, autoConfirm)
-                .blockingGet()
+            // Runs to the end even if the dialog that started it closes, as it did when it blocked;
+            // otherwise the finally below would delete the archive while the import still reads it.
+            val importResult: ImportResult = withContext(NonCancellable) {
+                importProjectUseCase.import(stagedArchive, autoConfirm)
+            }
 
             when (importResult) {
                 ImportResult.SUCCESS, ImportResult.ALREADY_EXISTS -> {

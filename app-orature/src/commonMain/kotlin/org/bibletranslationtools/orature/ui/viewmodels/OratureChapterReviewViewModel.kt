@@ -711,7 +711,7 @@ class OratureChapterReviewViewModel(
     /** Persist the placed verse markers back to the compiled chapter take (JVM: undock writeMarkers). */
     private fun writeMarkersBlocking() {
         val model = markerModel ?: return
-        runCatching { model.writeMarkers().blockingAwait() }
+        runCatching { model.writeMarkers() }
             .onFailure { logFailure("saving chapter review markers", it) }
     }
 

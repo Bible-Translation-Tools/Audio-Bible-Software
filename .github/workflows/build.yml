@@ -57,8 +57,9 @@ jobs:
           path: '**/build/reports/detekt/'
 
   # ── tests ─────────────────────────────────────────────────────────────────
-  # Desktop unit tests plus the integration tier (real SQLite, real resource
-  # containers). Both are headless-safe: the audio unit tests drive a
+  # Desktop unit tests, the integration tier (real SQLite, real resource
+  # containers) and the recorder UI tests. The UI tests ran inside desktopTest
+  # here before they were split out. The first two are headless-safe: the audio unit tests drive a
   # FakeSourceDataLine, and the two real-audio integration tests self-skip when
   # the machine has no output line, which is the case on a runner.
   test:
@@ -95,6 +96,17 @@ jobs:
       - name: Integration tests
         run: ./gradlew :shared:integrationTest
 
+      # The recorder's UI tests drive the whole app in a real Compose window. Split out of
+      # desktopTest for the same reason as the integration tier: about 2 minutes, and they would
+      # otherwise dominate the everyday unit-test loop.
+      #
+      # The harness opens a real window (java.awt.headless=false), and the runner has no
+      # display, so a fresh test JVM fails in X11GraphicsEnvironment. xvfb-run gives it a
+      # virtual one. Inside desktopTest this was hidden: an earlier test in the same JVM had
+      # usually started AWT headless already.
+      - name: Recorder UI tests
+        run: xvfb-run -a ./gradlew :app-recorder:uiTest
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -127,7 +139,13 @@ jobs:
 
       # The check reads api-versions.xml out of an installed platform SDK, which is the
       # only reliable source for @since — the android.jar stubs do not carry it.
+      # The action's default packages are "tools platform-tools", and the old `tools`
+      # package no longer exists, so sdkmanager fails before the check can run. The runner
+      # image already has platforms with api-versions.xml installed, and AGP downloads
+      # compileSdk itself once the licenses are accepted.
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Check for API calls above minSdk
         run: >-

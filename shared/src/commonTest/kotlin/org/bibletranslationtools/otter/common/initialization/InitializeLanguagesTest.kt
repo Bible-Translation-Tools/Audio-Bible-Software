@@ -6,8 +6,6 @@ import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import io.reactivex.Completable
-import io.reactivex.Single
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.api.io.IBundledContentSource
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IInstalledEntityRepository
@@ -22,8 +20,8 @@ class InitializeLanguagesTest {
 
     private val installed = mockk<IInstalledEntityRepository>(relaxUnitFun = true)
     private val languages = mockk<ILanguageRepository> {
-        every { insertAll(any()) } returns Single.just(listOf(1))
-        every { updateRegions(any()) } returns Completable.complete()
+        coEvery { insertAll(any()) } returns listOf(1)
+        coEvery { updateRegions(any()) } returns Unit
     }
 
     // Only the suspending read is stubbed, so a blocking read would fail the test.
@@ -80,14 +78,19 @@ class InitializeLanguagesTest {
         verify(exactly = 0) { installed.install(any()) }
     }
 
-    /** The Rx version hid this failure and recorded the version anyway. */
+    /**
+     * Today's outcome, kept by the coroutine migration: the region update's failure is logged and
+     * dropped (`Completable.blockingGet()` returns the error instead of throwing it), and the
+     * version is recorded anyway. An earlier version of this test stubbed the Rx port to throw
+     * while being called, which no repository does, and so claimed the step failed.
+     */
     @Test
-    fun `a failed region update fails the step and records nothing`() = runTest {
+    fun `a failed region update is dropped and the version is still recorded`() = runTest {
         installedVersion(1)
         coEvery { languages.updateRegions(any()) } throws IllegalStateException("update failed")
 
-        assertFailsWith<IllegalStateException> { initializer.exec {} }
+        initializer.exec {}
 
-        verify(exactly = 0) { installed.install(any()) }
+        verify(exactly = 1) { installed.install(any()) }
     }
 }

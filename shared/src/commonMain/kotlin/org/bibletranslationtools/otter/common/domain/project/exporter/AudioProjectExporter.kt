@@ -18,10 +18,11 @@
  */
 package org.bibletranslationtools.otter.common.domain.project.exporter
 
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.rxSingle
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.data.primitives.License
@@ -32,6 +33,7 @@ import org.bibletranslationtools.otter.common.domain.audio.WAV_TO_MP3_COMPRESSED
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.ProjectFilesAccessor
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 
 class AudioProjectExporter(
     private val directoryProvider: IDirectoryProvider,
@@ -40,12 +42,12 @@ class AudioProjectExporter(
 
     private val logger = LoggerFactory.getLogger(this.javaClass)
 
-    override fun export(
+    override suspend fun export(
         outputDirectory: File,
         workbook: Workbook,
         callback: ProjectExporterCallback?,
         options: ExportOptions?
-    ): Single<ExportResult> {
+    ): ExportResult {
         val projectAccessor = ProjectFilesAccessor(
             directoryProvider,
             workbook.source.resourceMetadata,
@@ -69,35 +71,41 @@ class AudioProjectExporter(
             }
     }
 
-    private fun exportBookMp3(
+    private suspend fun exportBookMp3(
         directory: File,
         workbook: Workbook,
         projectFilesAccessor: ProjectFilesAccessor,
         callback: ProjectExporterCallback?,
         options: ExportOptions?
-    ): Single<ExportResult> {
+    ): ExportResult {
         callback?.onNotifyProgress(25.0, messageKey = "exportingTakes")
         val outputProjectDir = directory.resolve(workbook.target.slug).apply { mkdirs() }
         val contributors = projectFilesAccessor.getContributorInfo()
         val license = License.get(workbook.target.resourceMetadata.license)
 
-        return rxSingle(Dispatchers.IO) { workbook.target.chapters() }
-            .flattenAsObservable { it }
-            .filter { chapterFilter(it, options) }
-            .flatMapCompletable { chapter ->
-                chapter.audio.getSelectedTake()!!.let {
-                    val outputFile = outputProjectDir.resolve("chapter-${chapter.sort}.mp3")
-                    val metadata = AudioExporter.ExportMetadata(license, contributors)
-                    audioExporter.exportMp3(it.file, outputFile, metadata)
+        return withContext(Dispatchers.IO) {
+            try {
+                // The chapters export at once, in parallel, as they did with flatMapCompletable.
+                coroutineScope {
+                    workbook.target.chapters()
+                        .filter { chapterFilter(it, options) }
+                        .map { chapter ->
+                            val take = chapter.audio.getSelectedTake()!!
+                            val outputFile = outputProjectDir.resolve("chapter-${chapter.sort}.mp3")
+                            val metadata = AudioExporter.ExportMetadata(license, contributors)
+                            async { audioExporter.exportMp3(take.file, outputFile, metadata) }
+                        }
+                        .awaitAll()
                 }
-            }
-            .toSingle {
                 callback?.onNotifyProgress(100.0)
                 callback?.onNotifySuccess(workbook.target.toCollection(), outputProjectDir)
                 ExportResult.SUCCESS
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                ExportResult.FAILURE
             }
-            .onErrorReturnItem(ExportResult.FAILURE)
-            .subscribeOn(Schedulers.io())
+        }
     }
 
     private fun chapterFilter(chapter: Chapter, options: ExportOptions?): Boolean {

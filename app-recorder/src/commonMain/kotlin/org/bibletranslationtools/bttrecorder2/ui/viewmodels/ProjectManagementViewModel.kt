@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.ITempFileProvider
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
@@ -103,7 +102,7 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
         launchLogged {
             if (_rawWorkbooks.value == null) _uiState.value = ProjectManagementUiState.Loading
             try {
-                val workbooks = workbookDescriptorRepository.getAllSuspend()
+                val workbooks = workbookDescriptorRepository.getAll()
                 _rawWorkbooks.value = workbooks
                 _updatesAvailable.value = updatesAvailable(workbooks)
                 publish()
@@ -185,13 +184,13 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
     private suspend fun bookProgress(descriptor: WorkbookDescriptor): Double {
         var recorded = 0
         var total = 0
-        collectionRepository.getChildrenSuspend(descriptor.targetCollection).forEach { chapter ->
-            val contents = contentRepository.getByCollectionSuspend(chapter)
+        collectionRepository.getChildren(descriptor.targetCollection).forEach { chapter ->
+            val contents = contentRepository.getByCollection(chapter)
             val verses = contents.filter { it.type == ContentType.TEXT }
             val chapterContent = contents.firstOrNull { it.type == ContentType.META }
             val hasChapterTake = chapterContent != null && (
                 chapterContent.selectedTake?.deleted == null && chapterContent.selectedTake != null ||
-                    takeRepository.getByContentSuspend(chapterContent).isNotEmpty()
+                    takeRepository.getByContent(chapterContent).isNotEmpty()
                 )
             total += verses.size
             recorded += if (hasChapterTake) verses.size else verses.count { it.selectedTake?.deleted == null && it.selectedTake != null }
@@ -265,7 +264,7 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
                     val tmp = File.createTempFile("import_", ".$ext", directoryProvider.tempDirectory)
                     tmp.writeBytes(platformFile.readBytes())
                     staged = tmp
-                    importProjectUseCase.import(tmp).await()
+                    importProjectUseCase.import(tmp)
                 }
                 when (result) {
                     ImportResult.SUCCESS, ImportResult.ALREADY_EXISTS -> {
@@ -301,7 +300,7 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
                     // so nothing writes into the project's files while they are deleted. Only an
                     // open one is closed, so a project whose books cannot be built still deletes.
                     workbookRepository.closeOpenWorkbook(workbook.targetCollection.id)
-                    workbookDescriptorRepository.deleteSuspend(listOf(workbook))
+                    workbookDescriptorRepository.delete(listOf(workbook))
                 }
                 loadWorkbooks()
             } catch (e: CancellationException) {

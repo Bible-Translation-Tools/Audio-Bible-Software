@@ -31,7 +31,7 @@ class DescribeSourceEditions(
 
     /** Summaries of [editions] by id, reading the installed editions once for all of them. */
     suspend fun describeAll(editions: Collection<ResourceMetadata>): Map<Int, SourceEditionSummary> {
-        val installed = metadataRepository.getAllSourcesSuspend()
+        val installed = metadataRepository.getAllSources()
         return editions.distinctBy { it.id }.associate { edition ->
             val sameSource = installed.filter {
                 it.language.slug == edition.language.slug &&

@@ -18,6 +18,7 @@
  */
 package org.bibletranslationtools.otter.common.persistence.characterization
 
+import org.bibletranslationtools.otter.common.persistence.entities.resourceLinkEntity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -166,5 +167,64 @@ abstract class ResourceMetadataDaoCharacterization : AbstractDatabaseCharacteriz
         db.resourceMetadataDao.addLink(a.id, b.id)
         db.resourceMetadataDao.removeLink(a.id, b.id)
         assertTrue(db.resourceMetadataDao.fetchLinks(a.id).isEmpty())
+    }
+
+    @Test
+    fun `resourceMetadataByContents gives each content what resourceMetadataByContent gives it`() {
+        val chain = insertProjectChain()
+        val tn = insertMetadata(chain.language.id, identifier = "tn")
+        val tq = insertMetadata(chain.language.id, identifier = "tq")
+        val verses = (1..6).map { insertContent(chain.project.id, start = it) }
+        val notes = (1..8).map { insertContent(chain.project.id, start = 100 + it) }
+        val links = db.resourceLinkDao
+        // Verse 1: two resources, tq linked first. Verse 2: tn through two notes, so one row twice.
+        links.insert(resourceLinkEntity(notes[0], verses[0], tq))
+        links.insert(resourceLinkEntity(notes[1], verses[0], tn))
+        links.insert(resourceLinkEntity(notes[2], verses[1], tn))
+        links.insert(resourceLinkEntity(notes[3], verses[1], tn))
+        // Verse 3: interleaved, tn then tq then tn again.
+        links.insert(resourceLinkEntity(notes[4], verses[2], tn))
+        links.insert(resourceLinkEntity(notes[5], verses[2], tq))
+        links.insert(resourceLinkEntity(notes[6], verses[2], tn))
+        // A collection link, which neither lookup returns.
+        links.insert(resourceLinkEntity(notes[7], chain.project, tq))
+        val ids = verses.map { it.id } + notes[0].id
+
+        val batched = db.resourceMetadataDao.resourceMetadataByContents(ids)
+
+        assertEquals(ids.toSet(), batched.keys)
+        ids.forEach { id ->
+            assertEquals(
+                db.resourceMetadataDao.resourceMetadataByContent(id).map { it.id },
+                batched.getValue(id).map { it.id },
+                "content $id"
+            )
+        }
+        assertEquals(listOf(tq.id, tn.id), batched.getValue(verses[0].id).map { it.id })
+        assertEquals(listOf(tn.id), batched.getValue(verses[1].id).map { it.id })
+        assertEquals(listOf(tn.id, tq.id), batched.getValue(verses[2].id).map { it.id })
+        assertEquals(tn.identifier, batched.getValue(verses[1].id).single().identifier, "rows come back whole")
+    }
+
+    @Test
+    fun `resourceMetadataByContents covers more contents than one query binds`() {
+        val chain = insertProjectChain()
+        val tn = insertMetadata(chain.language.id, identifier = "tn")
+        val verses = (1..1200).map { insertContent(chain.project.id, start = it) }
+        val note = insertContent(chain.project.id, start = 5000)
+        listOf(0, 499, 500, 1199).forEach { db.resourceLinkDao.insert(resourceLinkEntity(note, verses[it], tn)) }
+
+        val batched = db.resourceMetadataDao.resourceMetadataByContents(verses.map { it.id })
+
+        assertEquals(1200, batched.size)
+        assertEquals(
+            listOf(0, 499, 500, 1199),
+            verses.indices.filter { batched.getValue(verses[it].id).isNotEmpty() }
+        )
+    }
+
+    @Test
+    fun `resourceMetadataByContents of nothing is empty`() {
+        assertTrue(db.resourceMetadataDao.resourceMetadataByContents(emptyList()).isEmpty())
     }
 }

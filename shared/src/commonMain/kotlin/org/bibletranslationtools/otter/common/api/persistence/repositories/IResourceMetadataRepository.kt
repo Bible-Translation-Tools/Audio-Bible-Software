@@ -18,37 +18,21 @@
  */
 package org.bibletranslationtools.otter.common.api.persistence.repositories
 
-import io.reactivex.Completable
-import io.reactivex.Maybe
-import io.reactivex.Single
 import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.wycliffeassociates.resourcecontainer.ResourceContainer
 
 interface IResourceMetadataRepository : IRepository<ResourceMetadata> {
-    fun exists(metadata: ResourceMetadata): Single<Boolean>
-    fun exists(predicate: (ResourceMetadata) -> Boolean): Single<Boolean>
-    fun get(metadata: ResourceMetadata): Single<ResourceMetadata>
-    fun insert(metadata: ResourceMetadata): Single<Int>
-    fun update(metadata: ResourceMetadata, rc: ResourceContainer): Completable
-    fun updateSource(metadata: ResourceMetadata, source: ResourceMetadata?): Completable
-    fun getSource(metadata: ResourceMetadata): Maybe<ResourceMetadata>
-    fun getAllSources(): Single<List<ResourceMetadata>>
-    fun getAllDerivatives(metadata: ResourceMetadata): Single<List<ResourceMetadata>>
+    suspend fun exists(metadata: ResourceMetadata): Boolean
+    suspend fun exists(predicate: (ResourceMetadata) -> Boolean): Boolean
+    suspend fun get(metadata: ResourceMetadata): ResourceMetadata
+    suspend fun insert(metadata: ResourceMetadata): Int
+    suspend fun update(metadata: ResourceMetadata, rc: ResourceContainer)
+    suspend fun updateSource(metadata: ResourceMetadata, source: ResourceMetadata?)
+    suspend fun getSource(metadata: ResourceMetadata): ResourceMetadata?
+    suspend fun getAllSources(): List<ResourceMetadata>
+    suspend fun getAllDerivatives(metadata: ResourceMetadata): List<ResourceMetadata>
     // These functions are commutative
-    fun addLink(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata): Completable
-    fun removeLink(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata): Completable
-    fun getLinked(metadata: ResourceMetadata): Single<List<ResourceMetadata>>
-
-    suspend fun existsSuspend(metadata: ResourceMetadata): Boolean
-    suspend fun existsSuspend(predicate: (ResourceMetadata) -> Boolean): Boolean
-    suspend fun getSuspend(metadata: ResourceMetadata): ResourceMetadata
-    suspend fun insertSuspend(metadata: ResourceMetadata): Int
-    suspend fun updateSuspend(metadata: ResourceMetadata, rc: ResourceContainer)
-    suspend fun updateSourceSuspend(metadata: ResourceMetadata, source: ResourceMetadata?)
-    suspend fun getSourceSuspend(metadata: ResourceMetadata): ResourceMetadata?
-    suspend fun getAllSourcesSuspend(): List<ResourceMetadata>
-    suspend fun getAllDerivativesSuspend(metadata: ResourceMetadata): List<ResourceMetadata>
-    suspend fun addLinkSuspend(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata)
-    suspend fun removeLinkSuspend(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata)
-    suspend fun getLinkedSuspend(metadata: ResourceMetadata): List<ResourceMetadata>
+    suspend fun addLink(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata)
+    suspend fun removeLink(firstMetadata: ResourceMetadata, secondMetadata: ResourceMetadata)
+    suspend fun getLinked(metadata: ResourceMetadata): List<ResourceMetadata>
 }

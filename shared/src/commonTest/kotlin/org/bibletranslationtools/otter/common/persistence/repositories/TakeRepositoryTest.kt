@@ -1,9 +1,6 @@
 package org.bibletranslationtools.otter.common.persistence.repositories
 
 import io.mockk.*
-import io.reactivex.Completable
-import io.reactivex.Single
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.test.runTest
 import org.bibletranslationtools.otter.common.persistence.database.dao.DaoProvider
 import org.bibletranslationtools.otter.common.data.primitives.Content
@@ -36,8 +33,6 @@ class TakeRepositoryTest {
 
     @BeforeTest
     fun setup() {
-        mockkStatic(Schedulers::class)
-        every { Schedulers.io() } returns Schedulers.trampoline()
 
         every { db.takeDao } returns takeDao
         every { db.markerDao } returns markerDao
@@ -73,7 +68,7 @@ class TakeRepositoryTest {
         // Since we can't easily mock the private takeMapper, we'll let it run 
         // and ensure the dependencies it uses are mocked.
         
-        val result = repository.getAllSuspend()
+        val result = repository.getAll()
         assertEquals(1, result.size)
         verify { takeDao.fetchAll() }
     }
@@ -91,7 +86,7 @@ class TakeRepositoryTest {
         every { takeDao.insert(any()) } returns expectedId
         every { take.markers } returns emptyList()
 
-        val result = repository.insertForContentSuspend(take, content)
+        val result = repository.insertForContent(take, content)
         assertEquals(expectedId, result)
         verify { takeDao.insert(any()) }
     }
@@ -102,7 +97,7 @@ class TakeRepositoryTest {
         
         every { takeDao.delete(any()) } just Runs
 
-        repository.deleteSuspend(take)
+        repository.delete(take)
         verify { takeDao.delete(any()) }
     }
 
@@ -114,7 +109,7 @@ class TakeRepositoryTest {
         every { take.copy(deleted = any()) } returns withDeletionFlag
         every { takeDao.update(any()) } just Runs
 
-        repository.markDeletedSuspend(take)
+        repository.markDeleted(take)
         verify { takeDao.update(any()) }
     }
 }
