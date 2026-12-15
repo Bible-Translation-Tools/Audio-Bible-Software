@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.isActive
 import org.bibletranslationtools.otter.common.recorder.ActiveRecordingRenderer
+import org.bibletranslationtools.shared.audio.engine.forEachPixelOfPeakColumns
 
 @Composable
 fun WaveformView(
@@ -71,28 +72,23 @@ fun WaveformView(
         val midY = height / 2f
         val scale = height / 2f / 32768f
 
-        for (x in 0 until width) {
-            // Buffer structure: [min0, max0, min1, max1, ...]
-            // Check bounds just in case
-            val idx = x * 2
-            if (idx + 1 < buffer.size) {
-                val minRaw = buffer[idx]
-                val maxRaw = buffer[idx + 1]
+        // Buffer structure: [min0, max0, min1, max1, ...], as many columns as the view was wide
+        // when the renderer was created. The view may have been resized since, so the columns are
+        // spread across the width it has now rather than drawn one per pixel from the left.
+        forEachPixelOfPeakColumns(buffer, width) { x, minRaw, maxRaw ->
+            // Draw line from min to max
+            // Note: positive audio value usually means "up" visually, but in canvas Y grows down.
+            // So +val -> midY - (val * scale)
+            //    -val -> midY - (val * scale)
 
-                // Draw line from min to max
-                // Note: positive audio value usually means "up" visually, but in canvas Y grows down.
-                // So +val -> midY - (val * scale)
-                //    -val -> midY - (val * scale)
-                
-                val y1 = midY - (minRaw * scale)
-                val y2 = midY - (maxRaw * scale)
+            val y1 = midY - (minRaw * scale)
+            val y2 = midY - (maxRaw * scale)
 
-                drawLine(
-                    color = waveColor,
-                    start = Offset(x.toFloat(), y1),
-                    end = Offset(x.toFloat(), y2)
-                )
-            }
+            drawLine(
+                color = waveColor,
+                start = Offset(x.toFloat(), y1),
+                end = Offset(x.toFloat(), y2)
+            )
         }
         
         // Draw center line
