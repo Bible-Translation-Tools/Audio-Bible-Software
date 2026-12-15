@@ -46,9 +46,9 @@ import org.bibletranslationtools.orature.ui.OratureColors
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * True in a window at least 840dp wide (large tablet, desktop window): the wide layout — panes side
- * by side, rail, dialogs and menus. Narrower windows (phone, small tablet in portrait, a phone in
- * landscape) get the narrow layout — one pane, bottom bar, bottom sheets.
+ * True in a window at least 840dp wide (desktop window, large tablet, most phones in landscape): the
+ * wide layout — panes side by side, rail, dialogs and menus. Narrower windows (phone or small tablet
+ * in portrait) get the narrow layout — one pane, bottom bar, bottom sheets.
  */
 @Composable
 fun isWideLayout(): Boolean = currentWindowAdaptiveInfo().windowSizeClass
