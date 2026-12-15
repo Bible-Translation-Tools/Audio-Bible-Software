@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
@@ -175,9 +176,16 @@ class RecorderViewModel(
                 else -> loaded.targets.indexOfFirst { it.chunk != null }.takeIf { it >= 0 } ?: 0
             }
 
-            workbook = loaded.workbook
-            targets = loaded.targets
-            switchToTarget(safeInitialIndex, force = true)
+            // Only the load runs on IO. The session state below (the target, and through
+            // resetSessionForTarget the temp writer and its file) is changed only on the main thread,
+            // where initializeAudio also sets up that writer. Set up here on an IO thread, the two
+            // could overlap, leaving the view model with one setup's writer and the other's file: the
+            // recording went into a file nothing saved, and the saved take was empty.
+            withContext(Dispatchers.Main) {
+                workbook = loaded.workbook
+                targets = loaded.targets
+                switchToTarget(safeInitialIndex, force = true)
+            }
         }
     }
 
@@ -411,7 +419,9 @@ class RecorderViewModel(
                 audioStream = audioStream,
                 append = false,
                 onComplete = { },
-                scope = viewModelScope
+                // Writes every mic packet to disk, so it runs on IO rather than the UI thread. Still
+                // viewModelScope's job, so it ends with the screen.
+                scope = viewModelScope + Dispatchers.IO
             )
             wavFileWriter?.listen()
         } catch (e: Exception) {
@@ -524,9 +534,19 @@ class RecorderViewModel(
                 wavFileWriter?.pause()
                 wavFileWriter?.closeAndJoin()
 
-                val capturedFrames = ensurePlayableSessionAudio(sessionFile)
-                if (capturedFrames <= 0) {
-                    throw IllegalStateException("Unable to finalize recording for save.")
+                if (sessionFrames(sessionFile) <= 0) {
+                    // Nothing was recorded, so there is no take to save: a take here would be a row
+                    // pointing at silence, and would use up a take number. Stay on this screen so the
+                    // user can record again.
+                    logFailure(
+                        "saving the recording",
+                        IllegalStateException("${sessionFile.name} holds no audio")
+                    )
+                    withContext(Dispatchers.Main) {
+                        _audioError.value = getString(Res.string.err_save_recording)
+                        resetSessionForTarget()
+                    }
+                    return@launchLogged
                 }
 
                 val newTakeNumber = audio.getNewTakeNumber()
@@ -574,30 +594,28 @@ class RecorderViewModel(
         }
     }
 
-    private fun ensurePlayableSessionAudio(sessionFile: File): Int {
-        var frames = runCatching { OratureAudioFile(sessionFile).totalFrames }.getOrDefault(0)
-        if (frames > 0) return frames
-
-        // Guarantee a parseable WAV so downstream loading never fails on invalid header.
-        runCatching {
-            if (sessionFile.length() < 44L) {
-                val fresh = OratureAudioFile(
-                    sessionFile, captureSpec.channels, captureSpec.sampleRate, captureSpec.bitDepth
-                )
-                fresh.writer(append = true, buffered = true).use { writer ->
-                    writer.write(ByteArray(2))
-                    writer.flush()
-                }
-            } else {
-                OratureAudioFile(sessionFile).writer(append = true, buffered = true).use { writer ->
-                    writer.write(ByteArray(2))
-                    writer.flush()
-                }
-            }
+    /**
+     * The frames the closed session file holds; 0 means nothing was recorded.
+     *
+     * If the writer's close failed before it finalized the header, the audio is in the file but the
+     * header says there is none. That audio is recovered first, and recovery has to come before the
+     * file is read at all (see [OratureAudioFile.recoverUnfinishedWrite]).
+     *
+     * This replaced a step that padded an empty file with one silent sample so the save would pass.
+     * That turned "nothing was recorded" into an empty take, and on a file whose header was never
+     * finalized it was worse: appending truncated the file to the length its header claimed, which
+     * deleted the audio it then reported as missing.
+     */
+    private fun sessionFrames(sessionFile: File): Int {
+        val recovered = runCatching { OratureAudioFile.recoverUnfinishedWrite(sessionFile) }
+            .getOrDefault(0)
+        if (recovered > 0) {
+            logFailure(
+                "finalizing the recording's header",
+                IllegalStateException("recovered $recovered frames from ${sessionFile.name}")
+            )
         }
-
-        frames = runCatching { OratureAudioFile(sessionFile).totalFrames }.getOrDefault(0)
-        return frames
+        return runCatching { OratureAudioFile(sessionFile).totalFrames }.getOrDefault(0)
     }
 
     private fun commitStagedTake(stagedTakeFile: File, takeFile: File) {
