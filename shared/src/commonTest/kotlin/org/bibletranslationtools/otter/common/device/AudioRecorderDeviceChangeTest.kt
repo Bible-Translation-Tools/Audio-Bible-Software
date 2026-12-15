@@ -1,7 +1,11 @@
 package org.bibletranslationtools.otter.common.device
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -53,6 +57,51 @@ class AudioRecorderDeviceChangeTest {
         recorder.stopAndJoin()
     }
 
+    @Test
+    fun aDeviceThatFailsToOpenDoesNotStopTheNextChange() = runTest {
+        val broken = AudioDevice("broken", "Unplugged", AudioDevice.DeviceType.INPUT)
+        val working = AudioDevice("working", "Headset", AudioDevice.DeviceType.INPUT)
+        val brokenSource = UnopenableDevice()
+        val workingSource = CaptureDevice(tag = 2)
+        val sources = mapOf(broken to brokenSource, working to workingSource)
+        val factory = AudioRecorderConnectionFactory(CaptureDevice(tag = 1))
+        val selector = FakeSelector()
+        val configScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        AudioSystemConfig(
+            scope = configScope,
+            selector = selector,
+            playerFactory = AudioPlayerConnectionFactory(MockAudioSink(), IdentityAudioProcessor()),
+            recorderFactory = factory,
+            hardwareProvider = object : AudioHardwareProvider {
+                override fun createSink(device: AudioDevice): AudioSink = error("no output device is selected")
+                override fun createSource(device: AudioDevice): AudioSource = sources.getValue(device)
+            }
+        ).start()
+        val recorder = AudioRecorderConnection(id = 1, factory = factory, scope = this)
+        recorder.startAndJoin(spec)
+
+        selector.selectInputDevice(broken)
+        awaitReal("the broken device to be tried") { brokenSource.openAttempts > 0 }
+        selector.selectInputDevice(working)
+        awaitReal("the working device to start") { workingSource.isStarted }
+
+        assertEquals(2.toByte(), nextPacketTag(recorder), "the recorder moves on to the working device")
+        recorder.stopAndJoin()
+        configScope.cancel()
+    }
+
+    @Test
+    fun aRecorderWhoseDeviceWouldNotOpenStartsOnTheNextDevice() = runTest {
+        val factory = AudioRecorderConnectionFactory(UnopenableDevice())
+        val recorder = AudioRecorderConnection(id = 1, factory = factory, scope = this)
+        runCatching { recorder.startAndJoin(spec) }
+
+        factory.updateHardwareSource(CaptureDevice(tag = 2))
+
+        assertEquals(2.toByte(), nextPacketTag(recorder), "choosing a working device starts recording")
+        recorder.stopAndJoin()
+    }
+
     /** The first byte of the next packet the recorder emits, or a failure if none arrives. */
     private suspend fun nextPacketTag(recorder: AudioRecorderConnection): Byte =
         withContext(Dispatchers.Default) {
@@ -81,5 +130,28 @@ class AudioRecorderDeviceChangeTest {
             data.fill(tag, offset, offset + size)
             return size
         }
+    }
+
+    /** A device that is busy or unplugged: opening it throws, as a real capture line does. */
+    private class UnopenableDevice : AudioSource {
+        @Volatile var openAttempts = 0
+
+        override fun open(spec: AudioSpec) {
+            openAttempts++
+            throw IllegalStateException("line unavailable")
+        }
+        override fun start() {}
+        override fun stop() {}
+        override fun close() {}
+        override fun read(data: ByteArray, offset: Int, size: Int) = 0
+    }
+
+    private class FakeSelector : AudioDeviceSelector {
+        override val activeOutputDevice = MutableStateFlow<AudioDevice?>(null)
+        override val activeInputDevice = MutableStateFlow<AudioDevice?>(null)
+        override fun getOutputDevices(spec: AudioSpec) = emptyList<AudioDevice>()
+        override fun getInputDevices(spec: AudioSpec) = emptyList<AudioDevice>()
+        override fun selectOutputDevice(device: AudioDevice?) { activeOutputDevice.value = device }
+        override fun selectInputDevice(device: AudioDevice?) { activeInputDevice.value = device }
     }
 }
