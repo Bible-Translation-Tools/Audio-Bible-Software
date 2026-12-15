@@ -52,6 +52,7 @@
     <string name="import_failed">Falha ao importar.</string>
     <string name="cd_files">Arquivos</string>
     <string name="cd_record">Gravar</string>
+    <string name="cd_start_recording">Iniciar gravação</string>
     <string name="cd_pause_recording">Pausar gravação</string>
     <string name="cd_resume_recording">Retomar gravação</string>
     <string name="pm_title">Gerenciamento de Projetos</string>

@@ -52,6 +52,7 @@
     <string name="import_failed">فشل الاستيراد.</string>
     <string name="cd_files">الملفات</string>
     <string name="cd_record">تسجيل</string>
+    <string name="cd_start_recording">بدء التسجيل</string>
     <string name="cd_pause_recording">إيقاف التسجيل مؤقتًا</string>
     <string name="cd_resume_recording">استئناف التسجيل</string>
     <string name="pm_title">إدارة المواضيع</string>

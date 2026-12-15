@@ -52,6 +52,7 @@
     <string name="import_failed">Ошибка импорта.</string>
     <string name="cd_files">Файлы</string>
     <string name="cd_record">Запись</string>
+    <string name="cd_start_recording">Начать запись</string>
     <string name="cd_pause_recording">Приостановить запись</string>
     <string name="cd_resume_recording">Возобновить запись</string>
     <string name="pm_title">Управление проектами</string>

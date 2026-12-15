@@ -52,6 +52,7 @@
     <string name="import_failed">导入失败。</string>
     <string name="cd_files">文件</string>
     <string name="cd_record">录音</string>
+    <string name="cd_start_recording">开始录音</string>
     <string name="cd_pause_recording">暂停录音</string>
     <string name="cd_resume_recording">继续录音</string>
     <string name="pm_title">项目管理</string>

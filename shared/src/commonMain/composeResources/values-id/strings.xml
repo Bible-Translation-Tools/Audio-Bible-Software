@@ -52,6 +52,7 @@
     <string name="import_failed">Impor gagal.</string>
     <string name="cd_files">File</string>
     <string name="cd_record">Rekam</string>
+    <string name="cd_start_recording">Mulai perekaman</string>
     <string name="cd_pause_recording">Jeda perekaman</string>
     <string name="cd_resume_recording">Lanjutkan perekaman</string>
     <string name="pm_title">Manajemen Proyek</string>

@@ -210,6 +210,7 @@
     <string name="recorder_initializing_audio">Initializing Audio…</string>
     <string name="recorder_stop">Stop</string>
     <string name="recorder_saving">Saving…</string>
+    <string name="cd_start_recording">Start recording</string>
     <string name="cd_pause_recording">Pause recording</string>
     <string name="cd_resume_recording">Resume recording</string>
     <!-- Shown instead of the recorder while this project's backup is being written. -->

@@ -57,7 +57,7 @@ import androidx.compose.material.icons.filled.Stop
 import org.bibletranslationtools.shared.resources.Res
 import org.bibletranslationtools.shared.resources.action_back
 import org.bibletranslationtools.shared.resources.cd_pause_recording
-import org.bibletranslationtools.shared.resources.cd_record
+import org.bibletranslationtools.shared.resources.cd_start_recording
 import org.bibletranslationtools.shared.resources.cd_resume_recording
 import org.bibletranslationtools.shared.resources.recorder_initializing_audio
 import org.bibletranslationtools.shared.resources.recorder_label_chapter
@@ -324,7 +324,7 @@ private fun RecordTransportButton(
     onStop: () -> Unit
 ) {
     val (icon, action, label) = when (state) {
-        RecorderViewModel.RecordingUiState.Idle -> Triple(Icons.Default.Mic, onRecord, Res.string.cd_record)
+        RecorderViewModel.RecordingUiState.Idle -> Triple(Icons.Default.Mic, onRecord, Res.string.cd_start_recording)
         RecorderViewModel.RecordingUiState.Recording -> Triple(Icons.Default.Pause, onPause, Res.string.cd_pause_recording)
         // Resuming from pause continues RECORDING (not audio playback), so show the
         // record (mic) icon rather than a play triangle.

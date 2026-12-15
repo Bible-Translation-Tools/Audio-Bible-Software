@@ -57,6 +57,7 @@
 
     <string name="cd_files">Tập tin</string>
     <string name="cd_record">Ghi âm</string>
+    <string name="cd_start_recording">Bắt đầu ghi âm</string>
     <string name="cd_pause_recording">Tạm dừng ghi âm</string>
     <string name="cd_resume_recording">Tiếp tục ghi âm</string>
 

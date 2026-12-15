@@ -57,6 +57,7 @@
 
     <string name="cd_files">Faili</string>
     <string name="cd_record">Rekodi</string>
+    <string name="cd_start_recording">Anza kurekodi</string>
     <string name="cd_pause_recording">Sitisha kurekodi</string>
     <string name="cd_resume_recording">Endelea kurekodi</string>
 

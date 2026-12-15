@@ -57,6 +57,7 @@
 
     <string name="cd_files">దస్త్రాలు</string>
     <string name="cd_record">రికార్డ్ చేయి</string>
+    <string name="cd_start_recording">రికార్డింగ్‌ను ప్రారంభించు</string>
     <string name="cd_pause_recording">రికార్డింగ్‌ను పాజ్ చేయి</string>
     <string name="cd_resume_recording">రికార్డింగ్‌ను కొనసాగించు</string>
 

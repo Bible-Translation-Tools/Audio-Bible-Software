@@ -52,6 +52,7 @@
     <string name="import_failed">တင်သွင်းမှု မအောင်မြင်ပါ။</string>
     <string name="cd_files">ဖိုင်များ</string>
     <string name="cd_record">အသံသွင်းရန်</string>
+    <string name="cd_start_recording">အသံသွင်းခြင်း စတင်ရန်</string>
     <string name="cd_pause_recording">အသံသွင်းခြင်း ခေတ္တရပ်ရန်</string>
     <string name="cd_resume_recording">အသံသွင်းခြင်း ဆက်လုပ်ရန်</string>
     <string name="pm_title">စီမံကိန်း စီမံခန့်ခွဲမှု</string>
