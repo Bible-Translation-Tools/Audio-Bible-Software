@@ -70,6 +70,7 @@ import org.bibletranslationtools.orature.ui.viewmodels.OratureBookUiModel
 import org.bibletranslationtools.otter.common.data.primitives.Anthology
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import java.text.Collator
 
 /** The table columns a click sorts by. */
 enum class BookSortColumn { NAME, CODE, PROGRESS }
@@ -102,7 +103,8 @@ fun OratureBookTable(
     val rows = remember(books, sortColumn, ascending) {
         val sorted = when (sortColumn) {
             null -> books
-            BookSortColumn.NAME -> books.sortedBy { it.title.lowercase() }
+            // A collator, so accented titles sort with their letter ("Éxodo" with the E's, not after Z).
+            BookSortColumn.NAME -> books.sortedWith(compareBy(Collator.getInstance()) { it.title })
             BookSortColumn.CODE -> books.sortedBy { it.slug.lowercase() }
             BookSortColumn.PROGRESS -> books.sortedBy { it.progress }
         }

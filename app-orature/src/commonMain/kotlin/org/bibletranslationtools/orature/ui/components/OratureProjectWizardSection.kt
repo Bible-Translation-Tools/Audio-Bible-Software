@@ -81,6 +81,7 @@ import org.bibletranslationtools.otter.common.data.primitives.ProjectMode
 import org.bibletranslationtools.otter.common.domain.collections.EditionRelation
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import java.text.Collator
 
 /**
  * Orature's project-creation wizard, docked in the home center pane in place of the book table
@@ -270,8 +271,9 @@ private fun LanguageTable(languages: List<Language>, onLanguageSelected: (Langua
     val rows = remember(languages, sortColumn, ascending) {
         val sorted = when (sortColumn) {
             null -> languages
-            LanguageColumn.NAME -> languages.sortedBy { it.name.lowercase() }
-            LanguageColumn.ANGLICIZED -> languages.sortedBy { it.anglicizedName.lowercase() }
+            // A collator, so accented names sort with their letter ("Éwé" with the E's, not after Z).
+            LanguageColumn.NAME -> languages.sortedWith(compareBy(Collator.getInstance()) { it.name })
+            LanguageColumn.ANGLICIZED -> languages.sortedWith(compareBy(Collator.getInstance()) { it.anglicizedName })
             LanguageColumn.CODE -> languages.sortedBy { it.slug }
             LanguageColumn.GATEWAY -> languages.sortedBy { it.isGateway }
         }

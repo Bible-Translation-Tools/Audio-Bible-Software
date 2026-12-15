@@ -99,16 +99,18 @@ class OratureWizardLayoutTest {
     @Test
     fun `the Language header sorts up, then down, then back to the search order`() =
         runDesktopComposeUiTest(width = 1280, height = 800) {
-            // The wizard lists languages by code; by name the Arabic script sorts after the Latin.
+            // The wizard lists languages by code. By name the Arabic script sorts after the Latin,
+            // and "Éwé" with the E's, not after every unaccented letter.
             val arabic = Language("ar", "العربية", "Arabic", "rtl", true, "Asia")
-            showStep(WizardStep.SELECT_SOURCE_LANGUAGE, languages + arabic)
-            val byCode = listOf("Afaraf", "العربية", "English", "Français")
+            val ewe = Language("ee", "Éwé", "Ewe", "ltr", false, "Africa")
+            showStep(WizardStep.SELECT_SOURCE_LANGUAGE, languages + arabic + ewe)
+            val byCode = listOf("Afaraf", "العربية", "Éwé", "English", "Français")
             fun order() = byCode.sortedBy { onAllNodesWithText(it)[0].fetchSemanticsNode().boundsInRoot.top }
             assertEquals(byCode, order())
             onNodeWithText("Language").performClick()
-            assertEquals(listOf("Afaraf", "English", "Français", "العربية"), order())
+            assertEquals(listOf("Afaraf", "English", "Éwé", "Français", "العربية"), order())
             onNodeWithText("Language").performClick()
-            assertEquals(listOf("العربية", "Français", "English", "Afaraf"), order())
+            assertEquals(listOf("العربية", "Français", "Éwé", "English", "Afaraf"), order())
             onNodeWithText("Language").performClick()
             assertEquals(byCode, order())
         }
