@@ -16,8 +16,8 @@
     <string name="action_loading">లోడ్ అవుతోంది…</string>
     <string name="action_collapse">కుదించు</string>
     <string name="action_expand">విస్తరించు</string>
-    <string name="action_pause">స్వల్ప విశ్రాంతి</string>
-    <string name="action_play">వాయించు</string>
+    <string name="action_pause">పాజ్ చేయి</string>
+    <string name="action_play">ప్లే చేయి</string>
     <string name="error_prefix">లోపం: %1$s</string>
 
     <string name="source_audio_none">మూల ఆడియో లేదు</string>
@@ -59,7 +59,7 @@
     <string name="import_failed">దిగుమతి విఫలమైంది.</string>
 
     <string name="cd_files">దస్త్రాలు</string>
-    <string name="cd_record">నిక్షిప్తపర్చు</string>
+    <string name="cd_record">రికార్డ్ చేయి</string>
 
     <string name="pm_title">ప్రాజెక్ట్ నిర్వహణ</string>
     <string name="cd_new_project">కొత్త ప్రాజెక్ట్</string>
@@ -159,7 +159,7 @@
     <string name="info_translation_type_ulb">Unlocked Literal Bible (%1$s)</string>
     <string name="info_translation_type_udb">Unlocked Dynamic Bible (%1$s)</string>
     <string name="info_translation_type_regular">సాధారణ (%1$s)</string>
-    <string name="info_value_unknown">యెరుగని</string>
+    <string name="info_value_unknown">తెలియదు</string>
     <string name="info_source_audio_imported">దిగుమతి చేయబడింది</string>
     <string name="info_source_audio_available">అందుబాటులో ఉంది</string>
     <string name="info_source_audio_not_available">అందుబాటులో లేదు</string>
@@ -210,7 +210,7 @@
     <string name="cd_exit_verse_marker_mode">వచన గుర్తుల మోడ్ నుండి నిష్క్రమించండి</string>
     <string name="cd_place_verse_marker">వచన గుర్తును ఉంచండి</string>
     <string name="cd_done_save_markers">పూర్తయింది — గుర్తులను భద్రపరచండి</string>
-    <string name="edit_undo">వెనక్కి</string>
+    <string name="edit_undo">చర్య రద్దు చేయి</string>
     <string name="edit_redo">మళ్లీ చేయి</string>
     <string name="edit_clear">తుడిచివేయి</string>
     <string name="edit_in">[ ప్రారంభం</string>

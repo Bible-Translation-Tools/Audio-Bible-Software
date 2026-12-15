@@ -1,7 +1,7 @@
 <resources>
     <string name="action_cancel">Annuler</string>
     <string name="action_ok">OK</string>
-    <string name="action_dismiss">Rejeter</string>
+    <string name="action_dismiss">Fermer</string>
     <string name="app_title">Translation Recorder</string>
     <string name="recorder_blocked_by_backup_title">Ce projet est en cours de sauvegarde.</string>
     <string name="recorder_blocked_by_backup_message">L\'enregistrement est suspendu jusqu\'à la fin de la sauvegarde.</string>
@@ -17,10 +17,10 @@
     <string name="action_collapse">Réduire</string>
     <string name="action_expand">Développer</string>
     <string name="action_pause">Pause</string>
-    <string name="action_play">Jouer</string>
+    <string name="action_play">Lire</string>
     <string name="error_prefix">Erreur : %1$s</string>
     <string name="source_audio_none">Aucun audio source</string>
-    <string name="cd_play_source">Jouer la source</string>
+    <string name="cd_play_source">Lire la source</string>
     <string name="cd_pause_source">Mettre la source en pause</string>
     <string name="value_name_with_code">%1$s (%2$s)</string>
     <string name="action_settings">Paramètres</string>
@@ -38,7 +38,7 @@
     <string name="settings_theme">Thème</string>
     <string name="settings_theme_system">Système</string>
     <string name="settings_theme_light">Clair</string>
-    <string name="settings_theme_dark">Foncé</string>
+    <string name="settings_theme_dark">Sombre</string>
     <string name="settings_section_language">Langue</string>
     <string name="settings_app_language">Langue de l\'application</string>
     <string name="settings_language_note">Seules les langues dont la traduction est incluse sont affichées.</string>
@@ -100,7 +100,7 @@
     <string name="info_row_translation_type">Type de traduction</string>
     <string name="info_row_mode">Mode</string>
     <string name="info_row_source_audio_language">Langue de l\'audio source</string>
-    <string name="info_row_source_audio">Audio Source</string>
+    <string name="info_row_source_audio">Audio source</string>
     <string name="info_row_source_edition">Édition source</string>
     <string name="info_row_newer_edition">Édition plus récente installée</string>
     <string name="value_source_edition">%1$s %2$s · %3$s</string>
@@ -171,7 +171,7 @@
     <string name="unit_delete_take_title">Supprimer la prise ?</string>
     <string name="unit_chapter_title">%1$s %2$s</string>
     <string name="cd_delete_take">Supprimer la prise</string>
-    <string name="cd_open_in_playback">Ouvrir dans la lecture</string>
+    <string name="cd_open_in_playback">Ouvrir en lecture</string>
     <string name="cd_select_take">Sélectionner la prise</string>
     <string name="cd_previous_take">Prise précédente</string>
     <string name="cd_next_take">Prise suivante</string>
@@ -187,7 +187,7 @@
     <string name="playback_unsaved_title">Modifications non sauvegardées</string>
     <string name="playback_unsaved_message">Certaines modifications n\'ont pas été sauvegardées. Les sauvegarder comme nouvelle prise avant de quitter ?</string>
     <string name="cd_verse_marker_mode">Mode marqueurs de verset</string>
-    <string name="cd_rerecord">Reprendre l\'enregistrement</string>
+    <string name="cd_rerecord">Réenregistrer</string>
     <string name="cd_insert_recording">Insérer un enregistrement</string>
     <string name="cd_minimap">Mini-carte</string>
     <string name="cd_source_audio">Audio source</string>
@@ -208,9 +208,9 @@
     <string name="export_options_title">Exporter %1$s</string>
     <string name="export_load_chapters_error_title">Impossible de charger les chapitres</string>
     <string name="export_type_backup_title">Sauvegarde</string>
-    <string name="export_type_source_audio_title">Audio Source</string>
+    <string name="export_type_source_audio_title">Audio source</string>
     <string name="export_estimated_size">Taille estimée du fichier : %1$s Mo</string>
-    <string name="export_book_action">Exporter un livre</string>
+    <string name="export_book_action">Exporter le livre</string>
     <string name="export_backing_up_title">Sauvegarde du projet</string>
     <string name="export_complete_title">Sauvegarde terminée</string>
     <string name="export_complete_message">%1$s sauvegardé dans %2$s.</string>

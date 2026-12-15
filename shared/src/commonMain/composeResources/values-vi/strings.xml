@@ -40,8 +40,8 @@
     <string name="settings_section_appearance">Giao diện</string>
     <string name="settings_theme">Chủ đề</string>
     <string name="settings_theme_system">Hệ thống</string>
-    <string name="settings_theme_light">Trắng</string>
-    <string name="settings_theme_dark">Đen</string>
+    <string name="settings_theme_light">Sáng</string>
+    <string name="settings_theme_dark">Tối</string>
     <string name="settings_section_language">Ngôn ngữ</string>
     <string name="settings_app_language">Ngôn ngữ ứng dụng</string>
     <string name="settings_language_note">Chỉ liệt kê các ngôn ngữ đã có bản dịch đi kèm.</string>
@@ -71,7 +71,7 @@
     <string name="pm_sort_book">Sách</string>
     <string name="pm_sort_chapter">Chương</string>
     <string name="pm_sort_verses">Câu</string>
-    <string name="pm_column_takes">Các bản thu âm</string>
+    <string name="pm_column_takes">Bản thu</string>
     <string name="pm_sort_progress">Tiến trình</string>
     <plurals name="pm_books_count">
         <item quantity="other">%1$d cuốn sách</item>
@@ -94,7 +94,7 @@
     <string name="wizard_search_language">Tìm ngôn ngữ</string>
     <string name="wizard_search_book">Tìm sách</string>
     <string name="wizard_select_source">Chọn Nguồn</string>
-    <string name="wizard_choose_target_language">Chọn Ngôn ngữ cần dịch</string>
+    <string name="wizard_choose_target_language">Chọn Ngôn ngữ đích</string>
     <string name="wizard_choose_book">Chọn Sách</string>
 
     <string name="info_import_source_audio_title">Nhập bản thu âm nguồn</string>
@@ -103,7 +103,7 @@
     <string name="info_delete_project_title">Xóa dự án?</string>
     <string name="info_delete_project_message">Thao tác này sẽ xóa %1$s (%2$s) cùng tất cả bản thu âm của dự án khỏi thiết bị này.</string>
     <string name="info_row_project">Dự án</string>
-    <string name="info_row_target_language">Ngôn ngữ cần dịch</string>
+    <string name="info_row_target_language">Ngôn ngữ đích</string>
     <string name="info_row_translation_type">Loại bản dịch</string>
     <string name="info_row_mode">Chế độ</string>
     <string name="info_row_source_audio_language">Ngôn ngữ Thu âm Nguồn</string>
@@ -114,7 +114,7 @@
     <string name="value_source_edition_with_code">%1$s %2$s · %3$s · %4$s</string>
     <string name="label_update_available">Có bản cập nhật</string>
     <string name="edition_change_title">Ấn bản Nguồn</string>
-    <string name="edition_change_current">%1$s Hiện tại</string>
+    <string name="edition_change_current">Hiện tại: %1$s</string>
     <string name="edition_change_hint">Chọn ấn bản mà sách này sẽ dùng. Bản thu âm không bao giờ bị xóa, và bạn có thể chuyển lại ấn bản cũ hơn sau này.</string>
     <string name="edition_change_no_other">Chưa cài ấn bản nào khác của nguồn này.</string>
     <string name="label_newer">Mới hơn</string>
@@ -158,7 +158,7 @@
     <string name="info_translation_type_ulb">Unlocked Literal Bible (%1$s)</string>
     <string name="info_translation_type_udb">Unlocked Dynamic Bible (%1$s)</string>
     <string name="info_translation_type_regular">Thông thường (%1$s)</string>
-    <string name="info_value_unknown">Không biết</string>
+    <string name="info_value_unknown">Không xác định</string>
     <string name="info_source_audio_imported">Đã nhập</string>
     <string name="info_source_audio_available">Có sẵn</string>
     <string name="info_source_audio_not_available">Không có sẵn</string>
@@ -201,7 +201,7 @@
     <string name="cd_rerecord">Thu lại</string>
     <string name="cd_insert_recording">Chèn bản ghi âm</string>
     <string name="cd_minimap">Bản đồ thu nhỏ</string>
-    <string name="cd_source_audio">Thu âm nguồn</string>
+    <string name="cd_source_audio">Bản thu âm nguồn</string>
     <string name="cd_skip_backward">Tua lùi</string>
     <string name="cd_skip_forward">Tua tới</string>
     <string name="cd_play_pause">Nghe/Tạm dừng</string>
@@ -212,8 +212,8 @@
     <string name="edit_undo">HOÀN TÁC</string>
     <string name="edit_redo">LÀM LẠI</string>
     <string name="edit_clear">XÓA</string>
-    <string name="edit_in">[ VÀO</string>
-    <string name="edit_out">RA ]</string>
+    <string name="edit_in">[ ĐIỂM ĐẦU</string>
+    <string name="edit_out">ĐIỂM CUỐI ]</string>
     <string name="edit_cut">CẮT</string>
     <string name="playback_markers_remaining_label">dấu số câu còn lại</string>
 

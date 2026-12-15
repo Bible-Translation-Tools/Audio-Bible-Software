@@ -1,5 +1,5 @@
 <resources>
-    <string name="action_cancel">الغاء</string>
+    <string name="action_cancel">إلغاء</string>
     <string name="action_ok">موافق</string>
     <string name="action_dismiss">إخفاء</string>
     <string name="app_title">Translation Recorder</string>
@@ -8,8 +8,8 @@
     <string name="action_back">رجوع</string>
     <string name="action_save">حفظ</string>
     <string name="action_discard">تجاهل</string>
-    <string name="action_delete">مسح</string>
-    <string name="action_close">اغلاق</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_close">إغلاق</string>
     <string name="action_yes">نعم</string>
     <string name="action_no">لا</string>
     <string name="action_export">تصدير</string>
@@ -21,14 +21,14 @@
     <string name="error_prefix">خطأ: %1$s</string>
     <string name="source_audio_none">لا يوجد صوت مصدر</string>
     <string name="cd_play_source">تشغيل المصدر</string>
-    <string name="cd_pause_source">ايقاف تشغيل المصدر</string>
+    <string name="cd_pause_source">إيقاف المصدر مؤقتًا</string>
     <string name="value_name_with_code">%1$s (%2$s)</string>
-    <string name="action_settings">أِعدادات</string>
+    <string name="action_settings">الإعدادات</string>
     <string name="action_import">استيراد</string>
     <string name="cd_more_options">خيارات إضافية</string>
     <string name="cd_search">بحث</string>
     <string name="cd_close_search">إغلاق البحث</string>
-    <string name="settings_title">أِعدادات</string>
+    <string name="settings_title">الإعدادات</string>
     <string name="settings_section_audio">الصوت</string>
     <string name="settings_output_device">جهاز الإخراج</string>
     <string name="settings_input_device">جهاز الإدخال</string>
@@ -37,9 +37,9 @@
     <string name="settings_section_appearance">المظهر</string>
     <string name="settings_theme">السمة</string>
     <string name="settings_theme_system">نظام</string>
-    <string name="settings_theme_light">ساطع</string>
+    <string name="settings_theme_light">فاتح</string>
     <string name="settings_theme_dark">داكن</string>
-    <string name="settings_section_language">اللغـة</string>
+    <string name="settings_section_language">اللغة</string>
     <string name="settings_app_language">لغة التطبيق</string>
     <string name="settings_language_note">تظهر فقط اللغات التي تتوفر لها ترجمة مضمّنة.</string>
     <string name="settings_lang_names_url">رابط أسماء اللغات</string>
@@ -63,7 +63,7 @@
     <string name="cd_progress_sort">ترتيب حسب التقدم</string>
     <string name="pm_sort_language">اللغـة</string>
     <string name="pm_sort_book">السِفر</string>
-    <string name="pm_sort_chapter">فصل- اصحاح</string>
+    <string name="pm_sort_chapter">الإصحاح</string>
     <string name="pm_sort_verses">الأعداد</string>
     <string name="pm_column_takes">لقطات</string>
     <string name="pm_sort_progress">التقدم</string>
@@ -104,7 +104,7 @@
     <string name="info_row_translation_type">نوع الترجمة</string>
     <string name="info_row_mode">الوضع</string>
     <string name="info_row_source_audio_language">لغة صوت المصدر</string>
-    <string name="info_row_source_audio">مصدر الصوت</string>
+    <string name="info_row_source_audio">صوت المصدر</string>
     <string name="info_row_source_edition">إصدار المصدر</string>
     <string name="info_row_newer_edition">إصدار أحدث مثبَّت</string>
     <string name="value_source_edition">%1$s %2$s · %3$s</string>
@@ -117,7 +117,7 @@
     <string name="label_newer">أحدث</string>
     <string name="label_older">أقدم</string>
     <string name="label_same_dates">التاريخ نفسه، والمحتوى مختلف</string>
-    <string name="action_next">التالى</string>
+    <string name="action_next">التالي</string>
     <string name="action_apply">تطبيق</string>
     <string name="edition_preview_title">الانتقال إلى %1$s</string>
     <string name="edition_preview_nothing">لا تغييرات في الإصحاحات. سيشير السِفر إلى الإصدار الجديد.</string>
@@ -155,7 +155,7 @@
     <string name="info_translation_type_ulb">Unlocked Literal Bible (%1$s)</string>
     <string name="info_translation_type_udb">Unlocked Dynamic Bible (%1$s)</string>
     <string name="info_translation_type_regular">عادية (%1$s)</string>
-    <string name="info_value_unknown">غير معرف</string>
+    <string name="info_value_unknown">غير معروف</string>
     <string name="info_source_audio_imported">مستورد</string>
     <string name="info_source_audio_available">متوفر</string>
     <string name="info_source_audio_not_available">غير متوفر</string>
@@ -166,7 +166,7 @@
     <string name="chapter_compile_warning_message">تجميع كل الوحدات في صوت إصحاح واحد؟</string>
     <string name="chapter_delete_take_title">حذف لقطة الإصحاح؟</string>
     <string name="chapter_delete_take_message">سيؤدي هذا إلى إزالة الصوت المجمَّع لـ %1$s. لن تتأثر لقطات الأعداد.</string>
-    <string name="cd_record_chapter">تسجيل الاصحاح</string>
+    <string name="cd_record_chapter">تسجيل الإصحاح</string>
     <string name="cd_delete_chapter_take">حذف لقطة الإصحاح</string>
     <string name="cd_chapter_compiled">تم تجميع الإصحاح</string>
     <string name="cd_compile_chapter">تجميع الإصحاح</string>
@@ -182,7 +182,7 @@
     <string name="unit_verse_label">العدد %1$s</string>
     <string name="unit_take_position">اللقطة %1$d من %2$d</string>
     <string name="unit_take_count">×%1$d</string>
-    <string name="recorder_label_chapter">فصل- اصحاح</string>
+    <string name="recorder_label_chapter">الإصحاح</string>
     <string name="recorder_label_verse">العدد</string>
     <string name="recorder_initializing_audio">جارٍ تهيئة الصوت…</string>
     <string name="recorder_stop">إيقاف</string>
@@ -212,7 +212,7 @@
     <string name="export_options_title">تصدير %1$s</string>
     <string name="export_load_chapters_error_title">تعذّر تحميل الإصحاحات</string>
     <string name="export_type_backup_title">نسخة احتياطية</string>
-    <string name="export_type_source_audio_title">مصدر الصوت</string>
+    <string name="export_type_source_audio_title">صوت المصدر</string>
     <string name="export_estimated_size">حجم الملف التقديري: %1$s ميغابايت</string>
     <string name="export_book_action">تصدير السِفر</string>
     <string name="export_backing_up_title">جارٍ نسخ الموضوع احتياطيًا</string>

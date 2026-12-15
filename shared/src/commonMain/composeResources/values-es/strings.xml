@@ -15,7 +15,7 @@
     <string name="action_export">Exportar</string>
     <string name="action_loading">Cargando…</string>
     <string name="action_collapse">Contraer</string>
-    <string name="action_expand">Ampliar</string>
+    <string name="action_expand">Expandir</string>
     <string name="action_pause">Pausar</string>
     <string name="action_play">Reproducir</string>
     <string name="error_prefix">Error: %1$s</string>
@@ -26,7 +26,7 @@
     <string name="action_settings">Configuración</string>
     <string name="action_import">Importar</string>
     <string name="cd_more_options">Más opciones</string>
-    <string name="cd_search">Búsqueda</string>
+    <string name="cd_search">Buscar</string>
     <string name="cd_close_search">Cerrar búsqueda</string>
     <string name="settings_title">Configuración</string>
     <string name="settings_section_audio">Audio</string>
@@ -113,7 +113,7 @@
     <string name="label_newer">Más reciente</string>
     <string name="label_older">Más antigua</string>
     <string name="label_same_dates">Misma fecha, contenido distinto</string>
-    <string name="action_next">Próximo</string>
+    <string name="action_next">Siguiente</string>
     <string name="action_apply">Aplicar</string>
     <string name="edition_preview_title">Pasar a %1$s</string>
     <string name="edition_preview_nothing">Ningún capítulo cambia. El libro hará referencia a la nueva edición.</string>
@@ -167,14 +167,14 @@
     <string name="cd_chapter_compiled">Capítulo agrupado</string>
     <string name="cd_compile_chapter">Agrupar capítulo</string>
     <string name="cd_compile_chapter_not_ready">Agrupar capítulo (no está listo)</string>
-    <string name="cd_expand_chapter_take">Ampliar grabación del capítulo</string>
+    <string name="cd_expand_chapter_take">Expandir grabación del capítulo</string>
     <string name="unit_delete_take_title">¿Borrar la grabación?</string>
     <string name="unit_chapter_title">%1$s %2$s</string>
     <string name="cd_delete_take">Borrar grabación</string>
     <string name="cd_open_in_playback">Abrir en reproducción</string>
     <string name="cd_select_take">Seleccionar grabación</string>
     <string name="cd_previous_take">Grabación anterior</string>
-    <string name="cd_next_take">Próxima grabación</string>
+    <string name="cd_next_take">Siguiente grabación</string>
     <string name="unit_verse_label">Versículo %1$s</string>
     <string name="unit_take_position">Grabación %1$d de %2$d</string>
     <string name="unit_take_count">x%1$d</string>

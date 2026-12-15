@@ -36,7 +36,7 @@
     <string name="settings_system_default">Системное по умолчанию</string>
     <string name="settings_section_appearance">Оформление</string>
     <string name="settings_theme">Тема</string>
-    <string name="settings_theme_system">Система</string>
+    <string name="settings_theme_system">Системная</string>
     <string name="settings_theme_light">Светлая</string>
     <string name="settings_theme_dark">Тёмная</string>
     <string name="settings_section_language">Язык</string>
@@ -102,7 +102,7 @@
     <string name="info_row_translation_type">Тип перевода</string>
     <string name="info_row_mode">Режим</string>
     <string name="info_row_source_audio_language">Язык исходного аудио</string>
-    <string name="info_row_source_audio">Источник звука</string>
+    <string name="info_row_source_audio">Исходное аудио</string>
     <string name="info_row_source_edition">Издание источника</string>
     <string name="info_row_newer_edition">Установлено более новое издание</string>
     <string name="value_source_edition">%1$s %2$s · %3$s</string>
@@ -210,7 +210,7 @@
     <string name="export_options_title">Экспорт: %1$s</string>
     <string name="export_load_chapters_error_title">Не удалось загрузить главы</string>
     <string name="export_type_backup_title">Резервная копия</string>
-    <string name="export_type_source_audio_title">Источник звука</string>
+    <string name="export_type_source_audio_title">Исходное аудио</string>
     <string name="export_estimated_size">Предполагаемый размер файла: %1$s МБ</string>
     <string name="export_book_action">Экспортировать книгу</string>
     <string name="export_backing_up_title">Резервное копирование проекта</string>

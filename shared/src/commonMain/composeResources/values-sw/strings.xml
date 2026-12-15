@@ -1,5 +1,5 @@
 <resources>
-    <string name="action_cancel">Futa</string>
+    <string name="action_cancel">Ghairi</string>
     <string name="action_ok">Sawa</string>
     <string name="action_dismiss">Ondoa</string>
     <string name="app_title">Translation Recorder</string>
@@ -8,7 +8,7 @@
     <string name="action_back">Rudi</string>
     <string name="action_save">Hifadhi</string>
     <string name="action_discard">Tupa</string>
-    <string name="action_delete">Kufuta</string>
+    <string name="action_delete">Futa</string>
     <string name="action_close">Funga</string>
     <string name="action_yes">Ndiyo</string>
     <string name="action_no">Hapana</string>
@@ -16,7 +16,7 @@
     <string name="action_loading">Inapakia…</string>
     <string name="action_collapse">Kunja</string>
     <string name="action_expand">Panua</string>
-    <string name="action_pause">Pumziko</string>
+    <string name="action_pause">Sitisha</string>
     <string name="action_play">Cheza</string>
     <string name="error_prefix">Hitilafu: %1$s</string>
 
@@ -26,12 +26,12 @@
 
     <string name="value_name_with_code">%1$s (%2$s)</string>
 
-    <string name="action_settings">Vituo</string>
+    <string name="action_settings">Mipangilio</string>
     <string name="action_import">Ingiza</string>
     <string name="cd_more_options">Chaguo zaidi</string>
     <string name="cd_search">Tafuta</string>
     <string name="cd_close_search">Funga utafutaji</string>
-    <string name="settings_title">Vituo</string>
+    <string name="settings_title">Mipangilio</string>
     <string name="settings_section_audio">Sauti</string>
     <string name="settings_output_device">Kifaa cha kutoa sauti</string>
     <string name="settings_input_device">Kifaa cha kuingiza sauti</string>
@@ -59,7 +59,7 @@
     <string name="import_failed">Kuingiza kumeshindwa.</string>
 
     <string name="cd_files">Faili</string>
-    <string name="cd_record">Rikodi</string>
+    <string name="cd_record">Rekodi</string>
 
     <string name="pm_title">Usimamizi wa Miradi</string>
     <string name="cd_new_project">Mradi Mpya</string>
@@ -71,7 +71,7 @@
     <string name="pm_sort_book">Kitabu</string>
     <string name="pm_sort_chapter">Sura</string>
     <string name="pm_sort_verses">Mistari</string>
-    <string name="pm_column_takes">Maagizo</string>
+    <string name="pm_column_takes">Rekodi</string>
     <string name="pm_sort_progress">Maendeleo</string>
     <plurals name="pm_books_count">
         <item quantity="one">kitabu %1$d</item>
@@ -102,8 +102,8 @@
     <string name="info_dialog_title">%1$s - %2$s</string>
     <string name="info_importing_source_audio">Inaingiza sauti ya chanzo…</string>
     <string name="info_delete_project_title">Futa mradi?</string>
-    <string name="info_delete_project_message">Hii itaondoa %1$s (%2$s) na maagizo yake yote kutoka kwenye kifaa hiki.</string>
-    <string name="info_row_project">Kazi</string>
+    <string name="info_delete_project_message">Hii itaondoa %1$s (%2$s) na rekodi zake zote kutoka kwenye kifaa hiki.</string>
+    <string name="info_row_project">Mradi</string>
     <string name="info_row_target_language">Lugha inayolengwa</string>
     <string name="info_row_translation_type">Aina ya Tafsiri</string>
     <string name="info_row_mode">Hali</string>
@@ -169,35 +169,35 @@
 
     <string name="chapter_compile_warning_title">Onyo</string>
     <string name="chapter_compile_warning_message">Kusanya vipande vyote kuwa sauti moja ya sura?</string>
-    <string name="chapter_delete_take_title">Futa agizo la sura?</string>
-    <string name="chapter_delete_take_message">Hii itaondoa sauti iliyokusanywa ya %1$s. Maagizo ya mistari hayataathiriwa.</string>
+    <string name="chapter_delete_take_title">Futa rekodi ya sura?</string>
+    <string name="chapter_delete_take_message">Hii itaondoa sauti iliyokusanywa ya %1$s. Rekodi za mistari hazitaathiriwa.</string>
     <string name="cd_record_chapter">Rekodi Sura</string>
-    <string name="cd_delete_chapter_take">Futa agizo la sura</string>
+    <string name="cd_delete_chapter_take">Futa rekodi ya sura</string>
     <string name="cd_chapter_compiled">Sura imekusanywa</string>
     <string name="cd_compile_chapter">Kusanya sura</string>
     <string name="cd_compile_chapter_not_ready">Kusanya sura (haiko tayari)</string>
-    <string name="cd_expand_chapter_take">Panua agizo la sura</string>
+    <string name="cd_expand_chapter_take">Panua rekodi ya sura</string>
 
-    <string name="unit_delete_take_title">Futa agizo?</string>
-    <string name="unit_chapter_title">%2$s %1$s</string>
-    <string name="cd_delete_take">Futa Agizo</string>
+    <string name="unit_delete_take_title">Futa rekodi?</string>
+    <string name="unit_chapter_title">%1$s %2$s</string>
+    <string name="cd_delete_take">Futa Rekodi</string>
     <string name="cd_open_in_playback">Fungua katika Uchezaji</string>
-    <string name="cd_select_take">Chagua Agizo</string>
-    <string name="cd_previous_take">Agizo la Awali</string>
-    <string name="cd_next_take">Agizo Linalofuata</string>
+    <string name="cd_select_take">Chagua Rekodi</string>
+    <string name="cd_previous_take">Rekodi ya Awali</string>
+    <string name="cd_next_take">Rekodi Inayofuata</string>
     <string name="unit_verse_label">Mstari %1$s</string>
-    <string name="unit_take_position">Agizo %1$d kati ya %2$d</string>
+    <string name="unit_take_position">Rekodi %1$d kati ya %2$d</string>
     <string name="unit_take_count">x%1$d</string>
 
     <string name="recorder_label_chapter">Sura</string>
-    <string name="recorder_label_verse">Msitari</string>
+    <string name="recorder_label_verse">Mstari</string>
     <string name="recorder_initializing_audio">Inaandaa Sauti…</string>
     <string name="recorder_stop">Simamisha</string>
     <string name="recorder_saving">Inahifadhi…</string>
     <string name="cd_record_transport">Vidhibiti vya kurekodi</string>
 
     <string name="playback_unsaved_title">Mabadiliko hayajahifadhiwa</string>
-    <string name="playback_unsaved_message">Una mabadiliko ambayo hayajahifadhiwa. Yahifadhi kama agizo jipya kabla ya kuondoka?</string>
+    <string name="playback_unsaved_message">Una mabadiliko ambayo hayajahifadhiwa. Yahifadhi kama rekodi mpya kabla ya kuondoka?</string>
     <string name="cd_verse_marker_mode">Hali ya alama za mistari</string>
     <string name="cd_rerecord">Rekodi upya</string>
     <string name="cd_insert_recording">Ingiza rekodi</string>
@@ -206,7 +206,7 @@
     <string name="cd_skip_backward">Ruka nyuma</string>
     <string name="cd_skip_forward">Ruka mbele</string>
     <string name="cd_play_pause">Cheza/Sitisha</string>
-    <string name="cd_save_as_new_take">Hifadhi kama agizo jipya</string>
+    <string name="cd_save_as_new_take">Hifadhi kama rekodi mpya</string>
     <string name="cd_exit_verse_marker_mode">Toka kwenye hali ya alama za mistari</string>
     <string name="cd_place_verse_marker">Weka alama ya mstari</string>
     <string name="cd_done_save_markers">Imekamilika — hifadhi alama</string>
@@ -223,13 +223,13 @@
     <string name="export_type_backup_title">Nakala Rudufu</string>
     <string name="export_type_source_audio_title">Sauti ya Chanzo</string>
     <string name="export_estimated_size">Ukubwa wa Faili Unaokadiriwa: %1$s MB</string>
-    <string name="export_book_action">Kitabu cha kutowa nje</string>
+    <string name="export_book_action">Toa kitabu nje</string>
 
     <string name="export_backing_up_title">Inahifadhi nakala rudufu ya mradi</string>
     <string name="export_complete_title">Nakala rudufu imekamilika</string>
     <string name="export_complete_message">%1$s imehifadhiwa kwenye %2$s.</string>
     <string name="export_failed_title">Nakala rudufu imeshindwa</string>
-    <string name="export_status_exporting_takes">Inatoa maagizo nje…</string>
+    <string name="export_status_exporting_takes">Inatoa rekodi nje…</string>
     <string name="export_status_copying_source">Inanakili faili za chanzo…</string>
     <string name="export_status_preparing">Inaandaa…</string>
     <string name="export_status_finishing">Inakamilisha…</string>
@@ -237,7 +237,7 @@
 
     <string name="main_chapter_label">Sura %1$s</string>
     <string name="main_verse_label">Mstari %1$s</string>
-    <string name="take_label">Agizo %1$s</string>
+    <string name="take_label">Rekodi %1$s</string>
     <string name="err_unknown">Hitilafu isiyojulikana</string>
     <string name="err_no_active_project">Hakuna mradi unaotumika</string>
     <string name="err_project_not_found">Mradi haukupatikana</string>
@@ -249,9 +249,9 @@
     <string name="err_play_chapter_audio">Imeshindwa kucheza sauti ya sura: %1$s</string>
     <string name="err_play_audio">Imeshindwa kucheza sauti: %1$s</string>
     <string name="err_no_edits_to_save">Hakuna mabadiliko ya kuhifadhi</string>
-    <string name="err_save_edited_take">Imeshindwa kuhifadhi agizo lililohaririwa</string>
+    <string name="err_save_edited_take">Imeshindwa kuhifadhi rekodi iliyohaririwa</string>
     <string name="err_save_verse_markers">Imeshindwa kuhifadhi alama za mistari</string>
-    <string name="err_load_take">Imeshindwa kupakia agizo</string>
+    <string name="err_load_take">Imeshindwa kupakia rekodi</string>
     <string name="err_source_collection_not_found">Mkusanyiko wa chanzo haukupatikana</string>
     <string name="err_delete_project">Imeshindwa kufuta mradi</string>
     <string name="err_record_device_start">Imeshindwa kuanzisha kifaa cha kurekodi.</string>
@@ -267,8 +267,8 @@
     <string name="export_error_generic">Kutoa nje kumeshindwa.</string>
     <string name="export_error_not_initialized">Kutoa nje kumeshindwa: faili za mradi hazikuweza kuandaliwa kwenye diski.</string>
     <string name="export_error_no_audio">Kutoa nje kumeshindwa: hakuna sauti iliyorekodiwa iliyopatikana kwenye diski kwa mradi huu.</string>
-    <string name="export_error_no_takes_selected">Kutoa nje kumeshindwa: hakuna maagizo yaliyochaguliwa. Chagua agizo katika kila mstari unaotaka kujumuisha, kisha ujaribu tena.</string>
-    <string name="export_error_packaging">Kutoa nje kumeshindwa wakati wa kufunga mradi (faili %1$d za sauti zimepatikana, maagizo %2$d yamechaguliwa). Endesha programu ya kompyuta kutoka kwenye terminal ili kuona hitilafu kwa kina.</string>
+    <string name="export_error_no_takes_selected">Kutoa nje kumeshindwa: hakuna rekodi zilizochaguliwa. Chagua rekodi katika kila mstari unaotaka kujumuisha, kisha ujaribu tena.</string>
+    <string name="export_error_packaging">Kutoa nje kumeshindwa wakati wa kufunga mradi (faili %1$d za sauti zimepatikana, rekodi %2$d zimechaguliwa). Endesha programu ya kompyuta kutoka kwenye terminal ili kuona hitilafu kwa kina.</string>
     <string name="list_join">%1$s, %2$s</string>
     <string name="list_item_bullet">• %1$s</string>
     <string name="edition_month_pattern">MMM yyyy</string>
