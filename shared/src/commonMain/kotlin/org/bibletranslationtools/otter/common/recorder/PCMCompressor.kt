@@ -45,7 +45,9 @@ class PCMCompressor(private val ringBuffer: FloatRingBuffer, framesToCompress: I
 
     fun sendDataToRingBuffer() {
         var min = Float.MAX_VALUE
-        var max = Float.MIN_VALUE
+        // Not Float.MIN_VALUE: that is the smallest POSITIVE float, so a column whose samples were
+        // all negative reported a max of ~0 and was drawn from its trough up to the centre line.
+        var max = -Float.MAX_VALUE
 
         for (sample in accumulator) {
             if (max < sample) max = sample

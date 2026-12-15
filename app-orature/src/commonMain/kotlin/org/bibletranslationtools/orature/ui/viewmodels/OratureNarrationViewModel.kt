@@ -5,6 +5,7 @@ import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
 import org.bibletranslationtools.otter.common.domain.collections.UpgradeBookEdition
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +59,30 @@ import org.koin.core.component.inject
 // AudioScene buffer columns. Kept wider than any real screen so the workspace draw down-samples to
 // crisp 1px lines instead of up-sampling a low-res buffer into fat blocks (framesToPixels scales
 // with this, so the on-screen time span is unchanged — only the resolution increases).
-private const val NARRATION_WAVEFORM_WIDTH = 4096
+//
+// It must divide the frames on screen (10 s at 44.1 kHz = 441,000) evenly, and so must half of it
+// for the live take's 5 s buffer: AudioScene and its drawables work in a WHOLE number of frames per
+// column. At 4096 that was 107 where the true figure is 107.67, so the buffer covered 9.94 s while
+// the viewport handed to the markers said 10 s, the playhead sat 13 columns off the audio under it,
+// and the live take's join overshot the buffer centre at the start of every verse. 4410 gives
+// exactly 100 frames per column.
+private const val NARRATION_WAVEFORM_WIDTH = 4410
+
+/**
+ * How often the live AudioScene is re-rendered while it is on screen: 60 times a second.
+ *
+ * Each render re-reads and re-compresses the ten seconds of chapter audio in view, so this is a cost
+ * as well as a frame rate — which is why it is not simply the display's refresh rate. Past ~86 Hz
+ * there is also nothing new to show: the write head only moves when a mic packet arrives, and those
+ * are 512 frames (11.6 ms) apart.
+ */
+private const val SCENE_FRAME_MILLIS = 16L
+
+/**
+ * Frames in one microphone packet: the recorder reads 1024 bytes at a time, which is 512 frames of
+ * 16-bit mono. The most the drawn write head is carried ahead of the last packet counted.
+ */
+private const val MIC_PACKET_FRAMES = 512
 
 /** Minimum spacing kept between adjacent verse markers when dragging (~0.1s), to avoid crossing. */
 private const val MIN_MARKER_GAP_FRAMES = 4410
@@ -319,6 +343,8 @@ class OratureNarrationViewModel(
     // AudioTimeline.fillWindow + the display clock (absolute-frame-grid columns → no re-bin/crawl,
     // smooth per-frame scroll). During RECORDING it falls back to the live AudioScene. The cache is
     // rebuilt off-thread whenever the active verses change (record/re-record/edit finalize).
+    // Volatile: the waveform ticker reads it off the main thread to decide whether to render.
+    @Volatile
     private var timeline: AudioTimeline? = null
     private var peakCache: WaveformPeakCache? = null
     private var peakSource: PcmSource? = null
@@ -338,13 +364,118 @@ class OratureNarrationViewModel(
     fun waveformSampleRate(): Int = DEFAULT_SAMPLE_RATE
 
     /** True while a recording is in progress/paused — the workspace shows the live AudioScene then,
-     *  not the (stale, being-rebuilt) peak cache. */
-    fun isRecordingView(): Boolean = when (stateMachine?.getNarrationContext()) {
+     *  not the (stale, being-rebuilt) peak cache. Only once the scene has a frame for it: until
+     *  then the workspace keeps drawing the peak cache rather than a leftover scene frame. */
+    fun isRecordingView(): Boolean = wantsSceneView() && sceneFrameIsCurrent
+
+    /**
+     * Whether the live AudioScene is what should be on screen.
+     *
+     * Not while audio is playing with the recording paused. Play-all with a verse paused
+     * mid-recording leaves the state machine in RECORDING_PAUSED (it refuses that transition, and
+     * the audio plays anyway), which used to keep the scene on screen for the whole playback — and
+     * the scene is re-rendered by a ~30 Hz ticker that re-bins its columns every time, so the
+     * waveform scrolled in visible steps. A pause finalizes the verse and rebuilds the peak cache,
+     * so the cache already holds everything the player is about to play.
+     */
+    private fun wantsSceneView(): Boolean = when (stateMachine?.getNarrationContext()) {
         NarrationStateType.RECORDING,
-        NarrationStateType.RECORDING_AGAIN,
+        NarrationStateType.RECORDING_AGAIN -> true
         NarrationStateType.RECORDING_PAUSED,
-        NarrationStateType.RECORDING_AGAIN_PAUSED -> true
-        else -> false
+        NarrationStateType.RECORDING_AGAIN_PAUSED -> !_uiState.value.isPlaying
+        else -> sceneHeldForPeakCache && !_uiState.value.isPlaying
+    }
+
+    // Whether waveformFront was rendered for the view that is showing now. Cleared whenever the
+    // ticker stops rendering the scene, so a frame from before a playback is never drawn after it.
+    @Volatile
+    private var sceneFrameIsCurrent = false
+
+    // ---- one position across the two renderers ---------------------------------------------
+    //
+    // Orature drew everything from one place: the player's position, on the thread that changed it.
+    // Here the recording states draw the AudioScene at the narration's position, and everything
+    // else draws the peak cache at the display clock — and only playback and seeks ever moved the
+    // clock. So saving a recording swapped the scene for the cache at wherever the clock had been
+    // left: the end of whatever was last played, usually an earlier marker. What follows keeps the
+    // two in step where the view changes hands.
+
+    // The revision of the narration's verses the peak cache has been completely built for; -1
+    // before the first build.
+    //
+    // Compared with [Narration.activeVersesRevision], which has already moved when the call that
+    // changed the verses returns. Counting the changes as this screen collects them from
+    // [Narration.onActiveVersesUpdated] would not do: a collector hears a change on a later turn of
+    // the main thread, after the action that made it has finished and asked whether the cache is
+    // still good.
+    @Volatile
+    private var builtPeakCacheRevision = -1
+
+    private fun peakCacheIsStale(n: Narration): Boolean =
+        builtPeakCacheRevision != n.activeVersesRevision
+
+    // A recording ended before the peak cache had been rebuilt with it. The scene, which reads the
+    // audio itself, stays on screen until the cache is complete — otherwise the verse just
+    // recorded would vanish at the moment it was saved and be drawn back in as the cache filled.
+    @Volatile
+    private var sceneHeldForPeakCache = false
+
+    private var wasRecordingContext = false
+
+    /**
+     * Puts the idle view where the narration is. Called when the view is handed from the scene to
+     * the peak cache, which is drawn at the display clock.
+     */
+    private fun moveDisplayClockToNarration(n: Narration) {
+        // The duration first: snapTo clamps to it, and it is otherwise only brought up to date by
+        // the peak-cache rebuild, which has not run yet. Clamped to the old one, the end of a verse
+        // that was just appended came out as its start.
+        clock.durationFrames = n.getDurationInFrames().toLong()
+        clock.snapTo(n.getLocationInFrames().toLong())
+    }
+
+    /** The state machine has left the recording states: the idle view takes over from the scene. */
+    private fun onRecordingViewEnded(n: Narration) {
+        moveDisplayClockToNarration(n)
+        // Whatever verse was paused mid-play before the recording, playing it now starts it afresh
+        // rather than "resuming" from a clock that has just been moved.
+        playingVerseIndex = -1
+        sceneHeldForPeakCache = peakCacheIsStale(n)
+    }
+
+    /** The peak cache is complete for [revision] of [n]'s verses. Main thread. */
+    private fun onPeakCacheBuilt(n: Narration, revision: Int) {
+        builtPeakCacheRevision = revision
+        if (sceneHeldForPeakCache && !peakCacheIsStale(n)) {
+            // The scene has been following the narration's position while it was held; the cache
+            // picks up from exactly there.
+            moveDisplayClockToNarration(n)
+            sceneHeldForPeakCache = false
+        }
+    }
+
+    // ---- drawing only settled states --------------------------------------------------------
+    //
+    // The waveform ticker reads the narration from a background thread while these actions change
+    // it on the main thread, and a change is several steps: finalizing a verse adds it to the
+    // chapter, then zeroes the count of frames recorded since, then reloads and seeks the player.
+    // A tick landing between the first two drew the write head a whole verse too far along; one
+    // landing before the seek drew it at the start of the verse, or at zero. Orature rendered on
+    // the thread that made the changes and could not see any of that.
+    //
+    // So a frame is only rendered from, and only published for, a narration nobody is part-way
+    // through changing.
+    private val narrationChangesInProgress = AtomicInteger(0)
+    private val narrationChangesMade = AtomicInteger(0)
+
+    private inline fun changingNarration(change: () -> Unit) {
+        narrationChangesInProgress.incrementAndGet()
+        try {
+            change()
+        } finally {
+            narrationChangesMade.incrementAndGet()
+            narrationChangesInProgress.decrementAndGet()
+        }
     }
 
     /** (Re)build the chapter peak cache off-thread. Cheap enough to run on every active-verse change;
@@ -352,9 +483,12 @@ class OratureNarrationViewModel(
     private fun buildChapterPeakCache() {
         val n = narration ?: return
         peakBuildJob?.cancel()
+        // Read before the audio is: a change that lands during the build leaves the cache stale.
+        val versesRevision = n.activeVersesRevision
         val total = n.getDurationInFrames()
         if (total <= 0) {
             timeline = null; peakCache = null; peakSource = null
+            onPeakCacheBuilt(n, versesRevision)
             return
         }
         val source = NarrationChapterPcmSource(n, ++peakRevision)
@@ -363,9 +497,18 @@ class OratureNarrationViewModel(
         peakCache = cache
         peakSource = source
         clock.durationFrames = total.toLong()
-        peakBuildJob = launchLogged(ioDispatcher) {
-            runCatching { buildPeakCache(source, cache) }
-                .onFailure { logFailure("building the narration peak cache", it) }
+        peakBuildJob = launchLogged {
+            try {
+                withContext(ioDispatcher) { buildPeakCache(source, cache) }
+            } catch (e: CancellationException) {
+                // Superseded by the next rebuild (every verse boundary cancels the one before);
+                // runCatching logged that as a failure each time.
+                throw e
+            } catch (e: Exception) {
+                logFailure("building the narration peak cache", e)
+            }
+            // Back on the main thread. Not if a newer build has replaced this one meanwhile.
+            if (peakSource === source) onPeakCacheBuilt(n, versesRevision)
         }
     }
 
@@ -522,6 +665,9 @@ class OratureNarrationViewModel(
         timeline = null
         peakCache = null
         peakSource = null
+        builtPeakCacheRevision = -1
+        sceneHeldForPeakCache = false
+        wasRecordingContext = false
         clock.advancing = false
         lastViewports = emptyList()
         waveformFront = FloatArray(NARRATION_WAVEFORM_WIDTH * 2)
@@ -697,6 +843,12 @@ class OratureNarrationViewModel(
         val n = narration ?: return
         val sm = stateMachine ?: return
         val ctx = sm.getNarrationContext()
+        val recordingContext = ctx == NarrationStateType.RECORDING ||
+            ctx == NarrationStateType.RECORDING_AGAIN ||
+            ctx == NarrationStateType.RECORDING_PAUSED ||
+            ctx == NarrationStateType.RECORDING_AGAIN_PAUSED
+        if (wasRecordingContext && !recordingContext) onRecordingViewEnded(n)
+        wasRecordingContext = recordingContext
         // Gate the live-record waveform: it accumulates mic input only while recording.
         _isRecordingActive.value =
             ctx == NarrationStateType.RECORDING || ctx == NarrationStateType.RECORDING_AGAIN
@@ -791,9 +943,21 @@ class OratureNarrationViewModel(
         waveformTickerJob?.cancel()
         waveformTickerJob = launchLogged(Dispatchers.Default) {
             while (isActive) {
+                val tickStartNanos = System.nanoTime()
                 val scene = _audioScene.value
                 val n = narration
-                if (scene != null && n != null) {
+                // See [changingNarration]: nothing is read while a change is part-way through, and
+                // the last frame published stays on screen for the tick.
+                val changesMade = narrationChangesMade.get()
+                val settled = narrationChangesInProgress.get() == 0
+                // The scene is only drawn while recording, or when there is no peak cache to draw
+                // instead. Rendering it regardless meant reading and re-compressing ten seconds of
+                // chapter audio thirty times a second for as long as the page was open — through
+                // every playback too, taking CPU from it and keeping the garbage collector busy —
+                // to fill a buffer nothing was drawing.
+                val sceneIsShown = settled && (wantsSceneView() || timeline == null)
+                if (settled && !sceneIsShown) sceneFrameIsCurrent = false
+                if (scene != null && n != null && sceneIsShown) {
                     runCatching {
                         // Normal recording appends a NEW verse at the end, so the write head is
                         // getTotalFrames (readerEnd + uncommitted) — getLocationInFrames lags it
@@ -802,22 +966,41 @@ class OratureNarrationViewModel(
                         // RELATIVE location (getLocationInFrames, seeked to the verse). Playback
                         // follows the playhead.
                         val ctx = stateMachine?.getNarrationContext()
-                        val location = if (ctx == NarrationStateType.RECORDING) n.getTotalFrames()
+                        val sinceLastPacket = n.framesRecordedSinceLastPacket(MIC_PACKET_FRAMES)
+                        val writeHead = if (ctx == NarrationStateType.RECORDING) n.getTotalFrames()
                         else n.getLocationInFrames()
-                        audioPositionFrames = n.getLocationInFrames()
-                        totalAudioFrames = n.getTotalFrames()
+                        // The head only moves when a mic packet arrives, ~86 times a second, and
+                        // this renders 60 times a second — so on its own it advances one packet on
+                        // some frames and two on others. Carrying it forward by the time since the
+                        // last packet makes the scroll even. (Zero unless recording.)
+                        val location = writeHead + sinceLastPacket
+                        val positionFrames = n.getLocationInFrames()
+                        val totalFrames = n.getTotalFrames()
                         // During re-record / prepend, render the split view (old audio + new take);
                         // otherwise the normal composite (JVM: selectRenderer).
                         val (reRecordLoc, nextVerseLoc) = selectRenderer()
                         val (buffer, viewports) =
-                            scene.getNarrationDrawable(location, reRecordLoc, nextVerseLoc)
+                            scene.getNarrationDrawable(location, reRecordLoc, nextVerseLoc, sinceLastPacket)
                         // Publish a stable snapshot (scene.frameBuffer is cleared + refilled each
-                        // render; the Canvas must never read it mid-update).
-                        waveformFront = buffer.copyOf()
-                        lastViewports = viewports
+                        // render; the Canvas must never read it mid-update). Unless the narration
+                        // was changed while this was being rendered: then it is a picture of a
+                        // state that never existed, and the next tick draws the real one.
+                        val renderedFromOneState = narrationChangesInProgress.get() == 0 &&
+                            narrationChangesMade.get() == changesMade
+                        if (renderedFromOneState) {
+                            audioPositionFrames = positionFrames
+                            totalAudioFrames = totalFrames
+                            waveformFront = buffer.copyOf()
+                            lastViewports = viewports
+                            sceneFrameIsCurrent = true
+                        }
                     }.onFailure { logFailure("rendering the narration waveform", it) }
                 }
-                delay(33) // ~30 fps; the workspace redraws the published snapshot every display frame
+                // Pace to the frame interval rather than sleeping a fixed time AFTER the render: a
+                // fixed delay(33) on top of the render came out at 25 fps, not 30 (ticks 40 ms apart
+                // in the logs). The workspace redraws the published snapshot every display frame.
+                val spentMillis = (System.nanoTime() - tickStartNanos) / 1_000_000
+                delay((SCENE_FRAME_MILLIS - spentMillis).coerceAtLeast(1))
             }
         }
     }
@@ -863,7 +1046,9 @@ class OratureNarrationViewModel(
 
     // ---- record loop (JVM: NarrationViewModel record/next/save/recordAgain) --------------
 
-    fun onRecord(index: Int) {
+    fun onRecord(index: Int) = changingNarration { record(index) }
+
+    private fun record(index: Int) {
         // If an external recorder is configured, record this verse in it (JVM: record() →
         // openInAudioPlugin when a RECORDER plugin is selected) — works on an empty chapter too,
         // since getSectionAsFile creates a temp file for an unrecorded verse.
@@ -877,7 +1062,9 @@ class OratureNarrationViewModel(
         performTransition(NarrationStateTransition.RECORD, index)
     }
 
-    fun onNext(index: Int) {
+    fun onNext(index: Int) = changingNarration { next(index) }
+
+    private fun next(index: Int) {
         val n = narration ?: return
         _audioScene.value?.clear()
         val markers = n.totalVerses
@@ -900,7 +1087,9 @@ class OratureNarrationViewModel(
         performTransition(NarrationStateTransition.NEXT, index)
     }
 
-    fun onSave(index: Int) {
+    fun onSave(index: Int) = changingNarration { save(index) }
+
+    private fun save(index: Int) {
         val n = narration ?: return
         stopPlayer()
         _audioScene.value?.clear()
@@ -923,7 +1112,9 @@ class OratureNarrationViewModel(
     }
 
     /** Header Undo (JVM: undo() → resetNarratableList + clear live-record data). */
-    fun onUndo() {
+    fun onUndo() = changingNarration { undo() }
+
+    private fun undo() {
         val n = narration ?: return
         stopPlayer()
         n.undo()
@@ -932,7 +1123,9 @@ class OratureNarrationViewModel(
     }
 
     /** Header Redo (JVM: redo() → resetNarratableList). */
-    fun onRedo() {
+    fun onRedo() = changingNarration { redo() }
+
+    private fun redo() {
         val n = narration ?: return
         stopPlayer()
         n.redo()
@@ -945,7 +1138,9 @@ class OratureNarrationViewModel(
      * recorded verse back to the begin-recording state; syncChapterTake then soft-deletes the now
      * orphaned chapter take.
      */
-    fun onRestartChapter() {
+    fun onRestartChapter() = changingNarration { restartChapter() }
+
+    private fun restartChapter() {
         val n = narration ?: return
         stopPlayer()
         n.onResetAll()
@@ -989,7 +1184,9 @@ class OratureNarrationViewModel(
         updateMarkers()
     }
 
-    fun onRecordAgain(index: Int) {
+    fun onRecordAgain(index: Int) = changingNarration { recordAgain(index) }
+
+    private fun recordAgain(index: Int) {
         // If an external recorder is configured, re-record the verse in it (JVM: recordAgain →
         // openInAudioPlugin when a RECORDER plugin is selected); otherwise capture natively.
         pluginFor(record = true)?.let { editVerseWithPlugin(index, it); return }
@@ -1218,7 +1415,9 @@ class OratureNarrationViewModel(
     }
 
     /** Shared teleprompter Pause button — dispatches by current state (normal vs re-record). */
-    fun onPauseRecording(index: Int) {
+    fun onPauseRecording(index: Int) = changingNarration { pauseRecording(index) }
+
+    private fun pauseRecording(index: Int) {
         val n = narration ?: return
         n.pauseRecording()
         n.finalizeVerse(index)
@@ -1234,7 +1433,9 @@ class OratureNarrationViewModel(
     }
 
     /** Shared teleprompter Resume button — dispatches by current state (normal vs re-record). */
-    fun onResumeRecording(index: Int) {
+    fun onResumeRecording(index: Int) = changingNarration { resumeRecording(index) }
+
+    private fun resumeRecording(index: Int) {
         val n = narration ?: return
         stopPlayer()
         if (stateMachine?.getNarrationContext() == NarrationStateType.RECORDING_AGAIN_PAUSED) {
@@ -1422,6 +1623,9 @@ class OratureNarrationViewModel(
 
     private fun startPositionTicker() {
         stopPositionTicker()
+        // Playback is drawn from the peak cache at the display clock, complete or not; the scene
+        // must not come back at the narration's position when it stops.
+        sceneHeldForPeakCache = false
         _uiState.value = _uiState.value.copy(isPlaying = true)
         positionTickerJob = launchLogged {
             var prevClock = clock.displayFrame

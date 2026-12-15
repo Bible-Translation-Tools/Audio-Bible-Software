@@ -141,6 +141,11 @@ fun OratureAudioWorkspace(
     LaunchedEffect(Unit) { while (true) withFrameNanos { frameTick = it; clock.onFrame(it) } }
     // A lambda that reads frameTick (a snapshot state); calling it inside a layout/offset block
     // subscribes that block to per-frame updates so markers reposition as the waveform scrolls.
+    //
+    // frameTick must ONLY be read through this, from a layout or draw block. It used to be passed
+    // down as a plain Long as well, and reading it here to pass it made this whole workspace — the
+    // waveform area, its BoxWithConstraints subcomposition, the volume bar — recompose on every
+    // display frame, on the same thread that has to draw the frame.
     val frameClock: () -> Long = { frameTick }
 
     // Audio time always flows left→right, so keep the waveform, markers, and scrollbar LTR even when
@@ -170,11 +175,10 @@ fun OratureAudioWorkspace(
                 onEditVerse = onEditVerse,
                 onImportVerse = onImportVerse,
                 frameClock = frameClock,
-                frameTick = frameTick,
                 background = background,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
-            if (showVolumeBar) VolumeBar(volumeProvider = volumeProvider, frameTick = frameTick)
+            if (showVolumeBar) VolumeBar(volumeProvider = volumeProvider, frameClock = frameClock)
         }
         OratureWaveformScrollbar(
             positionProvider = positionProvider,
@@ -233,7 +237,6 @@ private fun WaveformArea(
     onEditVerse: (verseIndex: Int) -> Unit,
     onImportVerse: (verseIndex: Int) -> Unit,
     frameClock: () -> Long,
-    frameTick: Long,
     background: Color,
     modifier: Modifier
 ) {
