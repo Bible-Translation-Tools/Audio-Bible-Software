@@ -208,7 +208,6 @@
     <string name="edit_in">[ ప్రారంభం</string>
     <string name="edit_out">ముగింపు ]</string>
     <string name="edit_cut">కత్తిరించు</string>
-    <string name="playback_markers_remaining_label">వచన గుర్తులు మిగిలి ఉన్నాయి</string>
 
     <string name="export_options_title">%1$s ఎగుమతి</string>
     <string name="export_load_chapters_error_title">అధ్యాయాలను లోడ్ చేయలేకపోయింది</string>

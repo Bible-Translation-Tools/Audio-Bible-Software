@@ -196,7 +196,6 @@
     <string name="edit_in">[ INICIO</string>
     <string name="edit_out">FIN ]</string>
     <string name="edit_cut">CORTAR</string>
-    <string name="playback_markers_remaining_label">marcadores de versículo restantes</string>
     <string name="export_options_title">Exportar %1$s</string>
     <string name="export_load_chapters_error_title">No se pudieron cargar los capítulos</string>
     <string name="export_type_backup_title">Respaldo</string>

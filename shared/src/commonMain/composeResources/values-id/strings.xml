@@ -195,7 +195,6 @@
     <string name="edit_in">[ AWAL</string>
     <string name="edit_out">AKHIR ]</string>
     <string name="edit_cut">POTONG</string>
-    <string name="playback_markers_remaining_label">penanda ayat tersisa</string>
     <string name="export_options_title">Ekspor %1$s</string>
     <string name="export_load_chapters_error_title">Tidak dapat memuat bab</string>
     <string name="export_type_backup_title">Cadangan</string>

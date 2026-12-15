@@ -195,7 +195,6 @@
     <string name="edit_in">စမှတ် သတ်မှတ်ရန်</string>
     <string name="edit_out">ဆုံးမှတ် သတ်မှတ်ရန်</string>
     <string name="edit_cut">ဖြတ်ရန်</string>
-    <string name="playback_markers_remaining_label">ကျမ်းပိုဒ်ငယ် အမှတ်အသား ကျန်သည်</string>
     <string name="export_options_title">%1$s တင်ပို့ရန်</string>
     <string name="export_load_chapters_error_title">အခန်းကြီးများကို ဖွင့်၍ မရပါ</string>
     <string name="export_type_backup_title">အရံကူးယူမှု</string>

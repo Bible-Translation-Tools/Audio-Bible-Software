@@ -200,7 +200,6 @@
     <string name="edit_in">[ بداية</string>
     <string name="edit_out">نهاية ]</string>
     <string name="edit_cut">قص</string>
-    <string name="playback_markers_remaining_label">علامات أعداد متبقية</string>
     <string name="export_options_title">تصدير %1$s</string>
     <string name="export_load_chapters_error_title">تعذّر تحميل الإصحاحات</string>
     <string name="export_type_backup_title">نسخة احتياطية</string>

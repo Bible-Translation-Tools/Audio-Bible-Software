@@ -207,7 +207,6 @@
     <string name="edit_in">[ ĐIỂM ĐẦU</string>
     <string name="edit_out">ĐIỂM CUỐI ]</string>
     <string name="edit_cut">CẮT</string>
-    <string name="playback_markers_remaining_label">dấu số câu còn lại</string>
 
     <string name="export_options_title">Xuất %1$s</string>
     <string name="export_load_chapters_error_title">Không thể tải các chương</string>

@@ -195,7 +195,6 @@
     <string name="edit_in">标记起点</string>
     <string name="edit_out">标记终点</string>
     <string name="edit_cut">剪切</string>
-    <string name="playback_markers_remaining_label">个经节标记待放置</string>
     <string name="export_options_title">导出 %1$s</string>
     <string name="export_load_chapters_error_title">无法加载章节</string>
     <string name="export_type_backup_title">备份</string>

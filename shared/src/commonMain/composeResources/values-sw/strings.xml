@@ -208,7 +208,6 @@
     <string name="edit_in">[ MWANZO</string>
     <string name="edit_out">MWISHO ]</string>
     <string name="edit_cut">KATA</string>
-    <string name="playback_markers_remaining_label">alama za mistari zimebaki</string>
 
     <string name="export_options_title">Toa nje %1$s</string>
     <string name="export_load_chapters_error_title">Imeshindwa kupakia sura</string>

@@ -198,7 +198,6 @@
     <string name="edit_in">[ НАЧАЛО</string>
     <string name="edit_out">КОНЕЦ ]</string>
     <string name="edit_cut">ВЫРЕЗАТЬ</string>
-    <string name="playback_markers_remaining_label">осталось маркеров стихов</string>
     <string name="export_options_title">Экспорт: %1$s</string>
     <string name="export_load_chapters_error_title">Не удалось загрузить главы</string>
     <string name="export_type_backup_title">Резервная копия</string>

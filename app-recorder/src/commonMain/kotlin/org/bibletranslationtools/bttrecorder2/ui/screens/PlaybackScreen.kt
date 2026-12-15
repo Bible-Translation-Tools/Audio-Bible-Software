@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.bttrecorder2.ui.theme.TranslationRecorderTheme
 import org.bibletranslationtools.bttrecorder2.ui.viewmodels.MarkerKind
 import org.bibletranslationtools.bttrecorder2.ui.viewmodels.PlaybackViewModel
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.bibletranslationtools.shared.resources.Res
 import org.bibletranslationtools.shared.resources.playback_unsaved_title
@@ -130,7 +131,7 @@ import org.bibletranslationtools.shared.resources.main_verse_label
 import org.bibletranslationtools.shared.resources.source_audio_none
 import org.bibletranslationtools.shared.resources.cd_pause_source
 import org.bibletranslationtools.shared.resources.cd_play_source
-import org.bibletranslationtools.shared.resources.playback_markers_remaining_label
+import org.bibletranslationtools.shared.resources.playback_markers_remaining
 
 @Composable
 fun PlaybackScreen(
@@ -1347,15 +1348,9 @@ private fun MarkerCounterBar(
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            text = versesRemaining.toString(),
+            text = pluralStringResource(Res.plurals.playback_markers_remaining, versesRemaining, versesRemaining),
             color = Color.White,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = stringResource(Res.string.playback_markers_remaining_label),
-            color = Color.White,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         )
     }
 }

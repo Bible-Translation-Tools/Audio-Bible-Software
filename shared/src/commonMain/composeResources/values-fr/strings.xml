@@ -196,7 +196,6 @@
     <string name="edit_in">[ DÉBUT</string>
     <string name="edit_out">FIN ]</string>
     <string name="edit_cut">COUPER</string>
-    <string name="playback_markers_remaining_label">marqueurs de verset restants</string>
     <string name="export_options_title">Exporter %1$s</string>
     <string name="export_load_chapters_error_title">Impossible de charger les chapitres</string>
     <string name="export_type_backup_title">Sauvegarde</string>
