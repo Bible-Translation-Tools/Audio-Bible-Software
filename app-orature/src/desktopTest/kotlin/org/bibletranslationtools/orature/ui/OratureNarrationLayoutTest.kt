@@ -8,13 +8,14 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
-import org.bibletranslationtools.orature.ui.components.OratureMicrophoneLevel
 import org.bibletranslationtools.orature.ui.components.TeleprompterActions
 import org.bibletranslationtools.orature.ui.components.actionRow
 import org.bibletranslationtools.orature.ui.screens.NarrationActions
@@ -169,14 +170,16 @@ class OratureNarrationLayoutTest {
         }
 
     @Test
-    fun `a desktop window has the header buttons, one transport row and the desktop verse rows`() =
+    fun `a desktop window has the chapter's buttons in the header and the record buttons on each row`() =
         runDesktopComposeUiTest(width = 1600, height = 900) {
             show(verses(RECORD_AGAIN, RECORD, RECORD_DISABLED, RECORD_DISABLED))
-            onNodeWithText("Edit Verse Markers").assertIsDisplayed()
-            onNodeWithText("Open In...").assertIsDisplayed()
-            onNodeWithText("Record: Chapter 1").assertIsDisplayed()
-            onNodeWithText("Currently Recording").assertIsDisplayed()
-            onNodeWithText("Undo").assertIsDisplayed()
+            for (label in listOf("Undo", "Redo", "Open Chapter In...", "Edit Verse Markers", "Import", "Restart Chapter")) {
+                onNodeWithContentDescription(label).assertIsDisplayed()
+            }
+            onNodeWithText("Play All").assertIsDisplayed()
+            // Record on the row to record and, disabled, on the two after it.
+            onAllNodesWithText("Record").assertCountEquals(3)
+            onAllNodesWithText("Re-Record").assertCountEquals(1)
             onNodeWithText("Narrating").assertDoesNotExist()
             snapshot("narration-desktop")
         }
@@ -188,36 +191,45 @@ class OratureNarrationLayoutTest {
             onAllNodesWithText("Re-Record").assertCountEquals(2)
             onAllNodesWithText("Re-Record")[1].performClick()
             assertEquals(listOf(1), recorded)
-            // The transport row still records the verse waiting to be recorded.
-            onNodeWithText("Record: Verse 1").assertIsDisplayed()
-            snapshot("narration-desktop-rerecord")
         }
 
     @Test
-    fun `while recording on a desktop window the buttons say Pause Recording and which verse is next`() =
+    fun `while recording on a desktop window the row has Pause and Next`() =
         runDesktopComposeUiTest(width = 1000, height = 800) {
             show(verses(RECORD_AGAIN, RECORD_AGAIN, RECORD_ACTIVE, RECORD_DISABLED))
-            onNodeWithText("Pause Recording").assertIsDisplayed()
-            onNodeWithText("Next: Verse 2").assertIsDisplayed()
-            // No room for the header buttons at this width: they are in the menu.
-            onNodeWithText("Edit Verse Markers").assertDoesNotExist()
+            onNodeWithText("Pause").assertIsDisplayed()
+            onNodeWithText("Next").assertIsDisplayed()
             snapshot("narration-desktop-recording")
         }
 
     @Test
-    fun `the microphone row reads the level and the time`() =
-        runDesktopComposeUiTest(width = 1600, height = 120) {
-            mainClock.autoAdvance = false
+    fun `scrolled away from the verse being recorded, Resume brings it back`() =
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            val many = (0 until 30).map { i ->
+                OratureVerseItem(
+                    index = i, label = "${i + 1}", text = "Verse text ${i + 1}", isTitle = false,
+                    state = when { i < 25 -> RECORD_AGAIN; i == 25 -> RECORD_ACTIVE; else -> RECORD_DISABLED },
+                    isPlayEnabled = i < 25, isEditEnabled = false, isRecordAgainEnabled = true
+                )
+            }
             setContent {
                 MaterialTheme(typography = oratureTypography()) {
-                    OratureMicrophoneLevel(volumeProvider = { 0.3f }, positionProvider = { 44_100 * 163 + 7_497 }, sampleRate = 44_100)
+                    OratureNarrationContent(
+                        uiState = state(many), editorConfiguredForChapter = false, markerConfigured = false,
+                        canEditExternally = false, actions = NarrationActions(), verseActions = TeleprompterActions(),
+                        workspace = { modifier -> Box(modifier.background(OratureColors.CardInset)) }
+                    )
                 }
             }
-            mainClock.advanceTimeByFrame()
-            mainClock.advanceTimeByFrame()
-            onNodeWithText("Microphone Level").assertIsDisplayed()
-            onNodeWithText("Good").assertIsDisplayed()
-            snapshot("narration-microphone")
+            waitForIdle()
+            onNodeWithText("Current: Verse 26").assertDoesNotExist()
+            onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+            onNodeWithText("Current: Verse 26").assertIsDisplayed()
+            snapshot("narration-desktop-scrolled")
+            onNodeWithText("Resume").performClick()
+            waitForIdle()
+            onNodeWithText("Current: Verse 26").assertDoesNotExist()
+            onNodeWithText("Verse text 26", substring = true).assertIsDisplayed()
         }
 
     @Test

@@ -523,16 +523,7 @@
     <string name="booksStarted">Books started</string>
     <string name="searchBooks">Search books</string>
     <string name="clear">Clear</string>
-    <string name="microphoneLevel">Microphone Level</string>
-    <string name="micGood">Good</string>
-    <string name="micQuiet">Quiet</string>
-    <string name="micLoud">Loud</string>
-    <string name="currentlyRecording">Currently Recording</string>
-    <string name="currentlyPlaying">Currently Playing</string>
     <string name="actionWithTarget">%1$s: %2$s</string>
-    <string name="timeMinutes">m</string>
-    <string name="timeSeconds">s</string>
-    <string name="timeMillis">ms</string>
     <string name="chooseLanguage">Choose a Language</string>
     <string name="bookName">Book Name</string>
     <string name="labelWithCount">%1$s (%2$d)</string>

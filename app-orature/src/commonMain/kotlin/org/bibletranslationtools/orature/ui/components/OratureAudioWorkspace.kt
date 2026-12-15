@@ -129,8 +129,6 @@ fun OratureAudioWorkspace(
     onEditVerse: (verseIndex: Int) -> Unit = {},
     onImportVerse: (verseIndex: Int) -> Unit = {},
     background: Color = OratureColors.WaveformBackground,
-    /** The input level at the end edge; the desktop layout shows it in its microphone row instead. */
-    showVolumeBar: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     var frameTick by remember { mutableLongStateOf(0L) }
@@ -176,7 +174,7 @@ fun OratureAudioWorkspace(
                 background = background,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
-            if (showVolumeBar) VolumeBar(volumeProvider = volumeProvider, frameClock = frameClock)
+            VolumeBar(volumeProvider = volumeProvider, frameClock = frameClock)
         }
         OratureWaveformScrollbar(
             positionProvider = positionProvider,
