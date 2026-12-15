@@ -29,6 +29,7 @@ import org.bibletranslationtools.otter.common.domain.narration.teleprompter.Tele
 import org.bibletranslationtools.otter.common.domain.narration.teleprompter.TeleprompterItemState.RECORDING_PAUSED
 import org.bibletranslationtools.otter.common.domain.narration.teleprompter.TeleprompterItemState.RECORD_ACTIVE
 import org.bibletranslationtools.otter.common.domain.narration.teleprompter.TeleprompterItemState.RECORD_AGAIN
+import org.bibletranslationtools.otter.common.domain.narration.teleprompter.TeleprompterItemState.RECORD_AGAIN_PAUSED
 import org.bibletranslationtools.otter.common.domain.narration.teleprompter.TeleprompterItemState.RECORD_DISABLED
 import java.util.Locale
 import kotlin.test.AfterTest
@@ -134,6 +135,19 @@ class OratureNarrationLayoutTest {
             assertEquals(listOf(0), recorded)
             // Re-Record lets the picked row go: the bar is back on the row waiting to be recorded.
             onNodeWithText("Record").assertIsDisplayed()
+        }
+
+    @Test
+    fun `with a recording paused, tapping a recorded row offers its Re-Record, and tapping it again Resume`() =
+        runDesktopComposeUiTest(width = 390, height = 844) {
+            show(verses(RECORD_AGAIN, RECORDING_PAUSED, RECORD_DISABLED, RECORD_DISABLED))
+            onNodeWithText("Resume").assertIsDisplayed()
+            onAllNodesWithText("Genesis")[1].performClick()
+            onNodeWithText("Resume").assertDoesNotExist()
+            onNodeWithText("Re-Record").performClick()
+            assertEquals(listOf(0), recorded)
+            // Re-Record lets the pick go; here the state is fixed, so the paused verse is back.
+            onNodeWithText("Resume").assertIsDisplayed()
         }
 
     @Test
@@ -263,8 +277,13 @@ class OratureNarrationLayoutTest {
         assertEquals(0, actionRow(idle, selectedIndex = 0)?.index)
         // A row that has no recording cannot be picked.
         assertEquals(1, actionRow(idle, selectedIndex = 3)?.index)
-        // Recording wins over a pick.
+        // Recording wins over a pick, and so does a paused re-record (nothing else can be re-recorded then).
         assertEquals(1, actionRow(verses(RECORD_AGAIN, RECORD_ACTIVE, RECORD_DISABLED, RECORD_DISABLED), selectedIndex = 0)?.index)
+        assertEquals(1, actionRow(verses(RECORD_AGAIN, RECORD_AGAIN_PAUSED, RECORD_DISABLED, RECORD_DISABLED), selectedIndex = 0)?.index)
+        // A paused first recording gives way to a pick, and comes back without one.
+        val paused = verses(RECORD_AGAIN, RECORDING_PAUSED, RECORD_DISABLED, RECORD_DISABLED)
+        assertEquals(0, actionRow(paused, selectedIndex = 0)?.index)
+        assertEquals(1, actionRow(paused, selectedIndex = null)?.index)
         // A finished chapter with nothing picked has no bar.
         assertNull(actionRow(verses(RECORD_AGAIN, RECORD_AGAIN, RECORD_AGAIN, RECORD_AGAIN), selectedIndex = null))
     }

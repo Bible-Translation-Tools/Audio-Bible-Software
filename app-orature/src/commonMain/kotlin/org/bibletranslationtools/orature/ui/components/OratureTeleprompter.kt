@@ -121,7 +121,8 @@ private val RECORDED_STATES = setOf(
 
 /**
  * The row the action bar acts on: the one being recorded or next to record, otherwise the recorded
- * row the narrator tapped ([selectedIndex]), otherwise none.
+ * row the narrator tapped ([selectedIndex]), otherwise none. A paused first recording gives way to a
+ * tapped row: re-recording another verse then finishes the paused one first.
  */
 internal fun actionRow(verses: List<OratureVerseItem>, selectedIndex: Int?): OratureVerseItem? {
     val recording = verses.firstOrNull {
@@ -129,6 +130,7 @@ internal fun actionRow(verses: List<OratureVerseItem>, selectedIndex: Int?): Ora
             it.state != TeleprompterItemState.RECORD
     }
     val picked = verses.firstOrNull { it.index == selectedIndex && it.state in RECORDED_STATES }
+    if (recording?.state == TeleprompterItemState.RECORDING_PAUSED && picked != null) return picked
     return recording ?: picked ?: verses.firstOrNull { it.state in ACTIVE_ITEM_STATES }
 }
 
