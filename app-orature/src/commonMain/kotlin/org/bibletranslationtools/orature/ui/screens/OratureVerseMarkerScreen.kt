@@ -132,10 +132,6 @@ fun OratureVerseMarkerScreen(
     // System back leaves like the header's back arrow does, so the editor is closed properly.
     PlatformBackHandler(enabled = true) { viewModel.cancel(onClose) }
 
-    // Redraws the scrollbar thumb each frame, as the playhead moves.
-    var frameTick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) withFrameNanos { frameTick = it } }
-
     // The marker whose sheet is open, or null.
     var sheetMarkerId by remember { mutableStateOf<Int?>(null) }
     uiState.markers.firstOrNull { it.verseIndex == sheetMarkerId }?.let { marker ->
@@ -160,6 +156,9 @@ fun OratureVerseMarkerScreen(
             onNext = viewModel::seekNext
         ),
         waveform = { modifier ->
+            // Redraws the scrollbar thumb each frame, as the playhead moves; only while it shows.
+            var frameTick by remember { mutableLongStateOf(0L) }
+            LaunchedEffect(Unit) { while (true) withFrameNanos { frameTick = it } }
             Column(modifier = modifier) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     OratureSourceWaveform(
