@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -35,6 +36,8 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import androidx.compose.ui.unit.dp
 
 /**
  * The narration page at phone, desktop and short-window sizes, and which verse the record bar acts
@@ -229,7 +232,9 @@ class OratureNarrationLayoutTest {
             onNodeWithText("Resume").performClick()
             waitForIdle()
             onNodeWithText("Current: Verse 26").assertDoesNotExist()
-            onNodeWithText("Verse text 26", substring = true).assertIsDisplayed()
+            // At the top of the list, not just peeking in at the bottom of the 800dp window.
+            val row = onNodeWithText("Verse text 26", substring = true).assertIsDisplayed().getBoundsInRoot()
+            assertTrue(row.top < 600.dp, "verse 26 stopped at ${row.top}")
         }
 
     @Test

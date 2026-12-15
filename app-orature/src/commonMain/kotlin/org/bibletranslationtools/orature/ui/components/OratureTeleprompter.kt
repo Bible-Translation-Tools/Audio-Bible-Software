@@ -197,8 +197,9 @@ fun OratureTeleprompter(
             active != null && visible.isNotEmpty() && visible.none { it.key == active.index }
         }
     }
+    // Outside the if: the bar goes once the verse comes into view, and the scroll must outlive it.
+    val scope = rememberCoroutineScope()
     if (desktop && active != null && scrolledAway) {
-        val scope = rememberCoroutineScope()
         CurrentVerseBar(active) { scope.launch { listState.animateScrollToItem(activeIndex + headerItems) } }
     }
     LazyColumn(
