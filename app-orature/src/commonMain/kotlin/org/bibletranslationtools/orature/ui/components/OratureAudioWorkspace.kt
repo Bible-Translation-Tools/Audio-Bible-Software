@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -45,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -282,6 +280,9 @@ private fun WaveformArea(
         } else Modifier
 
         Canvas(modifier = Modifier.fillMaxSize().then(scrubModifier)) {
+            // Redraw every display frame, in both modes: which mode applies is not snapshot state,
+            // so nothing else would repaint when the view switches between them.
+            frameClock()
             val midY = size.height / 2f
             val scale = size.height / 2f / PCM_MAX
             val tl = timelineProvider()
@@ -305,8 +306,7 @@ private fun WaveformArea(
                 }
             } else {
                 // RECORDING (or cache not ready): the live AudioScene composite, pixel-driven so a
-                // low-res buffer never leaves gaps. @Suppress reads frameTick to redraw each frame.
-                @Suppress("UNUSED_EXPRESSION") frameTick
+                // low-res buffer never leaves gaps.
                 val buffer = waveformProvider()
                 val columns = buffer.size / 2
                 if (columns > 0) {
@@ -516,14 +516,14 @@ private fun VerseMarker(
  * blue → teal → green → yellow → red (clipping) as it gets louder, on a dark navy strip.
  */
 @Composable
-private fun VolumeBar(volumeProvider: () -> Float, frameTick: Long) {
+private fun VolumeBar(volumeProvider: () -> Float, frameClock: () -> Long) {
     Canvas(
         modifier = Modifier
             .width(VOLUME_BAR_WIDTH_DP.dp)
             .fillMaxHeight()
             .background(VolumeBarBg)
     ) {
-        @Suppress("UNUSED_EXPRESSION") frameTick
+        frameClock() // redraw each display frame; the level is not snapshot state
         val level = volumeProvider().coerceIn(0f, 1f)
         if (level <= 0f) return@Canvas
         val half = size.height / 2f
