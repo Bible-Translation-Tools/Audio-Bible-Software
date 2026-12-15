@@ -21,6 +21,7 @@ import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** The project wizard: where the search field goes at each width, the types and the language table. */
@@ -40,7 +41,7 @@ class OratureWizardLayoutTest {
         Language("aa", "Afaraf", "Afar", "ltr", false, "Africa")
     )
 
-    private fun DesktopComposeUiTest.showStep(step: WizardStep) {
+    private fun DesktopComposeUiTest.showStep(step: WizardStep, languages: List<Language> = this@OratureWizardLayoutTest.languages) {
         setContent {
             MaterialTheme(typography = oratureTypography()) {
                 OratureProjectWizardSection(
@@ -93,6 +94,23 @@ class OratureWizardLayoutTest {
             onNodeWithText("Gateway").assertIsDisplayed()
             onNodeWithText("Afaraf").assertIsDisplayed()
             snapshot("wizard-desktop-languages")
+        }
+
+    @Test
+    fun `the Language header sorts up, then down, then back to the search order`() =
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            // The wizard lists languages by code; by name the Arabic script sorts after the Latin.
+            val arabic = Language("ar", "العربية", "Arabic", "rtl", true, "Asia")
+            showStep(WizardStep.SELECT_SOURCE_LANGUAGE, languages + arabic)
+            val byCode = listOf("Afaraf", "العربية", "English", "Français")
+            fun order() = byCode.sortedBy { onAllNodesWithText(it)[0].fetchSemanticsNode().boundsInRoot.top }
+            assertEquals(byCode, order())
+            onNodeWithText("Language").performClick()
+            assertEquals(listOf("Afaraf", "English", "Français", "العربية"), order())
+            onNodeWithText("Language").performClick()
+            assertEquals(listOf("العربية", "Français", "English", "Afaraf"), order())
+            onNodeWithText("Language").performClick()
+            assertEquals(byCode, order())
         }
 
     @Test

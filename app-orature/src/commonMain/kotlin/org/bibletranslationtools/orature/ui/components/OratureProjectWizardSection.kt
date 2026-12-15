@@ -295,7 +295,7 @@ private fun LanguageTable(languages: List<Language>, onLanguageSelected: (Langua
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             stickyHeader {
                 Row(modifier = Modifier.fillMaxWidth().background(OratureColors.Background)) {
-                    fun up(column: LanguageColumn) = sortColumn == column && ascending
+                    fun up(column: LanguageColumn) = ascending.takeIf { sortColumn == column }
                     OratureTableHeaderCell(stringResource(Res.string.language), Modifier.weight(1f), arrowUp = up(LanguageColumn.NAME)) { sortBy(LanguageColumn.NAME) }
                     if (showAnglicized) {
                         OratureTableHeaderCell(stringResource(Res.string.anglicized), Modifier.weight(1f), arrowUp = up(LanguageColumn.ANGLICIZED)) {

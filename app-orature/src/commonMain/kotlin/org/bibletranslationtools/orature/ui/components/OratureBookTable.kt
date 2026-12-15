@@ -168,8 +168,7 @@ private fun HeaderRow(
     anthology: Anthology?,
     onAnthologyChange: (Anthology?) -> Unit
 ) {
-    // An arrow up only on the column sorted ascending; the rest show an arrow down.
-    fun up(column: BookSortColumn) = sortColumn == column && ascending
+    fun up(column: BookSortColumn) = ascending.takeIf { sortColumn == column }
     Row(modifier = Modifier.fillMaxWidth().background(OratureColors.Background)) {
         OratureTableHeaderCell(stringResource(Res.string.bookName), Modifier.weight(1f), Icons.Outlined.Book, up(BookSortColumn.NAME)) {
             onSort(BookSortColumn.NAME)
@@ -204,13 +203,16 @@ private fun HeaderRow(
     }
 }
 
-/** A column header of the desktop tables: label and sort arrow, optional icon first. */
+/**
+ * A column header of the desktop tables: label and sort arrow, optional icon first. [arrowUp] is
+ * null for a column the rows aren't sorted by: its arrow stays grey, only saying the column sorts.
+ */
 @Composable
 internal fun OratureTableHeaderCell(
     label: String,
     modifier: Modifier,
     icon: ImageVector? = null,
-    arrowUp: Boolean = false,
+    arrowUp: Boolean? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -226,9 +228,9 @@ internal fun OratureTableHeaderCell(
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
         Icon(
-            if (arrowUp) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
+            if (arrowUp == true) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
             contentDescription = null,
-            tint = OratureColors.RegularText80
+            tint = if (arrowUp == null) OratureColors.TextTertiary else OratureColors.Primary
         )
     }
 }
