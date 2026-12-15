@@ -177,7 +177,7 @@ private fun WizardHeader(
     searchQuery: String? = null,
     onSearchQueryChange: ((String) -> Unit)? = null
 ) {
-    val compact = isMobileLayout()
+    val wide = isWideLayout()
     val search: @Composable (Modifier) -> Unit = { fieldModifier ->
         if (searchQuery != null && onSearchQueryChange != null) {
             OratureSearchField(searchQuery, onSearchQueryChange, stringResource(Res.string.search), fieldModifier)
@@ -194,9 +194,9 @@ private fun WizardHeader(
                 color = OratureColors.RegularText,
                 modifier = Modifier.weight(1f)
             )
-            if (!compact) search(Modifier.width(searchWidth))
+            if (wide) search(Modifier.width(searchWidth))
         }
-        if (compact) search(Modifier.fillMaxWidth())
+        if (!wide) search(Modifier.fillMaxWidth())
     }
 }
 
@@ -218,7 +218,7 @@ private fun ProjectTypes(onModeSelected: (ProjectMode) -> Unit) {
         Triple(ProjectMode.NARRATION, Res.string.narration, Res.string.narrationDesc),
         Triple(ProjectMode.DIALECT, Res.string.dialect, Res.string.dialectDesc)
     )
-    val compact = isMobileLayout()
+    val wide = isWideLayout()
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         types.forEachIndexed { index, (mode, title, description) ->
             if (index > 0) HorizontalDivider(color = OratureColors.CardBorder, modifier = Modifier.padding(horizontal = 16.dp))
@@ -227,7 +227,7 @@ private fun ProjectTypes(onModeSelected: (ProjectMode) -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = { onModeSelected(mode) })
-                    .padding(horizontal = 16.dp, vertical = if (compact) 16.dp else 48.dp),
+                    .padding(horizontal = 16.dp, vertical = if (wide) 48.dp else 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -242,7 +242,7 @@ private fun ProjectTypes(onModeSelected: (ProjectMode) -> Unit) {
                     Text(stringResource(title), fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = OratureColors.Primary)
                     Text(stringResource(description), fontSize = 16.sp, lineHeight = 24.sp, color = OratureColors.RegularText80)
                 }
-                if (!compact) {
+                if (wide) {
                     NarrationButton(select, Icons.AutoMirrored.Rounded.ArrowForward, NarrationButtonStyle.PRIMARY, { onModeSelected(mode) }, horizontalPadding = 16.dp)
                 }
             }

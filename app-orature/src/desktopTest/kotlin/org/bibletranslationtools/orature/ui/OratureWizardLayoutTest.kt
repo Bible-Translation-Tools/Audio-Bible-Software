@@ -75,7 +75,7 @@ class OratureWizardLayoutTest {
         }
 
     @Test
-    fun `a desktop window lists the project types with Select and the languages with every column`() =
+    fun `a wide window lists the project types with Select and the languages with every column`() =
         runDesktopComposeUiTest(width = 1280, height = 800) {
             var step by mutableStateOf(WizardStep.SELECT_TYPE)
             setContent {

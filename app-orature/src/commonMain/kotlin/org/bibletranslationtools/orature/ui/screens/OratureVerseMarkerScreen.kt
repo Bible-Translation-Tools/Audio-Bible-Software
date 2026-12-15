@@ -96,7 +96,7 @@ import org.bibletranslationtools.orature.ui.components.OratureSheetTitle
 import org.bibletranslationtools.orature.ui.components.OratureTimeBadge
 import org.bibletranslationtools.orature.ui.components.OratureVerticalScrollbar
 import org.bibletranslationtools.orature.ui.components.clockText
-import org.bibletranslationtools.orature.ui.components.isMobileLayout
+import org.bibletranslationtools.orature.ui.components.isWideLayout
 import org.bibletranslationtools.orature.ui.viewmodels.OratureMarkerInfo
 import org.bibletranslationtools.orature.ui.viewmodels.OratureVerseMarkerUiState
 import org.bibletranslationtools.orature.ui.viewmodels.OratureVerseMarkerViewModel
@@ -176,8 +176,8 @@ fun OratureVerseMarkerScreen(
                         onMarkerClick = { sheetMarkerId = it }
                     )
                     // How many markers are placed, and where the playhead is in the take; the
-                    // desktop layout leaves both out.
-                    if (isMobileLayout()) {
+                    // wide layout leaves both out.
+                    if (!isWideLayout()) {
                         Row(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
@@ -218,7 +218,7 @@ fun OratureVerseMarkerScreen(
  * outlined; the take as a [waveform] with its markers; then previous / play / next, Add Verse and
  * Continue.
  *
- * The mobile layout (under 840dp) stacks these. The desktop layout has "Edit Verse Markers: 1 John"
+ * The narrow layout (under 840dp) stacks these. The wide layout has "Edit Verse Markers: 1 John"
  * with back, undo and redo; the verses beside the waveform — placed ones dark, ones still to place
  * grey, the one at the playhead in brand; then Add Verse and Continue in the middle, previous /
  * play / next at the end.
@@ -229,10 +229,10 @@ fun OratureVerseMarkerContent(
     actions: VerseMarkerActions,
     waveform: @Composable (Modifier) -> Unit
 ) {
-    val wide = !isMobileLayout()
+    val wide = isWideLayout()
 
     Column(modifier = Modifier.fillMaxSize().background(OratureColors.Background)) {
-        if (wide) DesktopHeader(uiState, actions) else Row(
+        if (wide) WideHeader(uiState, actions) else Row(
             modifier = Modifier.fillMaxWidth().background(OratureColors.Foreground).padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -278,7 +278,7 @@ fun OratureVerseMarkerContent(
                 Text(uiState.error, color = MaterialTheme.colorScheme.error)
             }
             wide -> Row(modifier = Modifier.fillMaxSize()) {
-                DesktopVerses(uiState, Modifier.width(360.dp).fillMaxHeight().background(OratureColors.Foreground))
+                WideVerses(uiState, Modifier.width(360.dp).fillMaxHeight().background(OratureColors.Foreground))
                 VerticalDivider(color = OratureColors.CardBorder)
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     waveform(Modifier.weight(1f).fillMaxWidth())
@@ -316,7 +316,7 @@ fun OratureVerseMarkerContent(
 
 /** Back, "Edit Verse Markers: 1 John", undo and redo. */
 @Composable
-private fun DesktopHeader(uiState: OratureVerseMarkerUiState, actions: VerseMarkerActions) {
+private fun WideHeader(uiState: OratureVerseMarkerUiState, actions: VerseMarkerActions) {
     Row(
         modifier = Modifier.fillMaxWidth().background(OratureColors.Foreground).padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -336,11 +336,11 @@ private fun DesktopHeader(uiState: OratureVerseMarkerUiState, actions: VerseMark
 }
 
 /**
- * The desktop verse column: verses in 20sp, dark
+ * The wide layout's verse column: verses in 20sp, dark
  * once their marker is placed, grey until then, in brand at the playhead, which they follow.
  */
 @Composable
-private fun DesktopVerses(uiState: OratureVerseMarkerUiState, modifier: Modifier) {
+private fun WideVerses(uiState: OratureVerseMarkerUiState, modifier: Modifier) {
     val listState = rememberLazyListState()
     LaunchedEffect(uiState.highlightedIndex) {
         val target = uiState.sourceText.indexOfFirst { it.index == uiState.highlightedIndex }

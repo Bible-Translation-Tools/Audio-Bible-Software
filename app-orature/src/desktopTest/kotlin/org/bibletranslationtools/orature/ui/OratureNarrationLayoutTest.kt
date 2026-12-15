@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
 import androidx.compose.ui.unit.dp
 
 /**
- * The narration page at phone, desktop and short-window sizes, and which verse the record bar acts
+ * The narration page at phone, wide and short-window sizes, and which verse the record bar acts
  * on. The waveform is a stand-in box: the real one reads the ViewModel every frame.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -187,7 +187,7 @@ class OratureNarrationLayoutTest {
         }
 
     @Test
-    fun `a desktop window has the chapter's buttons in the header and the record buttons on each row`() =
+    fun `a wide window has the chapter's buttons in the header and the record buttons on each row`() =
         runDesktopComposeUiTest(width = 1600, height = 900) {
             show(verses(RECORD_AGAIN, RECORD, RECORD_DISABLED, RECORD_DISABLED))
             for (label in listOf("Undo", "Redo", "Open Chapter In...", "Edit Verse Markers", "Import", "Restart Chapter")) {
@@ -202,7 +202,7 @@ class OratureNarrationLayoutTest {
         }
 
     @Test
-    fun `on a desktop window every recorded verse has its own Re-Record`() =
+    fun `on a wide window every recorded verse has its own Re-Record`() =
         runDesktopComposeUiTest(width = 1600, height = 900) {
             show(verses(RECORD_AGAIN, RECORD_AGAIN, RECORD, RECORD_DISABLED))
             onAllNodesWithText("Re-Record").assertCountEquals(2)
@@ -211,7 +211,7 @@ class OratureNarrationLayoutTest {
         }
 
     @Test
-    fun `while recording on a desktop window the row has Pause and Next`() =
+    fun `while recording on a wide window the row has Pause and Next`() =
         runDesktopComposeUiTest(width = 1000, height = 800) {
             show(verses(RECORD_AGAIN, RECORD_AGAIN, RECORD_ACTIVE, RECORD_DISABLED))
             onNodeWithText("Pause").assertIsDisplayed()

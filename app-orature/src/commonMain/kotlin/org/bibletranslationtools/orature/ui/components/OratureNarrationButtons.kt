@@ -42,7 +42,7 @@ fun NarrationButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     active: Boolean = false,
-    /** 8dp on the record bar; the desktop dialogs and toasts give their buttons 16dp. */
+    /** 8dp on the record bar; the dialogs and toasts give their buttons 16dp. */
     horizontalPadding: Dp = 8.dp
 ) {
     val content: @Composable () -> Unit = {

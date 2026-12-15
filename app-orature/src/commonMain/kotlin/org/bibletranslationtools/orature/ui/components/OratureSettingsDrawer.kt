@@ -144,7 +144,7 @@ fun OratureSettingsDrawer(
             modifier = Modifier
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
-                .padding(if (isMobileLayout()) 16.dp else 40.dp),
+                .padding(if (isWideLayout()) 40.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(30.dp)
         ) {
             // ── Header ──────────────────────────────────────────────────────

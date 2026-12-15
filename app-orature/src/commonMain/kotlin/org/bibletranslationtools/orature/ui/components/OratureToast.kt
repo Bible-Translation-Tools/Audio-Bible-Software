@@ -127,7 +127,7 @@ fun OratureToast(data: SnackbarData) {
             }
         }
         // A phone has no room for the message beside the buttons: they go under it.
-        if (isMobileLayout()) {
+        if (!isWideLayout()) {
             Column(modifier = Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 message(Modifier)
                 buttons(Modifier.align(Alignment.End))

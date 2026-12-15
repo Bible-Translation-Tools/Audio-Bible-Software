@@ -46,11 +46,12 @@ import org.bibletranslationtools.orature.ui.OratureColors
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * True in a window under 840dp wide (phone, small tablet in portrait): the mobile layout — one
- * pane, bottom bar, bottom sheets. Wider windows get the desktop layout.
+ * True in a window at least 840dp wide (large tablet, desktop window): the wide layout — panes side
+ * by side, rail, dialogs and menus. Narrower windows (phone, small tablet in portrait, a phone in
+ * landscape) get the narrow layout — one pane, bottom bar, bottom sheets.
  */
 @Composable
-fun isMobileLayout(): Boolean = !currentWindowAdaptiveInfo().windowSizeClass
+fun isWideLayout(): Boolean = currentWindowAdaptiveInfo().windowSizeClass
     .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
 
 /**
@@ -72,7 +73,7 @@ fun OratureDialogHeader(title: String, onClose: () -> Unit, closeEnabled: Boolea
 }
 
 /**
- * The desktop layout's menu under a "⋮" button: 320dp wide, rounded, with the same rows a sheet
+ * The wide layout's menu under a "⋮" button: 320dp wide, rounded, with the same rows a sheet
  * has ([OratureSheetAction]). Put it in a Box with its button so it opens under it.
  */
 @Composable
@@ -89,13 +90,13 @@ fun OratureMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable C
 }
 
 /**
- * A short list of details or actions over the current screen: a bottom sheet in the mobile
- * layout, a centered dialog in the desktop one. Same [content] in both.
+ * A short list of details or actions over the current screen: a bottom sheet in the narrow
+ * layout, a centered dialog in the wide one. Same [content] in both.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OratureSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    if (isMobileLayout()) {
+    if (!isWideLayout()) {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             // Open at full height: a half-open sheet would hide the last actions.

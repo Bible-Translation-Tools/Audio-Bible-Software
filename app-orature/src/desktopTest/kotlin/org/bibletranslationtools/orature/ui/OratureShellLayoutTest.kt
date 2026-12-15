@@ -39,7 +39,7 @@ class OratureShellLayoutTest {
         }
 
     @Test
-    fun `the mobile layout has no navigation off Home`() =
+    fun `the narrow layout has no navigation off Home`() =
         runDesktopComposeUiTest(width = 700, height = 1000) {
             showShell(isHome = false)
             onNodeWithText("Projects").assertDoesNotExist()
@@ -47,7 +47,7 @@ class OratureShellLayoutTest {
         }
 
     @Test
-    fun `a desktop window gets the rail with Home, Resources, Settings and Info`() =
+    fun `a wide window gets the rail with Home, Resources, Settings and Info`() =
         runDesktopComposeUiTest(width = 1280, height = 800) {
             showShell(isHome = false)
             listOf("Home", "Resources", "Settings", "Info").forEach { onNodeWithText(it).assertIsDisplayed() }

@@ -52,7 +52,7 @@ import org.bibletranslationtools.orature.resources.settings
 import org.bibletranslationtools.orature.ui.components.OratureInfoDrawer
 import org.bibletranslationtools.orature.ui.components.OratureResourcesDrawer
 import org.bibletranslationtools.orature.ui.components.OratureSettingsDrawer
-import org.bibletranslationtools.orature.ui.components.isMobileLayout
+import org.bibletranslationtools.orature.ui.components.isWideLayout
 import org.bibletranslationtools.orature.ui.navigation.OratureHomeRoute
 import org.bibletranslationtools.orature.ui.navigation.OratureSplashRoute
 import org.bibletranslationtools.shared.ui.platform.PlatformBackHandler
@@ -98,7 +98,7 @@ fun OratureRootShell(
 }
 
 /**
- * The shell's layout. The mobile layout has a bottom bar, on Home only. The desktop layout has a
+ * The shell's layout. The narrow layout has a bottom bar, on Home only. The wide layout has a
  * rail on every screen: Home at the top; Resources, Settings and Info at the bottom. Resources
  * opens the Resources drawer (installed source texts and audio) in both layouts.
  *
@@ -114,9 +114,9 @@ internal fun OratureShellLayout(
     content: @Composable () -> Unit
 ) {
     var openDrawer by remember { mutableStateOf(OpenDrawer.NONE) }
-    val mobile = isMobileLayout()
-    val showRail = !isSplash && !mobile
-    val showBar = !isSplash && mobile && isHome
+    val wide = isWideLayout()
+    val showRail = !isSplash && wide
+    val showBar = !isSplash && !wide && isHome
 
     fun toggle(drawer: OpenDrawer) {
         openDrawer = if (openDrawer == drawer) OpenDrawer.NONE else drawer

@@ -24,7 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * The verse marker editor at phone and desktop sizes. The waveform is a stand-in box: the real one
+ * The verse marker editor at phone and wide-window sizes. The waveform is a stand-in box: the real one
  * reads the ViewModel every frame.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -96,7 +96,7 @@ class OratureVerseMarkerLayoutTest {
         }
 
     @Test
-    fun `a desktop window puts the verses beside the waveform under a one-line title`() =
+    fun `a wide window puts the verses beside the waveform under a one-line title`() =
         runDesktopComposeUiTest(width = 1280, height = 800) {
             show()
             onNodeWithText("Add Verse Markers: Genesis 1").assertIsDisplayed()

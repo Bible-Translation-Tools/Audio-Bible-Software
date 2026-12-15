@@ -171,7 +171,7 @@ fun OratureProjectGroupCard(
 }
 
 /**
- * A project-group card in the desktop layout: "{resourceSlug} {mode}" with an info button, then the
+ * A project-group card in the wide layout: "{resourceSlug} {mode}" with an info button, then the
  * source and target language codes. The selected one has a brand border and spells out Source
  * Language and Target Language instead.
  */
@@ -237,7 +237,7 @@ fun OratureProjectGroupTile(
 private val TileShape = RoundedCornerShape(16.dp)
 
 /**
- * The project the new-project wizard is making, as a selected desktop card: its mode once chosen,
+ * The project the new-project wizard is making, as a selected wide-layout card: its mode once chosen,
  * and each language as it is picked. The language being picked says "Choose a Language"; one not
  * reached yet a dash.
  */

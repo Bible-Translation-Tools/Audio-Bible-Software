@@ -41,7 +41,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The home screen at phone and desktop window sizes: one pane with back, or two side by side.
+ * The home screen at phone and wide window sizes: one pane with back, or two side by side.
  * Each test also writes what it rendered to build/ui-snapshots, to look at.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -150,7 +150,7 @@ class OratureHomeLayoutTest {
         }
 
     @Test
-    fun `a desktop window shows projects and books side by side`() =
+    fun `a wide window shows projects and books side by side`() =
         runDesktopComposeUiTest(width = 1280, height = 800) {
             showHome()
             onNodeWithText("Projects").assertIsDisplayed()
@@ -160,7 +160,7 @@ class OratureHomeLayoutTest {
         }
 
     @Test
-    fun `a desktop window shows the books as a table that sorts and filters`() =
+    fun `a wide window shows the books as a table that sorts and filters`() =
         runDesktopComposeUiTest(width = 1600, height = 900) {
             showHome()
             onNodeWithText("Book Name").assertIsDisplayed()
@@ -181,7 +181,7 @@ class OratureHomeLayoutTest {
         }
 
     @Test
-    fun `on a desktop window the book and project options open as menus`() =
+    fun `on a wide window the book and project options open as menus`() =
         runDesktopComposeUiTest(width = 1280, height = 800) {
             showHome()
             onAllNodesWithContentDescription("Options")[1].performClick()
@@ -198,7 +198,7 @@ class OratureHomeLayoutTest {
         }
 
     @Test
-    fun `on a desktop window the wizard's project shows as a card among the projects`() =
+    fun `on a wide window the wizard's project shows as a card among the projects`() =
         runDesktopComposeUiTest(width = 1280, height = 800) {
             showHome()
             onNodeWithContentDescription("New Project").performClick()
@@ -208,7 +208,7 @@ class OratureHomeLayoutTest {
         }
 
     @Test
-    fun `a desktop window with no project shows how to start`() =
+    fun `a wide window with no project shows how to start`() =
         runDesktopComposeUiTest(width = 1280, height = 800) {
             showHome(groups = emptyList())
             onNodeWithText("Home").assertIsDisplayed()
@@ -230,7 +230,7 @@ class OratureHomeLayoutTest {
             onNodeWithText("Open Book").performClick()
             onNodeWithText("Delete Book").assertDoesNotExist()
 
-            // The project's options sheet imports too, as the desktop menu does.
+            // The project's options sheet imports too, as the wide layout's menu does.
             onAllNodesWithContentDescription("Options")[0].performClick()
             onNodeWithText("Import").assertIsDisplayed()
             onNodeWithText("Modify Contributors").assertIsDisplayed()
@@ -293,7 +293,7 @@ class OratureHomeLayoutTest {
             onNode(hasText("New Testament") and hasAnyAncestor(isPopup())).performClick()
             onNodeWithText("Anthology (1)").assertIsDisplayed()
 
-            // The phone opens on Projects; the books it opens keep the testament chosen on desktop.
+            // The phone opens on Projects; the books it opens keep the testament chosen in the wide layout.
             width = 390
             onNodeWithText("Projects").assertIsDisplayed()
             onNodeWithText("Tagalog").performClick()

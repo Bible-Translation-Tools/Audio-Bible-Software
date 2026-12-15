@@ -88,7 +88,7 @@ import org.bibletranslationtools.orature.ui.components.OratureSheetTitle
 import org.bibletranslationtools.orature.ui.components.OratureTeleprompter
 import org.bibletranslationtools.orature.ui.components.OratureTimeBadge
 import org.bibletranslationtools.orature.ui.components.TeleprompterActions
-import org.bibletranslationtools.orature.ui.components.isMobileLayout
+import org.bibletranslationtools.orature.ui.components.isWideLayout
 import org.bibletranslationtools.orature.ui.viewmodels.OratureNarrationUiState
 import org.bibletranslationtools.orature.ui.viewmodels.OratureNarrationViewModel
 import org.bibletranslationtools.otter.common.domain.narration.teleprompter.NarrationStateType
@@ -230,8 +230,8 @@ fun OratureNarrationScreen(
                     onImportVerse = importVerse,
                     background = OratureColors.CardInset
                 )
-                // The desktop design has no time on the waveform.
-                if (isMobileLayout()) {
+                // The wide layout has no time on the waveform.
+                if (!isWideLayout()) {
                     OratureTimeBadge(
                         positionProvider = viewModel::currentAudioPosition,
                         sampleRate = viewModel.waveformSampleRate(),
@@ -249,7 +249,7 @@ fun OratureNarrationScreen(
  * waveform ([workspace]); the transport row — over the verse list, with the record bar at the
  * bottom.
  *
- * This is the mobile layout (under 840dp); the desktop layout is [DesktopNarration]. In a window
+ * This is the narrow layout (under 840dp); the wide layout is [WideNarration]. In a window
  * too short for both, the waveform and transport scroll with the verses.
  */
 @Composable
@@ -262,7 +262,7 @@ fun OratureNarrationContent(
     verseActions: TeleprompterActions,
     workspace: @Composable (Modifier) -> Unit
 ) {
-    val wide = !isMobileLayout()
+    val wide = isWideLayout()
     val short = !currentWindowAdaptiveInfo().windowSizeClass
         .isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
 
@@ -297,7 +297,7 @@ fun OratureNarrationContent(
     }
 
     if (wide) {
-        DesktopNarration(
+        WideNarration(
             uiState = uiState, short = short,
             canEditExternally = canEditExternally, editorConfiguredForChapter = editorConfiguredForChapter,
             markerConfigured = markerConfigured, actions = actions, verseActions = rowActions,
@@ -449,12 +449,12 @@ private fun importAllowed(state: NarrationStateType?) = state != NarrationStateT
     state != NarrationStateType.PLAYING
 
 /**
- * The narration page in the desktop layout: the book and chapter selector with the chapter's
+ * The narration page in the wide layout: the book and chapter selector with the chapter's
  * actions as icon buttons; the waveform edge to edge; Play All with previous / next; then the
  * verses, each with its own record buttons.
  */
 @Composable
-private fun DesktopNarration(
+private fun WideNarration(
     uiState: OratureNarrationUiState,
     short: Boolean,
     canEditExternally: Boolean,
@@ -502,7 +502,7 @@ private fun DesktopNarration(
             val audio: @Composable (Modifier) -> Unit = { waveformHeight ->
                 Column(modifier = Modifier.fillMaxWidth().background(OratureColors.Foreground)) {
                     workspace(Modifier.fillMaxWidth().then(waveformHeight))
-                    DesktopTransport(uiState.isPlaying, transportEnabled, actions)
+                    WideTransport(uiState.isPlaying, transportEnabled, actions)
                     HorizontalDivider(color = OratureColors.CardBorder)
                 }
             }
@@ -517,7 +517,7 @@ private fun DesktopNarration(
                 canEditExternally = canEditExternally,
                 modifier = Modifier.weight(1f).background(OratureColors.Foreground),
                 header = if (short) ({ audio(Modifier.height(160.dp)) }) else null,
-                desktop = true
+                wide = true
             )
         }
     }
@@ -525,7 +525,7 @@ private fun DesktopNarration(
 
 /** Play All (Pause while playing) with previous / next verse. */
 @Composable
-private fun DesktopTransport(isPlaying: Boolean, enabled: Boolean, actions: NarrationActions) {
+private fun WideTransport(isPlaying: Boolean, enabled: Boolean, actions: NarrationActions) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -131,7 +131,7 @@ fun OratureExportProjectContent(
                     }
                 } else {
                     // ---- Body: the export kinds and the chapter table ----
-                    val compact = isMobileLayout()
+                    val wide = isWideLayout()
                     val kinds: @Composable () -> Unit = {
                         val kindNames = listOf(
                             ExportType.SOURCE_AUDIO to Res.string.sourceAudio,
@@ -140,11 +140,11 @@ fun OratureExportProjectContent(
                             ExportType.PUBLISH to Res.string.publish
                         )
                         for ((type, name) in kindNames) {
-                            ExportTypeCard(stringResource(name), state.selectedType == type, dense = compact) { onSelectType(type) }
+                            ExportTypeCard(stringResource(name), state.selectedType == type, dense = !wide) { onSelectType(type) }
                         }
                     }
                     // Both arrangements give way on a short screen, so the footer stays in reach.
-                    if (compact) {
+                    if (!wide) {
                         // A phone has no room for them side by side: the kinds go above the chapters.
                         Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
                             kinds()

@@ -128,7 +128,7 @@ fun OratureResourcesDrawer(
 
     Surface(modifier = modifier.widthIn(max = 550.dp).fillMaxWidth().fillMaxHeight(), color = MaterialTheme.colorScheme.surface) {
         Column(
-            modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(if (isMobileLayout()) 16.dp else 40.dp),
+            modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(if (isWideLayout()) 40.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

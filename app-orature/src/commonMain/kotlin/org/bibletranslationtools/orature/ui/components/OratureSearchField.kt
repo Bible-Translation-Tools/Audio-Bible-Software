@@ -32,7 +32,7 @@ import org.bibletranslationtools.orature.ui.OratureColors
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The desktop layout's search field: white, bordered, the magnifier in its own cell at the end.
+ * The wide layout's search field: white, bordered, the magnifier in its own cell at the end.
  * While it holds text its border is brand and the end cell clears it.
  */
 @Composable

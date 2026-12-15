@@ -124,7 +124,7 @@ import org.bibletranslationtools.orature.ui.components.OratureToast
 import org.bibletranslationtools.orature.ui.components.OratureWizardProjectTile
 import org.bibletranslationtools.orature.ui.components.ToastKind
 import org.bibletranslationtools.orature.ui.components.filtered
-import org.bibletranslationtools.orature.ui.components.isMobileLayout
+import org.bibletranslationtools.orature.ui.components.isWideLayout
 import org.bibletranslationtools.orature.ui.components.projectModeLabel
 import org.bibletranslationtools.orature.ui.components.sections
 import org.bibletranslationtools.orature.ui.components.showToast
@@ -147,7 +147,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * Orature's home: the Projects list and the selected project's books (or the new-project wizard).
  * A wide window shows them side by side, like HomePage2's borderpane(left = projects, center =
- * BookSection); the mobile layout shows Projects first and opens the books over it.
+ * BookSection); the narrow layout shows Projects first and opens the books over it.
  */
 @Composable
 fun OratureHomeScreen(
@@ -163,7 +163,7 @@ fun OratureHomeScreen(
     var centerMode by remember { mutableStateOf(CenterPaneMode.BOOK_TABLE) }
     // The project-import modal (JVM: ImportProjectDialog), opened from the home import button.
     var showImport by remember { mutableStateOf(false) }
-    val compact = isMobileLayout()
+    val wide = isWideLayout()
 
     // When the wizard finishes creating (or matching) a project, close it, return to the
     // book table, and reselect the created group — mirrors Orature's onNavigateBack
@@ -220,7 +220,7 @@ fun OratureHomeScreen(
     if (showImport) {
         org.bibletranslationtools.orature.ui.components.OratureImportProjectDialog(
             onDismiss = { showImport = false },
-            showDropArea = !compact
+            showDropArea = wide
         )
     }
 }
@@ -294,11 +294,11 @@ fun OratureHomeContent(
         )
     }
 
-    // Projects, then the selected project's books (or the new-project wizard). The mobile layout
-    // shows one at a time with back, through the list-detail scaffold. The desktop layout lays them
+    // Projects, then the selected project's books (or the new-project wizard). The narrow layout
+    // shows one at a time with back, through the list-detail scaffold. The wide layout lays them
     // side by side itself: the scaffold, given two partitions, kept the books pane hidden in the
-    // desktop app, and the desktop Projects pane is a fixed 360dp anyway.
-    val desktop = !isMobileLayout()
+    // desktop app, and the wide layout's Projects pane is a fixed 360dp anyway.
+    val wide = isWideLayout()
     val navigator = rememberListDetailPaneScaffoldNavigator<Any>(
         scaffoldDirective = calculatePaneScaffoldDirective(currentWindowAdaptiveInfo())
             .copy(maxHorizontalPartitions = 1, horizontalPartitionSpacerSize = 0.dp)
@@ -307,12 +307,12 @@ fun OratureHomeContent(
     // Kept here, above the switch between layouts, so rotating or resizing past 840dp keeps the
     // books pane's dialogs, filters and pending toasts, and the scope those toasts run in.
     val sectionState = remember { BookSectionState(scope) }
-    val showDetail = { if (!desktop) scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail) } }
+    val showDetail = { if (!wide) scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail) } }
     // The wizard shares the books' pane: narrowing past 840dp while it is open opens that pane.
-    LaunchedEffect(desktop) {
-        if (!desktop && centerMode == CenterPaneMode.WIZARD) navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
+    LaunchedEffect(wide) {
+        if (!wide && centerMode == CenterPaneMode.WIZARD) navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
     }
-    val backToList = { if (!desktop) scope.launch { navigator.navigateBack() } }
+    val backToList = { if (!wide) scope.launch { navigator.navigateBack() } }
 
     val wizardBack = {
         // Back on the first step cancels the wizard: on a phone, return to Projects.
@@ -322,14 +322,14 @@ fun OratureHomeContent(
     }
     // System back from the books returns to Projects, and from the wizard steps back through it
     // (the scaffold itself does not handle back).
-    PlatformBackHandler(enabled = !desktop && navigator.canNavigateBack()) {
+    PlatformBackHandler(enabled = !wide && navigator.canNavigateBack()) {
         if (centerMode == CenterPaneMode.WIZARD) wizardBack() else backToList()
     }
 
     val projects: @Composable (Modifier) -> Unit = { modifier ->
         OratureProjectsPane(
             uiState = uiState,
-            desktop = desktop,
+            wide = wide,
             wizardState = wizardState.takeIf { centerMode == CenterPaneMode.WIZARD },
             // JVM: creating a project is not offered while the wizard is docked.
             showNewProject = centerMode == CenterPaneMode.BOOK_TABLE,
@@ -355,8 +355,8 @@ fun OratureHomeContent(
             CenterPaneMode.BOOK_TABLE -> OratureBookSection(
                 uiState = uiState,
                 state = sectionState,
-                desktop = desktop,
-                onBack = if (desktop) null else ({ backToList() }),
+                wide = wide,
+                onBack = if (wide) null else ({ backToList() }),
                 onImportClick = onImportClick,
                 onBookSearchQueryChange = onBookSearchQueryChange,
                 onBookClick = onBookClick,
@@ -382,7 +382,7 @@ fun OratureHomeContent(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (desktop) {
+        if (wide) {
             Row(modifier = Modifier.fillMaxSize()) {
                 projects(Modifier.width(360.dp).fillMaxHeight())
                 detail(Modifier.weight(1f).fillMaxHeight())
@@ -407,15 +407,15 @@ fun OratureHomeContent(
 }
 
 /**
- * Projects: the title with Import and New Project, then the project cards. On the desktop layout
- * a white pane beside the books with the desktop cards, and only New Project: Import is in the
+ * Projects: the title with Import and New Project, then the project cards. In the wide layout
+ * a white pane beside the books with the wide cards, and only New Project: Import is in the
  * books header's menu.
  */
 @Composable
 private fun OratureProjectsPane(
     uiState: OratureHomeUiState,
-    desktop: Boolean,
-    // While the wizard is open: the desktop pane shows the project it makes, selected, last.
+    wide: Boolean,
+    // While the wizard is open: the wide layout's pane shows the project it makes, selected, last.
     wizardState: WizardUiState?,
     showNewProject: Boolean,
     onSelectGroup: (OratureProjectGroupKey) -> Unit,
@@ -431,21 +431,21 @@ private fun OratureProjectsPane(
     }
 
     Row(modifier = modifier) {
-    Column(modifier = Modifier.weight(1f).fillMaxHeight().background(if (desktop) OratureColors.Foreground else OratureColors.Background)) {
+    Column(modifier = Modifier.weight(1f).fillMaxHeight().background(if (wide) OratureColors.Foreground else OratureColors.Background)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (desktop) 16.dp else 20.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (wide) 16.dp else 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(Res.string.projects),
-                fontSize = if (desktop) 32.sp else 37.44.sp,
-                lineHeight = if (desktop) 56.sp else 43.sp,
-                fontWeight = if (desktop) FontWeight.Medium else FontWeight.Bold,
+                fontSize = if (wide) 32.sp else 37.44.sp,
+                lineHeight = if (wide) 56.sp else 43.sp,
+                fontWeight = if (wide) FontWeight.Medium else FontWeight.Bold,
                 color = OratureColors.RegularText,
                 modifier = Modifier.weight(1f)
             )
-            if (!desktop) {
+            if (!wide) {
                 OratureIconButton(
                     // Lucide "import": no Material icon matches.
                     icon = painterResource(Res.drawable.ic_import),
@@ -473,14 +473,14 @@ private fun OratureProjectsPane(
                     CircularProgressIndicator()
                 }
             }
-            // The desktop books pane shows it; a phone can't open that pane without a project.
-            uiState.error != null && !desktop -> {
+            // The wide layout's books pane shows it; a phone can't open that pane without a project.
+            uiState.error != null && !wide -> {
                 Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                     Text(text = uiState.error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
             }
-            // On the desktop layout the books pane says how to start, and a wizard shows its card.
-            uiState.isEmptyGroups && wizardState == null -> if (!desktop) {
+            // In the wide layout the books pane says how to start, and a wizard shows its card.
+            uiState.isEmptyGroups && wizardState == null -> if (!wide) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = stringResource(Res.string.createProjectMessageTitle),
@@ -493,12 +493,12 @@ private fun OratureProjectsPane(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (desktop) 16.dp else 24.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 24.dp)
                 ) {
                     // LazyColumn keys must be Bundle-storable on Android, so use a stable String
                     // rather than the OratureProjectGroupKey data class (crashes SaveableStateHolder).
                     items(uiState.projectGroups, key = { it.key.toString() }) { group ->
-                        if (desktop) {
+                        if (wide) {
                             OratureProjectGroupTile(
                                 group = group,
                                 isSelected = group.key == uiState.selectedGroupKey && wizardState == null,
@@ -516,7 +516,7 @@ private fun OratureProjectsPane(
                             )
                         }
                     }
-                    if (desktop && wizardState != null) {
+                    if (wide && wizardState != null) {
                         item(key = "wizard") { OratureWizardProjectTile(wizardState) }
                     }
                 }
@@ -524,20 +524,20 @@ private fun OratureProjectsPane(
         }
     }
     // The pane's border against the books.
-    if (desktop) VerticalDivider(color = OratureColors.CardBorder)
+    if (wide) VerticalDivider(color = OratureColors.CardBorder)
     }
 }
 
 /**
- * The selected project's books. Mobile: a header with the project, search, filter and testament
- * chips over the book list, actions in sheets. Desktop: the project's menu, title and search over
+ * The selected project's books. Narrow: a header with the project, search, filter and testament
+ * chips over the book list, actions in sheets. Wide: the project's menu, title and search over
  * the book table, actions in menus, and an empty state when there is no project.
  */
 @Composable
 private fun OratureBookSection(
     uiState: OratureHomeUiState,
     state: BookSectionState,
-    desktop: Boolean,
+    wide: Boolean,
     // Set when this is the only pane showing: there is then no Projects pane beside it to go to.
     onBack: (() -> Unit)?,
     onImportClick: () -> Unit,
@@ -575,7 +575,7 @@ private fun OratureBookSection(
         scope.launch { snackbarHostState.showToast(bookDeletedMsg, ToastKind.WARNING) }
     }
 
-    // The project's actions, Import first: in its sheet (mobile) or the header's menu (desktop).
+    // The project's actions, Import first: in its sheet (narrow layout) or the header's menu (wide layout).
     @Composable
     fun ProjectActions(close: () -> Unit) {
         OratureSheetAction(painterResource(Res.drawable.ic_import), stringResource(Res.string.`import`), onClick = {
@@ -624,8 +624,8 @@ private fun OratureBookSection(
     }
 
     Box(modifier = modifier.background(OratureColors.Background)) {
-    if (desktop) {
-        DesktopBookSection(
+    if (wide) {
+        WideBookSection(
             uiState = uiState,
             anthology = anthology,
             onAnthologyChange = { anthology = it },
@@ -790,9 +790,9 @@ private fun OratureBookSection(
         )
     }
 
-    // The project options sheet, plus the edition change the project already had. The desktop
+    // The project options sheet, plus the edition change the project already had. The wide
     // layout opens the same actions as a menu under the header's button.
-    if (showMenu && !desktop) {
+    if (showMenu && !wide) {
         OratureSheet(onDismiss = { showMenu = false }) {
             OratureSheetTitle(stringResource(Res.string.options))
             ProjectActions(close = { showMenu = false })
@@ -852,12 +852,12 @@ private fun OratureBookSection(
 }
 
 /**
- * The books on the desktop layout: the project's menu, title and search, then the book table, or
+ * The books in the wide layout: the project's menu, title and search, then the book table, or
  * the empty state when there is no project. The table shares the testament and status filters with
- * the mobile list, so both hide the same books.
+ * the narrow list, so both hide the same books.
  */
 @Composable
-private fun DesktopBookSection(
+private fun WideBookSection(
     uiState: OratureHomeUiState,
     anthology: Anthology?,
     onAnthologyChange: (Anthology?) -> Unit,

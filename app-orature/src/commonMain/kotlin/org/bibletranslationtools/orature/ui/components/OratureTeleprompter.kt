@@ -140,7 +140,7 @@ internal fun actionRow(verses: List<OratureVerseItem>, selectedIndex: Int?): Ora
  * action bar acts on is outlined. [header] scrolls with the rows, for windows too short to keep it
  * on screen.
  *
- * [desktop] draws the rows for the desktop layout, each with its own record buttons and Open In, so
+ * [wide] draws the rows for the wide layout, each with its own record buttons and Open In, so
  * rows aren't picked by tapping there and [selectedIndex] is unused. A bar over the list names the
  * verse being recorded while it is scrolled out of view, with Resume to scroll back to it.
  */
@@ -155,7 +155,7 @@ fun OratureTeleprompter(
     canEditExternally: Boolean = false,
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
-    desktop: Boolean = false
+    wide: Boolean = false
 ) {
     val listState = rememberLazyListState()
     val acting = actionRow(verses, selectedIndex)
@@ -201,19 +201,19 @@ fun OratureTeleprompter(
     }
     // Outside the if: the bar goes once the verse comes into view, and the scroll must outlive it.
     val scope = rememberCoroutineScope()
-    if (desktop && active != null && scrolledAway) {
+    if (wide && active != null && scrolledAway) {
         CurrentVerseBar(active) { scope.launch { listState.animateScrollToItem(activeIndex + headerItems) } }
     }
     LazyColumn(
         state = listState,
         modifier = Modifier.weight(1f).fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (desktop) 0.dp else 4.dp)
+        verticalArrangement = Arrangement.spacedBy(if (wide) 0.dp else 4.dp)
     ) {
         if (header != null) item(key = "header") { header() }
-        if (desktop) {
+        if (wide) {
             items(verses, key = { it.index }) { verse ->
-                DesktopVerseRow(
+                WideVerseRow(
                     verse = verse,
                     verses = verses,
                     highlighted = verse.index == highlightedIndex,
@@ -335,11 +335,11 @@ private fun CurrentVerseBar(verse: OratureVerseItem, onResume: () -> Unit) {
 }
 
 /**
- * A verse row in the desktop layout: play, the verse in large type, the record buttons for its
+ * A verse row in the wide layout: play, the verse in large type, the record buttons for its
  * state, and Open In once it is recorded.
  */
 @Composable
-private fun DesktopVerseRow(
+private fun WideVerseRow(
     verse: OratureVerseItem,
     verses: List<OratureVerseItem>,
     highlighted: Boolean,

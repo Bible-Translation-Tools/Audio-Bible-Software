@@ -206,7 +206,7 @@ private fun HeaderRow(
 }
 
 /**
- * A column header of the desktop tables: label and sort arrow, optional icon first. [arrowUp] is
+ * A column header of the wide layout's tables: label and sort arrow, optional icon first. [arrowUp] is
  * null for a column the rows aren't sorted by: its arrow stays grey, only saying the column sorts.
  */
 @Composable
@@ -285,7 +285,7 @@ private fun BookTableRow(
 @Composable
 private fun OratureTableCell(text: String, width: Dp) = OratureTableCell(text, Modifier.width(width))
 
-/** A plain cell of the desktop tables; [strong] for the row's name. */
+/** A plain cell of the wide layout's tables; [strong] for the row's name. */
 @Composable
 internal fun OratureTableCell(text: String, modifier: Modifier, strong: Boolean = false) {
     Text(

@@ -263,7 +263,7 @@ fun OratureBookSheet(
 }
 
 /**
- * A book's actions, in its sheet (mobile) or its menu (desktop): Open Book, Backup, Export,
+ * A book's actions, in its sheet (narrow layout) or its menu (wide layout): Open Book, Backup, Export,
  * Change Edition where the book has one, Delete Book. Each closes first, then runs.
  */
 @Composable
