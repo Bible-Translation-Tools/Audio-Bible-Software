@@ -57,6 +57,8 @@
 
     <string name="cd_files">దస్త్రాలు</string>
     <string name="cd_record">రికార్డ్ చేయి</string>
+    <string name="cd_pause_recording">రికార్డింగ్‌ను పాజ్ చేయి</string>
+    <string name="cd_resume_recording">రికార్డింగ్‌ను కొనసాగించు</string>
 
     <string name="pm_title">ప్రాజెక్ట్ నిర్వహణ</string>
     <string name="cd_new_project">కొత్త ప్రాజెక్ట్</string>
@@ -204,10 +206,14 @@
     <string name="cd_done_save_markers">పూర్తయింది — గుర్తులను భద్రపరచండి</string>
     <string name="edit_undo">చర్య రద్దు చేయి</string>
     <string name="edit_redo">మళ్లీ చేయి</string>
-    <string name="edit_clear">తుడిచివేయి</string>
-    <string name="edit_in">[ ప్రారంభం</string>
-    <string name="edit_out">ముగింపు ]</string>
+    <string name="edit_clear">ఎంపికను తీసివేయి</string>
+    <string name="edit_in">ప్రారంభాన్ని గుర్తించు</string>
+    <string name="edit_out">ముగింపును గుర్తించు</string>
     <string name="edit_cut">కత్తిరించు</string>
+    <plurals name="playback_markers_remaining">
+        <item quantity="one">%1$d వచన గుర్తు మిగిలి ఉంది</item>
+        <item quantity="other">%1$d వచన గుర్తులు మిగిలి ఉన్నాయి</item>
+    </plurals>
 
     <string name="export_options_title">%1$s ఎగుమతి</string>
     <string name="export_load_chapters_error_title">అధ్యాయాలను లోడ్ చేయలేకపోయింది</string>

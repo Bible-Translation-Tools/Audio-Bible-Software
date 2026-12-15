@@ -52,6 +52,8 @@
     <string name="import_failed">فشل الاستيراد.</string>
     <string name="cd_files">الملفات</string>
     <string name="cd_record">تسجيل</string>
+    <string name="cd_pause_recording">إيقاف التسجيل مؤقتًا</string>
+    <string name="cd_resume_recording">استئناف التسجيل</string>
     <string name="pm_title">إدارة المواضيع</string>
     <string name="cd_new_project">موضوع جديد</string>
     <string name="cd_info">معلومات</string>
@@ -196,10 +198,18 @@
     <string name="cd_done_save_markers">تم — حفظ العلامات</string>
     <string name="edit_undo">تراجع</string>
     <string name="edit_redo">إعادة</string>
-    <string name="edit_clear">مسح</string>
-    <string name="edit_in">[ بداية</string>
-    <string name="edit_out">نهاية ]</string>
+    <string name="edit_clear">إلغاء التحديد</string>
+    <string name="edit_in">تحديد البداية</string>
+    <string name="edit_out">تحديد النهاية</string>
     <string name="edit_cut">قص</string>
+    <plurals name="playback_markers_remaining">
+        <item quantity="zero">%1$d علامة عدد متبقية</item>
+        <item quantity="one">%1$d علامة عدد متبقية</item>
+        <item quantity="two">%1$d علامتا عدد متبقيتان</item>
+        <item quantity="few">%1$d علامات أعداد متبقية</item>
+        <item quantity="many">%1$d علامة عدد متبقية</item>
+        <item quantity="other">%1$d علامة عدد متبقية</item>
+    </plurals>
     <string name="export_options_title">تصدير %1$s</string>
     <string name="export_load_chapters_error_title">تعذّر تحميل الإصحاحات</string>
     <string name="export_type_backup_title">نسخة احتياطية</string>

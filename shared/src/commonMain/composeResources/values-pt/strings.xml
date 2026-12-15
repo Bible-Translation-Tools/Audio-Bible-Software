@@ -52,6 +52,8 @@
     <string name="import_failed">Falha ao importar.</string>
     <string name="cd_files">Arquivos</string>
     <string name="cd_record">Gravar</string>
+    <string name="cd_pause_recording">Pausar gravação</string>
+    <string name="cd_resume_recording">Retomar gravação</string>
     <string name="pm_title">Gerenciamento de Projetos</string>
     <string name="cd_new_project">Novo Projeto</string>
     <string name="cd_info">Informação</string>
@@ -190,12 +192,16 @@
     <string name="cd_exit_verse_marker_mode">Sair do modo de marcadores de versículo</string>
     <string name="cd_place_verse_marker">Posicionar marcador de versículo</string>
     <string name="cd_done_save_markers">Concluído — salvar marcadores</string>
-    <string name="edit_undo">DESFAZER</string>
-    <string name="edit_redo">REFAZER</string>
-    <string name="edit_clear">LIMPAR</string>
-    <string name="edit_in">[ INÍCIO</string>
-    <string name="edit_out">FIM ]</string>
-    <string name="edit_cut">CORTAR</string>
+    <string name="edit_undo">Desfazer</string>
+    <string name="edit_redo">Refazer</string>
+    <string name="edit_clear">Limpar seleção</string>
+    <string name="edit_in">Marcar início</string>
+    <string name="edit_out">Marcar fim</string>
+    <string name="edit_cut">Cortar</string>
+    <plurals name="playback_markers_remaining">
+        <item quantity="one">Falta %1$d marcador de versículo</item>
+        <item quantity="other">Faltam %1$d marcadores de versículo</item>
+    </plurals>
     <string name="export_options_title">Exportar %1$s</string>
     <string name="export_load_chapters_error_title">Não foi possível carregar os capítulos</string>
     <string name="export_type_backup_title">Cópia de Segurança</string>

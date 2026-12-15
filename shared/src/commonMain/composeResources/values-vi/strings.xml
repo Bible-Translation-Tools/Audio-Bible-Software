@@ -57,6 +57,8 @@
 
     <string name="cd_files">Tập tin</string>
     <string name="cd_record">Ghi âm</string>
+    <string name="cd_pause_recording">Tạm dừng ghi âm</string>
+    <string name="cd_resume_recording">Tiếp tục ghi âm</string>
 
     <string name="pm_title">Quản lý Dự án</string>
     <string name="cd_new_project">Tạo Dự án mới</string>
@@ -201,12 +203,15 @@
     <string name="cd_exit_verse_marker_mode">Thoát chế độ đánh số câu</string>
     <string name="cd_place_verse_marker">Đặt dấu số câu</string>
     <string name="cd_done_save_markers">Xong — lưu đánh số câu</string>
-    <string name="edit_undo">HOÀN TÁC</string>
-    <string name="edit_redo">LÀM LẠI</string>
-    <string name="edit_clear">XÓA</string>
-    <string name="edit_in">[ ĐIỂM ĐẦU</string>
-    <string name="edit_out">ĐIỂM CUỐI ]</string>
-    <string name="edit_cut">CẮT</string>
+    <string name="edit_undo">Hoàn tác</string>
+    <string name="edit_redo">Làm lại</string>
+    <string name="edit_clear">Bỏ vùng chọn</string>
+    <string name="edit_in">Đánh dấu điểm đầu</string>
+    <string name="edit_out">Đánh dấu điểm cuối</string>
+    <string name="edit_cut">Cắt</string>
+    <plurals name="playback_markers_remaining">
+        <item quantity="other">Còn %1$d dấu số câu</item>
+    </plurals>
 
     <string name="export_options_title">Xuất %1$s</string>
     <string name="export_load_chapters_error_title">Không thể tải các chương</string>

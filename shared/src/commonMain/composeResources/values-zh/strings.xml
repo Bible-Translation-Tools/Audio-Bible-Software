@@ -52,6 +52,8 @@
     <string name="import_failed">导入失败。</string>
     <string name="cd_files">文件</string>
     <string name="cd_record">录音</string>
+    <string name="cd_pause_recording">暂停录音</string>
+    <string name="cd_resume_recording">继续录音</string>
     <string name="pm_title">项目管理</string>
     <string name="cd_new_project">新项目</string>
     <string name="cd_info">信息</string>
@@ -195,6 +197,9 @@
     <string name="edit_in">标记起点</string>
     <string name="edit_out">标记终点</string>
     <string name="edit_cut">剪切</string>
+    <plurals name="playback_markers_remaining">
+        <item quantity="other">还剩 %1$d 个经节标记</item>
+    </plurals>
     <string name="export_options_title">导出 %1$s</string>
     <string name="export_load_chapters_error_title">无法加载章节</string>
     <string name="export_type_backup_title">备份</string>

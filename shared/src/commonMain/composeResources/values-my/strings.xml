@@ -52,6 +52,8 @@
     <string name="import_failed">တင်သွင်းမှု မအောင်မြင်ပါ။</string>
     <string name="cd_files">ဖိုင်များ</string>
     <string name="cd_record">အသံသွင်းရန်</string>
+    <string name="cd_pause_recording">အသံသွင်းခြင်း ခေတ္တရပ်ရန်</string>
+    <string name="cd_resume_recording">အသံသွင်းခြင်း ဆက်လုပ်ရန်</string>
     <string name="pm_title">စီမံကိန်း စီမံခန့်ခွဲမှု</string>
     <string name="cd_new_project">စီမံကိန်းအသစ်</string>
     <string name="cd_info">အချက်အလက်</string>
@@ -189,12 +191,15 @@
     <string name="cd_exit_verse_marker_mode">ကျမ်းပိုဒ်ငယ် အမှတ်အသား မုဒ်မှ ထွက်ရန်</string>
     <string name="cd_place_verse_marker">ကျမ်းပိုဒ်ငယ် အမှတ်အသား ထားရန်</string>
     <string name="cd_done_save_markers">ပြီးပြီ — အမှတ်အသားများ သိမ်းရန်</string>
-    <string name="edit_undo">နောက်ပြန်</string>
-    <string name="edit_redo">ပြန်လုပ်</string>
+    <string name="edit_undo">နောက်ပြန်ရန်</string>
+    <string name="edit_redo">ပြန်လုပ်ရန်</string>
     <string name="edit_clear">ရွေးချယ်မှု ရှင်းရန်</string>
     <string name="edit_in">စမှတ် သတ်မှတ်ရန်</string>
     <string name="edit_out">ဆုံးမှတ် သတ်မှတ်ရန်</string>
     <string name="edit_cut">ဖြတ်ရန်</string>
+    <plurals name="playback_markers_remaining">
+        <item quantity="other">ကျန်ရှိသော ကျမ်းပိုဒ်ငယ် အမှတ်အသား %1$d ခု</item>
+    </plurals>
     <string name="export_options_title">%1$s တင်ပို့ရန်</string>
     <string name="export_load_chapters_error_title">အခန်းကြီးများကို ဖွင့်၍ မရပါ</string>
     <string name="export_type_backup_title">အရံကူးယူမှု</string>

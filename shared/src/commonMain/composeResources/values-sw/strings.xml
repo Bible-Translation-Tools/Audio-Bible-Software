@@ -57,6 +57,8 @@
 
     <string name="cd_files">Faili</string>
     <string name="cd_record">Rekodi</string>
+    <string name="cd_pause_recording">Sitisha kurekodi</string>
+    <string name="cd_resume_recording">Endelea kurekodi</string>
 
     <string name="pm_title">Usimamizi wa Miradi</string>
     <string name="cd_new_project">Mradi Mpya</string>
@@ -202,12 +204,16 @@
     <string name="cd_exit_verse_marker_mode">Toka kwenye hali ya alama za mistari</string>
     <string name="cd_place_verse_marker">Weka alama ya mstari</string>
     <string name="cd_done_save_markers">Imekamilika — hifadhi alama</string>
-    <string name="edit_undo">TENDUA</string>
-    <string name="edit_redo">RUDIA</string>
-    <string name="edit_clear">FUTA</string>
-    <string name="edit_in">[ MWANZO</string>
-    <string name="edit_out">MWISHO ]</string>
-    <string name="edit_cut">KATA</string>
+    <string name="edit_undo">Tendua</string>
+    <string name="edit_redo">Rudia</string>
+    <string name="edit_clear">Futa uchaguzi</string>
+    <string name="edit_in">Weka mwanzo</string>
+    <string name="edit_out">Weka mwisho</string>
+    <string name="edit_cut">Kata</string>
+    <plurals name="playback_markers_remaining">
+        <item quantity="one">Alama %1$d ya mstari imebaki</item>
+        <item quantity="other">Alama %1$d za mistari zimebaki</item>
+    </plurals>
 
     <string name="export_options_title">Toa nje %1$s</string>
     <string name="export_load_chapters_error_title">Imeshindwa kupakia sura</string>

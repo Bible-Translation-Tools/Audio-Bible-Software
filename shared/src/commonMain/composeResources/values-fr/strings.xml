@@ -52,6 +52,8 @@
     <string name="import_failed">Échec de l\'importation.</string>
     <string name="cd_files">Fichiers</string>
     <string name="cd_record">Enregistrer</string>
+    <string name="cd_pause_recording">Mettre l\'enregistrement en pause</string>
+    <string name="cd_resume_recording">Reprendre l\'enregistrement</string>
     <string name="pm_title">Gestion des projets</string>
     <string name="cd_new_project">Nouveau projet</string>
     <string name="cd_info">Information</string>
@@ -190,12 +192,16 @@
     <string name="cd_exit_verse_marker_mode">Quitter le mode marqueurs de verset</string>
     <string name="cd_place_verse_marker">Placer un marqueur de verset</string>
     <string name="cd_done_save_markers">Terminé — sauvegarder les marqueurs</string>
-    <string name="edit_undo">ANNULER</string>
-    <string name="edit_redo">RÉTABLIR</string>
-    <string name="edit_clear">EFFACER</string>
-    <string name="edit_in">[ DÉBUT</string>
-    <string name="edit_out">FIN ]</string>
-    <string name="edit_cut">COUPER</string>
+    <string name="edit_undo">Annuler</string>
+    <string name="edit_redo">Rétablir</string>
+    <string name="edit_clear">Effacer la sélection</string>
+    <string name="edit_in">Marquer le début</string>
+    <string name="edit_out">Marquer la fin</string>
+    <string name="edit_cut">Couper</string>
+    <plurals name="playback_markers_remaining">
+        <item quantity="one">%1$d marqueur de verset restant</item>
+        <item quantity="other">%1$d marqueurs de verset restants</item>
+    </plurals>
     <string name="export_options_title">Exporter %1$s</string>
     <string name="export_load_chapters_error_title">Impossible de charger les chapitres</string>
     <string name="export_type_backup_title">Sauvegarde</string>

@@ -52,6 +52,8 @@
     <string name="import_failed">Ошибка импорта.</string>
     <string name="cd_files">Файлы</string>
     <string name="cd_record">Запись</string>
+    <string name="cd_pause_recording">Приостановить запись</string>
+    <string name="cd_resume_recording">Возобновить запись</string>
     <string name="pm_title">Управление проектами</string>
     <string name="cd_new_project">Новый проект</string>
     <string name="cd_info">Информация</string>
@@ -192,12 +194,18 @@
     <string name="cd_exit_verse_marker_mode">Выйти из режима маркеров стихов</string>
     <string name="cd_place_verse_marker">Поставить маркер стиха</string>
     <string name="cd_done_save_markers">Готово — сохранить маркеры</string>
-    <string name="edit_undo">ОТМЕНИТЬ</string>
-    <string name="edit_redo">ПОВТОРИТЬ</string>
-    <string name="edit_clear">ОЧИСТИТЬ</string>
-    <string name="edit_in">[ НАЧАЛО</string>
-    <string name="edit_out">КОНЕЦ ]</string>
-    <string name="edit_cut">ВЫРЕЗАТЬ</string>
+    <string name="edit_undo">Отменить</string>
+    <string name="edit_redo">Повторить</string>
+    <string name="edit_clear">Снять выделение</string>
+    <string name="edit_in">Отметить начало</string>
+    <string name="edit_out">Отметить конец</string>
+    <string name="edit_cut">Вырезать</string>
+    <plurals name="playback_markers_remaining">
+        <item quantity="one">Остался %1$d маркер стиха</item>
+        <item quantity="few">Осталось %1$d маркера стихов</item>
+        <item quantity="many">Осталось %1$d маркеров стихов</item>
+        <item quantity="other">Осталось %1$d маркера стихов</item>
+    </plurals>
     <string name="export_options_title">Экспорт: %1$s</string>
     <string name="export_load_chapters_error_title">Не удалось загрузить главы</string>
     <string name="export_type_backup_title">Резервная копия</string>

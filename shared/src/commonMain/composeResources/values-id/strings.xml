@@ -52,6 +52,8 @@
     <string name="import_failed">Impor gagal.</string>
     <string name="cd_files">File</string>
     <string name="cd_record">Rekam</string>
+    <string name="cd_pause_recording">Jeda perekaman</string>
+    <string name="cd_resume_recording">Lanjutkan perekaman</string>
     <string name="pm_title">Manajemen Proyek</string>
     <string name="cd_new_project">Proyek Baru</string>
     <string name="cd_info">Informasi</string>
@@ -189,12 +191,15 @@
     <string name="cd_exit_verse_marker_mode">Keluar dari mode penanda ayat</string>
     <string name="cd_place_verse_marker">Pasang penanda ayat</string>
     <string name="cd_done_save_markers">Selesai — simpan penanda</string>
-    <string name="edit_undo">URUNGKAN</string>
-    <string name="edit_redo">ULANGI</string>
-    <string name="edit_clear">BERSIHKAN</string>
-    <string name="edit_in">[ AWAL</string>
-    <string name="edit_out">AKHIR ]</string>
-    <string name="edit_cut">POTONG</string>
+    <string name="edit_undo">Urungkan</string>
+    <string name="edit_redo">Ulangi</string>
+    <string name="edit_clear">Batalkan pilihan</string>
+    <string name="edit_in">Tandai awal</string>
+    <string name="edit_out">Tandai akhir</string>
+    <string name="edit_cut">Potong</string>
+    <plurals name="playback_markers_remaining">
+        <item quantity="other">%1$d penanda ayat tersisa</item>
+    </plurals>
     <string name="export_options_title">Ekspor %1$s</string>
     <string name="export_load_chapters_error_title">Tidak dapat memuat bab</string>
     <string name="export_type_backup_title">Cadangan</string>
