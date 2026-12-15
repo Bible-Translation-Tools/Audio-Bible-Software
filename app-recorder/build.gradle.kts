@@ -296,6 +296,12 @@ tasks.withType<JavaExec>().configureEach {
     }
 }
 
+// Print assertion messages on the console: TranslationCompletenessTest's message is the list of
+// strings each language still lacks, and translators read it there, not in the HTML report.
+tasks.named<Test>("desktopTest") {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
+
 // ── UI test task ─────────────────────────────────────────────────────────────────────
 // Runs the `desktopUiTest` compilation (see the jvm("desktop") block). Deliberately NOT wired
 // into `check`, so the everyday `desktopTest` loop does not wait on it; CI runs it as its own step.

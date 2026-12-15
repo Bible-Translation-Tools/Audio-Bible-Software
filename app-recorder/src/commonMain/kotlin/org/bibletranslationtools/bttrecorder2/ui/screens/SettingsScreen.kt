@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.screens
 
+import org.bibletranslationtools.bttrecorder2.ui.AppLocale
 import org.bibletranslationtools.shared.resources.err_unknown
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -182,12 +183,13 @@ fun SettingsScreen(
 
             // ── Language ───────────────────────────────────────────────────
             SettingsSection(title = stringResource(Res.string.settings_section_language)) {
-                val current = ui.languageOptions.firstOrNull { it.tag == ui.appLanguageTag }
-                    ?: ui.languageOptions.firstOrNull()
+                // "" stands for System default: the dropdown keys options by a non-null id.
+                val languageOptions = listOf("" to stringResource(Res.string.settings_system_default)) +
+                    AppLocale.supported.map { it.tag to it.endonym }
                 DropdownSetting(
                     label = stringResource(Res.string.settings_app_language),
-                    options = ui.languageOptions.map { (it.tag ?: "") to it.displayName },
-                    selectedId = current?.tag ?: "",
+                    options = languageOptions,
+                    selectedId = ui.appLanguageTag?.takeIf { tag -> AppLocale.supported.any { it.tag == tag } } ?: "",
                     emptyText = "",
                     placeholder = "",
                     onSelect = { id -> viewModel.setAppLanguage(id.ifBlank { null }) }
