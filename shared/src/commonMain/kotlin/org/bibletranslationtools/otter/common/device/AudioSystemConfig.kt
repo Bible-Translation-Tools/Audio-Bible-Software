@@ -1,8 +1,10 @@
 package org.bibletranslationtools.otter.common.device
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import org.bibletranslationtools.shared.logging.logFailure
 
 class AudioSystemConfig(
     private val scope: CoroutineScope,
@@ -27,8 +29,13 @@ class AudioSystemConfig(
         selector.activeInputDevice
             .onEach { device ->
                 if (device != null) {
-                    val source = hardwareProvider.createSource(device)
-                    recorderFactory.updateHardwareSource(source)
+                    try {
+                        recorderFactory.updateHardwareSource(hardwareProvider.createSource(device))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logFailure(this@AudioSystemConfig, "switching the input device to ${device.name}", e)
+                    }
                 }
             }
             .launchIn(scope)

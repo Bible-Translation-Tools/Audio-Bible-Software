@@ -25,15 +25,28 @@ class AudioRecorder(
     private var recordingJob: Job? = null
     private var isPaused = false
 
+    /** Set by [start] and cleared by [pause] and [stop]: true while a caller wants the mic on, even if it failed to open. */
+    @Volatile
+    private var startRequested = false
+
     /** The most recent [releaseAsync], so the next [start] can wait for it. See [releaseAsync]. */
     @Volatile
     private var pendingRelease: Job? = null
 
-    suspend fun setSource(newSource: AudioSource) = mutex.withLock {
-        _source = newSource
+    /**
+     * Releases the current source and records from [newSource] from now on. A recorder that was
+     * started, including one whose device failed to open, starts on the new source; a paused or
+     * stopped one opens it on its next [start].
+     */
+    suspend fun replaceSource(newSource: AudioSource) {
+        val resume = startRequested
+        stop()
+        mutex.withLock { _source = newSource }
+        if (resume) start(currentSpec)
     }
 
     suspend fun start(spec: AudioSpec) {
+        startRequested = true
         // A release scheduled by the screen this one is replacing has to land BEFORE the mic is
         // opened again, or it lands after and closes the line out from under us — the same handover
         // race [stop] documents, one level up. Callers only guarantee the *calls* are ordered (both
@@ -78,6 +91,7 @@ class AudioRecorder(
     }
 
     fun pause() {
+        startRequested = false
         isPaused = true
         recordingJob?.cancel()
         scope.launch {
@@ -99,6 +113,7 @@ class AudioRecorder(
      * No deadlock: the mutex is taken only after the join, so the unwinding loop can still acquire it.
      */
     suspend fun stop() {
+        startRequested = false
         isPaused = false
         val job = recordingJob
         recordingJob = null
