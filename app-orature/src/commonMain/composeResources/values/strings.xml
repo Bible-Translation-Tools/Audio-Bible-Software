@@ -552,4 +552,8 @@
     <string name="atTime">At %1$s</string>
     <string name="deleteMarker">Delete Marker</string>
     <string name="percentRecorded">%1$d% recorded</string>
+    <string name="percentValue">%1$d%</string>
+    <string name="timeOfTotal">%1$s / %2$s</string>
+    <!-- Stands in for a language not chosen yet in the new project's card. -->
+    <string name="notChosenYet">—</string>
 </resources>

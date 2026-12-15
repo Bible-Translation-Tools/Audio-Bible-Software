@@ -16,7 +16,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.bibletranslationtools.orature.resources.Res
+import org.bibletranslationtools.orature.resources.timeOfTotal
 import org.bibletranslationtools.orature.ui.OratureColors
+import org.jetbrains.compose.resources.stringResource
 
 /** Seconds as minutes and seconds: "0:14". */
 internal fun clockText(seconds: Int) = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
@@ -43,7 +46,7 @@ fun OratureTimeBadge(
         }
     }
     Text(
-        text = if (totalFramesProvider == null) clockText(seconds) else "${clockText(seconds)} / ${clockText(total)}",
+        text = if (totalFramesProvider == null) clockText(seconds) else stringResource(Res.string.timeOfTotal, clockText(seconds), clockText(total)),
         fontSize = 14.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.SemiBold,

@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.bibletranslationtools.orature.resources.percentValue
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.`continue`
 import org.bibletranslationtools.orature.resources.actionWithTarget
@@ -425,7 +426,7 @@ private fun SourceTextPanel(uiState: OratureVerseMarkerUiState, modifier: Modifi
             ZoomButton(Icons.Rounded.ZoomIn, stringResource(Res.string.zoomIn), enabled = zoom < ZOOM_STEPS.last()) {
                 zoom = ZOOM_STEPS.first { it > zoom }
             }
-            Text("$zoom%", fontSize = 14.sp, lineHeight = 28.sp, color = OratureColors.RegularText80)
+            Text(stringResource(Res.string.percentValue, zoom), fontSize = 14.sp, lineHeight = 28.sp, color = OratureColors.RegularText80)
             ZoomButton(Icons.Rounded.ZoomOut, stringResource(Res.string.zoomOut), enabled = zoom > ZOOM_STEPS.first()) {
                 zoom = ZOOM_STEPS.last { it < zoom }
             }

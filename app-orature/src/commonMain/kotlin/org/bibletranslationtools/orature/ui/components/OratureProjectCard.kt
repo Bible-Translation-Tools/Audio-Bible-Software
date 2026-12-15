@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.bibletranslationtools.orature.resources.notChosenYet
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.booksStarted
 import org.bibletranslationtools.orature.resources.chooseLanguage
@@ -244,7 +245,8 @@ private val TileShape = RoundedCornerShape(16.dp)
 fun OratureWizardProjectTile(state: WizardUiState, modifier: Modifier = Modifier) {
     val sourceIcon = if (state.mode == ProjectMode.NARRATION) Icons.Outlined.Description else Icons.Filled.Hearing
     val choose = stringResource(Res.string.chooseLanguage)
-    fun name(language: Language?, picking: Boolean) = language?.name ?: if (picking) choose else "—"
+    val notReached = stringResource(Res.string.notChosenYet)
+    fun name(language: Language?, picking: Boolean) = language?.name ?: if (picking) choose else notReached
     Column(
         modifier = modifier
             .fillMaxWidth()
