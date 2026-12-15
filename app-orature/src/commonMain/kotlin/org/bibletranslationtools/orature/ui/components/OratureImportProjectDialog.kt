@@ -57,6 +57,7 @@ import org.bibletranslationtools.orature.resources.choose_file
 import org.bibletranslationtools.orature.resources.close
 import org.bibletranslationtools.orature.resources.`continue`
 import org.bibletranslationtools.orature.resources.converting_file
+import org.bibletranslationtools.orature.resources.percentValue
 import org.bibletranslationtools.orature.resources.loading_content
 import org.bibletranslationtools.orature.resources.copyingSource
 import org.bibletranslationtools.orature.resources.importingSource
@@ -252,7 +253,7 @@ private fun ImportProgressDialog(percent: Double, stepKey: String?) {
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "${percent.roundToInt()}%",
+                        text = stringResource(Res.string.percentValue, percent.roundToInt()),
                         fontSize = 14.sp,
                         color = OratureColors.NoteText
                     )
