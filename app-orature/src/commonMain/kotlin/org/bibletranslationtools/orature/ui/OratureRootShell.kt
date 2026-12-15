@@ -132,9 +132,6 @@ internal fun OratureShellLayout(
         onHome()
     }
 
-    // On a phone an open drawer covers the whole content, so system back must close it.
-    PlatformBackHandler(enabled = openDrawer != OpenDrawer.NONE) { openDrawer = OpenDrawer.NONE }
-
     Row(modifier = Modifier.fillMaxSize()) {
         if (showRail) {
             // Disabled (dimmed, inert) while locked — visible for context, same treatment as the
@@ -185,6 +182,9 @@ internal fun OratureShellLayout(
                 content()
 
                 if (!isSplash && openDrawer != OpenDrawer.NONE) {
+                    // System back closes the drawer, not the screen under it. Registered after
+                    // content()'s handlers, so it is the one back goes to.
+                    PlatformBackHandler(enabled = true) { openDrawer = OpenDrawer.NONE }
                     // Dimming scrim: click outside closes the drawer (JVM: HiddenSidesPane + dim overlay).
                     Box(
                         modifier = Modifier
