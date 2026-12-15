@@ -175,7 +175,6 @@
     <string name="recorder_initializing_audio">Menyiapkan Audio…</string>
     <string name="recorder_stop">Berhenti</string>
     <string name="recorder_saving">Menyimpan…</string>
-    <string name="cd_record_transport">Kontrol perekaman</string>
     <string name="playback_unsaved_title">Perubahan belum disimpan</string>
     <string name="playback_unsaved_message">Ada suntingan yang belum disimpan. Simpan sebagai take baru sebelum keluar?</string>
     <string name="cd_verse_marker_mode">Mode penanda ayat</string>

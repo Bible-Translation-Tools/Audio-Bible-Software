@@ -180,7 +180,6 @@
     <string name="recorder_initializing_audio">جارٍ تهيئة الصوت…</string>
     <string name="recorder_stop">إيقاف</string>
     <string name="recorder_saving">جارٍ الحفظ…</string>
-    <string name="cd_record_transport">عناصر التحكم في التسجيل</string>
     <string name="playback_unsaved_title">تغييرات غير محفوظة</string>
     <string name="playback_unsaved_message">لديك تعديلات لم تُحفظ. هل تريد حفظها كلقطة جديدة قبل المغادرة؟</string>
     <string name="cd_verse_marker_mode">وضع علامات الأعداد</string>

@@ -175,7 +175,6 @@
     <string name="recorder_initializing_audio">正在初始化音频…</string>
     <string name="recorder_stop">停止</string>
     <string name="recorder_saving">正在保存…</string>
-    <string name="cd_record_transport">录音控制</string>
     <string name="playback_unsaved_title">未保存的更改</string>
     <string name="playback_unsaved_message">你有尚未保存的编辑。离开前要将其另存为新的录音段吗？</string>
     <string name="cd_verse_marker_mode">经节标记模式</string>

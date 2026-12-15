@@ -186,7 +186,6 @@
     <string name="recorder_initializing_audio">Đang khởi tạo âm thanh…</string>
     <string name="recorder_stop">Dừng</string>
     <string name="recorder_saving">Đang lưu…</string>
-    <string name="cd_record_transport">Điều khiển ghi âm</string>
 
     <string name="playback_unsaved_title">Chưa lưu thay đổi</string>
     <string name="playback_unsaved_message">Bạn có chỉnh sửa chưa được lưu. Lưu thành bản thu âm mới trước khi thoát?</string>

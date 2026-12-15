@@ -175,7 +175,6 @@
     <string name="recorder_initializing_audio">အသံကို ပြင်ဆင်နေသည်…</string>
     <string name="recorder_stop">ရပ်ရန်</string>
     <string name="recorder_saving">သိမ်းဆည်းနေသည်…</string>
-    <string name="cd_record_transport">အသံသွင်း ထိန်းချုပ်ခလုတ်</string>
     <string name="playback_unsaved_title">မသိမ်းရသေးသော ပြောင်းလဲမှုများ</string>
     <string name="playback_unsaved_message">မသိမ်းရသေးသော ပြင်ဆင်မှုများ ရှိသည်။ မထွက်မီ အသံသွင်းမှုအသစ်အဖြစ် သိမ်းမလား။</string>
     <string name="cd_verse_marker_mode">ကျမ်းပိုဒ်ငယ် အမှတ်အသား မုဒ်</string>

@@ -56,7 +56,9 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
 import org.bibletranslationtools.shared.resources.Res
 import org.bibletranslationtools.shared.resources.action_back
-import org.bibletranslationtools.shared.resources.cd_record_transport
+import org.bibletranslationtools.shared.resources.cd_pause_recording
+import org.bibletranslationtools.shared.resources.cd_record
+import org.bibletranslationtools.shared.resources.cd_resume_recording
 import org.bibletranslationtools.shared.resources.recorder_initializing_audio
 import org.bibletranslationtools.shared.resources.recorder_label_chapter
 import org.bibletranslationtools.shared.resources.recorder_label_verse
@@ -321,13 +323,13 @@ private fun RecordTransportButton(
     onResume: () -> Unit,
     onStop: () -> Unit
 ) {
-    val (icon, action) = when (state) {
-        RecorderViewModel.RecordingUiState.Idle -> Icons.Default.Mic to onRecord
-        RecorderViewModel.RecordingUiState.Recording -> Icons.Default.Pause to onPause
+    val (icon, action, label) = when (state) {
+        RecorderViewModel.RecordingUiState.Idle -> Triple(Icons.Default.Mic, onRecord, Res.string.cd_record)
+        RecorderViewModel.RecordingUiState.Recording -> Triple(Icons.Default.Pause, onPause, Res.string.cd_pause_recording)
         // Resuming from pause continues RECORDING (not audio playback), so show the
         // record (mic) icon rather than a play triangle.
-        RecorderViewModel.RecordingUiState.Paused -> Icons.Default.Mic to onResume
-        RecorderViewModel.RecordingUiState.Review -> Icons.Default.Stop to onStop
+        RecorderViewModel.RecordingUiState.Paused -> Triple(Icons.Default.Mic, onResume, Res.string.cd_resume_recording)
+        RecorderViewModel.RecordingUiState.Review -> Triple(Icons.Default.Stop, onStop, Res.string.recorder_stop)
     }
 
     Box(
@@ -338,7 +340,7 @@ private fun RecordTransportButton(
         contentAlignment = Alignment.Center
     ) {
         IconButton(onClick = action) {
-            Icon(icon, contentDescription = stringResource(Res.string.cd_record_transport), tint = Color.White, modifier = Modifier.size(42.dp))
+            Icon(icon, contentDescription = stringResource(label), tint = Color.White, modifier = Modifier.size(42.dp))
         }
     }
 }

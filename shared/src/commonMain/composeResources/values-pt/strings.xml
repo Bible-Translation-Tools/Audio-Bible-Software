@@ -176,7 +176,6 @@
     <string name="recorder_initializing_audio">Inicializando Áudio…</string>
     <string name="recorder_stop">Parar</string>
     <string name="recorder_saving">Salvando…</string>
-    <string name="cd_record_transport">Controles de gravação</string>
     <string name="playback_unsaved_title">Alterações não salvas</string>
     <string name="playback_unsaved_message">Você tem edições que não foram salvas. Salvá-las como uma nova tomada antes de sair?</string>
     <string name="cd_verse_marker_mode">Modo de marcadores de versículo</string>

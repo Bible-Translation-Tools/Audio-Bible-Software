@@ -176,7 +176,6 @@
     <string name="recorder_initializing_audio">Iniciando audio…</string>
     <string name="recorder_stop">Detener</string>
     <string name="recorder_saving">Guardando…</string>
-    <string name="cd_record_transport">Controles de grabación</string>
     <string name="playback_unsaved_title">Cambios sin guardar</string>
     <string name="playback_unsaved_message">Tiene ediciones sin guardar. ¿Guardarlas como una nueva grabación antes de salir?</string>
     <string name="cd_verse_marker_mode">Modo de marcadores de versículo</string>

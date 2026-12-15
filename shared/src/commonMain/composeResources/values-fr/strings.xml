@@ -176,7 +176,6 @@
     <string name="recorder_initializing_audio">Initialisation de l\'audio…</string>
     <string name="recorder_stop">Arrêter</string>
     <string name="recorder_saving">Sauvegarde en cours…</string>
-    <string name="cd_record_transport">Commandes d\'enregistrement</string>
     <string name="playback_unsaved_title">Modifications non sauvegardées</string>
     <string name="playback_unsaved_message">Certaines modifications n\'ont pas été sauvegardées. Les sauvegarder comme nouvelle prise avant de quitter ?</string>
     <string name="cd_verse_marker_mode">Mode marqueurs de verset</string>

@@ -187,7 +187,6 @@
     <string name="recorder_initializing_audio">ఆడియో సిద్ధమవుతోంది…</string>
     <string name="recorder_stop">ఆపు</string>
     <string name="recorder_saving">భద్రపరుస్తోంది…</string>
-    <string name="cd_record_transport">రికార్డింగ్ నియంత్రణలు</string>
 
     <string name="playback_unsaved_title">భద్రపరచని మార్పులు</string>
     <string name="playback_unsaved_message">మీ మార్పులు ఇంకా భద్రపరచబడలేదు. వెళ్లే ముందు వాటిని కొత్త టేక్‌గా భద్రపరచాలా?</string>

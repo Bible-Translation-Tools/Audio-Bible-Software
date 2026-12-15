@@ -187,7 +187,6 @@
     <string name="recorder_initializing_audio">Inaandaa Sauti…</string>
     <string name="recorder_stop">Simamisha</string>
     <string name="recorder_saving">Inahifadhi…</string>
-    <string name="cd_record_transport">Vidhibiti vya kurekodi</string>
 
     <string name="playback_unsaved_title">Mabadiliko hayajahifadhiwa</string>
     <string name="playback_unsaved_message">Una mabadiliko ambayo hayajahifadhiwa. Yahifadhi kama rekodi mpya kabla ya kuondoka?</string>
