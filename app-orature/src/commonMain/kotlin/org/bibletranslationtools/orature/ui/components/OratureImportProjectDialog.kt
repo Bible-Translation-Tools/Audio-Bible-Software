@@ -57,6 +57,9 @@ import org.bibletranslationtools.orature.resources.choose_file
 import org.bibletranslationtools.orature.resources.close
 import org.bibletranslationtools.orature.resources.`continue`
 import org.bibletranslationtools.orature.resources.converting_file
+import org.bibletranslationtools.orature.resources.loading_content
+import org.bibletranslationtools.orature.resources.copyingSource
+import org.bibletranslationtools.orature.resources.importingSource
 import org.bibletranslationtools.orature.resources.dragAndDropDescription
 import org.bibletranslationtools.orature.resources.dragToImport
 import org.bibletranslationtools.orature.resources.importResource
@@ -267,6 +270,9 @@ internal fun importStepText(stepKey: String?): String = when (stepKey) {
     "importing_source_text" -> stringResource(Res.string.importing_source_text)
     "overridingSource" -> stringResource(Res.string.overridingSource)
     "converting_file" -> stringResource(Res.string.converting_file)
+    "importingSource" -> stringResource(Res.string.importingSource)
+    "copyingSource" -> stringResource(Res.string.copyingSource)
+    "loading_content" -> stringResource(Res.string.loading_content)
     else -> ""
 }
 
