@@ -288,7 +288,7 @@ class RecorderViewModel(
 
         _targetUi.value = TargetUiState(
             sourceLabel = wb.source.resourceMetadata.identifier.uppercase(),
-            bookLabel = wb.target.label,
+            bookLabel = wb.target.title,
             chapterValue = chapterValue,
             unitValue = unitValue,
             canGoPreviousChapter = chapterSorts.any { it < target.chapter.sort } && _recordingState.value == RecordingUiState.Idle,
