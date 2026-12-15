@@ -12,8 +12,6 @@
     <string name="action_close">మూయండి</string>
     <string name="action_yes">అవును</string>
     <string name="action_no">కాదు</string>
-    <string name="action_export">ఎగుమతి</string>
-    <string name="action_loading">లోడ్ అవుతోంది…</string>
     <string name="action_collapse">కుదించు</string>
     <string name="action_expand">విస్తరించు</string>
     <string name="action_pause">పాజ్ చేయి</string>
@@ -47,7 +45,6 @@
     <string name="settings_language_note">అనువాదాలు జతచేయబడిన భాషలు మాత్రమే చూపబడతాయి.</string>
     <string name="settings_lang_names_url">భాషా పేర్ల URL</string>
     <string name="settings_lang_names_reset">డిఫాల్ట్ URLకి రీసెట్ చేయండి</string>
-    <string name="settings_update_language_names">భాషా పేర్లను నవీకరించండి</string>
     <string name="settings_update_language_names_desc">పై URL నుండి తాజా భాషా జాబితాను పొందండి.</string>
     <string name="settings_lang_names_updating">నవీకరిస్తోంది…</string>
     <string name="settings_lang_names_success">భాషా పేర్లు నవీకరించబడ్డాయి.</string>
@@ -64,10 +61,6 @@
     <string name="pm_title">ప్రాజెక్ట్ నిర్వహణ</string>
     <string name="cd_new_project">కొత్త ప్రాజెక్ట్</string>
     <string name="cd_info">సమాచారం</string>
-    <string name="cd_language_sort">భాష ప్రకారం క్రమపరచు</string>
-    <string name="cd_book_sort">పుస్తకం ప్రకారం క్రమపరచు</string>
-    <string name="cd_progress_sort">పురోగతి ప్రకారం క్రమపరచు</string>
-    <string name="pm_sort_language">భాష</string>
     <string name="pm_sort_book">పుస్తకం</string>
     <string name="pm_sort_chapter">అధ్యాయం</string>
     <string name="pm_sort_verses">వచనాలు</string>

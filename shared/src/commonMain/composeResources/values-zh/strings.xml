@@ -12,8 +12,6 @@
     <string name="action_close">关闭</string>
     <string name="action_yes">是</string>
     <string name="action_no">否</string>
-    <string name="action_export">导出</string>
-    <string name="action_loading">正在加载…</string>
     <string name="action_collapse">收起</string>
     <string name="action_expand">展开</string>
     <string name="action_pause">暂停</string>
@@ -44,7 +42,6 @@
     <string name="settings_language_note">仅列出已内置翻译的语言。</string>
     <string name="settings_lang_names_url">语言名称 URL</string>
     <string name="settings_lang_names_reset">恢复默认 URL</string>
-    <string name="settings_update_language_names">更新语言名称</string>
     <string name="settings_update_language_names_desc">从上方 URL 获取最新的语言列表。</string>
     <string name="settings_lang_names_updating">正在更新…</string>
     <string name="settings_lang_names_success">语言名称已更新。</string>
@@ -58,10 +55,6 @@
     <string name="pm_title">项目管理</string>
     <string name="cd_new_project">新项目</string>
     <string name="cd_info">信息</string>
-    <string name="cd_language_sort">按语言排序</string>
-    <string name="cd_book_sort">按书卷排序</string>
-    <string name="cd_progress_sort">按进度排序</string>
-    <string name="pm_sort_language">语言</string>
     <string name="pm_sort_book">书卷</string>
     <string name="pm_sort_chapter">章</string>
     <string name="pm_sort_verses">节</string>

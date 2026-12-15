@@ -12,8 +12,6 @@
     <string name="action_close">Đóng</string>
     <string name="action_yes">Có</string>
     <string name="action_no">Không</string>
-    <string name="action_export">Xuất</string>
-    <string name="action_loading">Đang tải…</string>
     <string name="action_collapse">Thu gọn</string>
     <string name="action_expand">Mở rộng</string>
     <string name="action_pause">Tạm dừng</string>
@@ -47,7 +45,6 @@
     <string name="settings_language_note">Chỉ liệt kê các ngôn ngữ đã có bản dịch đi kèm.</string>
     <string name="settings_lang_names_url">URL tên ngôn ngữ</string>
     <string name="settings_lang_names_reset">Đặt lại URL mặc định</string>
-    <string name="settings_update_language_names">Cập nhật tên ngôn ngữ</string>
     <string name="settings_update_language_names_desc">Tải danh sách ngôn ngữ mới nhất từ URL ở trên.</string>
     <string name="settings_lang_names_updating">Đang cập nhật…</string>
     <string name="settings_lang_names_success">Đã cập nhật tên ngôn ngữ.</string>
@@ -64,10 +61,6 @@
     <string name="pm_title">Quản lý Dự án</string>
     <string name="cd_new_project">Tạo Dự án mới</string>
     <string name="cd_info">Thông tin</string>
-    <string name="cd_language_sort">Sắp xếp theo ngôn ngữ</string>
-    <string name="cd_book_sort">Sắp xếp theo sách</string>
-    <string name="cd_progress_sort">Sắp xếp theo tiến trình</string>
-    <string name="pm_sort_language">Ngôn ngữ</string>
     <string name="pm_sort_book">Sách</string>
     <string name="pm_sort_chapter">Chương</string>
     <string name="pm_sort_verses">Câu</string>

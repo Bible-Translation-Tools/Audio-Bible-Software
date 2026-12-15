@@ -12,8 +12,6 @@
     <string name="action_close">ပိတ်ရန်</string>
     <string name="action_yes">ဟုတ်ကဲ့</string>
     <string name="action_no">မဟုတ်ပါ</string>
-    <string name="action_export">ထုတ်ပါ</string>
-    <string name="action_loading">ဖွင့်နေသည်…</string>
     <string name="action_collapse">ချုံ့ရန်</string>
     <string name="action_expand">ချဲ့ရန်</string>
     <string name="action_pause">ခေတ္တရပ်ရန်</string>
@@ -44,7 +42,6 @@
     <string name="settings_language_note">ဘာသာပြန်ချက် ပါဝင်သော ဘာသာစကားများကိုသာ ပြထားသည်။</string>
     <string name="settings_lang_names_url">ဘာသာစကားအမည်များ URL</string>
     <string name="settings_lang_names_reset">မူလ URL သို့ ပြန်ထားရန်</string>
-    <string name="settings_update_language_names">ဘာသာစကားအမည်များ အပ်ဒိတ်လုပ်ရန်</string>
     <string name="settings_update_language_names_desc">အထက်ပါ URL မှ နောက်ဆုံး ဘာသာစကားစာရင်းကို ရယူပါ။</string>
     <string name="settings_lang_names_updating">အပ်ဒိတ်လုပ်နေသည်…</string>
     <string name="settings_lang_names_success">ဘာသာစကားအမည်များ အပ်ဒိတ်လုပ်ပြီးပါပြီ။</string>
@@ -58,10 +55,6 @@
     <string name="pm_title">စီမံကိန်း စီမံခန့်ခွဲမှု</string>
     <string name="cd_new_project">စီမံကိန်းအသစ်</string>
     <string name="cd_info">အချက်အလက်</string>
-    <string name="cd_language_sort">ဘာသာစကားအလိုက် စီရန်</string>
-    <string name="cd_book_sort">စာအုပ်အလိုက် စီရန်</string>
-    <string name="cd_progress_sort">တိုးတက်မှုအလိုက် စီရန်</string>
-    <string name="pm_sort_language">ဘာသာစကား</string>
     <string name="pm_sort_book">စာအုပ်</string>
     <string name="pm_sort_chapter">အခန်းကြီး</string>
     <string name="pm_sort_verses">ကျမ်းပိုဒ်ငယ်များ</string>

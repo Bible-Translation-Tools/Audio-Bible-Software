@@ -12,8 +12,6 @@
     <string name="action_close">إغلاق</string>
     <string name="action_yes">نعم</string>
     <string name="action_no">لا</string>
-    <string name="action_export">تصدير</string>
-    <string name="action_loading">جارٍ التحميل…</string>
     <string name="action_collapse">طي</string>
     <string name="action_expand">توسيع</string>
     <string name="action_pause">إيقاف مؤقت</string>
@@ -44,7 +42,6 @@
     <string name="settings_language_note">تظهر فقط اللغات التي تتوفر لها ترجمة مضمّنة.</string>
     <string name="settings_lang_names_url">رابط أسماء اللغات</string>
     <string name="settings_lang_names_reset">استعادة الرابط الافتراضي</string>
-    <string name="settings_update_language_names">تحديث أسماء اللغات</string>
     <string name="settings_update_language_names_desc">جلب أحدث قائمة لغات من الرابط أعلاه.</string>
     <string name="settings_lang_names_updating">جارٍ التحديث…</string>
     <string name="settings_lang_names_success">تم تحديث أسماء اللغات.</string>
@@ -58,10 +55,6 @@
     <string name="pm_title">إدارة المواضيع</string>
     <string name="cd_new_project">موضوع جديد</string>
     <string name="cd_info">معلومات</string>
-    <string name="cd_language_sort">ترتيب حسب اللغة</string>
-    <string name="cd_book_sort">ترتيب حسب السِفر</string>
-    <string name="cd_progress_sort">ترتيب حسب التقدم</string>
-    <string name="pm_sort_language">اللغـة</string>
     <string name="pm_sort_book">السِفر</string>
     <string name="pm_sort_chapter">الإصحاح</string>
     <string name="pm_sort_verses">الأعداد</string>

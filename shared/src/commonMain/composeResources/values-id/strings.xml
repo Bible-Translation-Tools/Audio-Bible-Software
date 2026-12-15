@@ -12,8 +12,6 @@
     <string name="action_close">Tutup</string>
     <string name="action_yes">Ya</string>
     <string name="action_no">Tidak</string>
-    <string name="action_export">Ekspor</string>
-    <string name="action_loading">Memuat…</string>
     <string name="action_collapse">Ciutkan</string>
     <string name="action_expand">Luaskan</string>
     <string name="action_pause">Jeda</string>
@@ -44,7 +42,6 @@
     <string name="settings_language_note">Hanya bahasa yang memiliki terjemahan bawaan yang ditampilkan.</string>
     <string name="settings_lang_names_url">URL nama bahasa</string>
     <string name="settings_lang_names_reset">Kembalikan ke URL bawaan</string>
-    <string name="settings_update_language_names">Perbarui nama bahasa</string>
     <string name="settings_update_language_names_desc">Ambil daftar bahasa terbaru dari URL di atas.</string>
     <string name="settings_lang_names_updating">Memperbarui…</string>
     <string name="settings_lang_names_success">Nama bahasa diperbarui.</string>
@@ -58,10 +55,6 @@
     <string name="pm_title">Manajemen Proyek</string>
     <string name="cd_new_project">Proyek Baru</string>
     <string name="cd_info">Informasi</string>
-    <string name="cd_language_sort">Urutkan menurut bahasa</string>
-    <string name="cd_book_sort">Urutkan menurut buku</string>
-    <string name="cd_progress_sort">Urutkan menurut kemajuan</string>
-    <string name="pm_sort_language">Bahasa</string>
     <string name="pm_sort_book">Buku</string>
     <string name="pm_sort_chapter">Bab</string>
     <string name="pm_sort_verses">Ayat</string>

@@ -12,8 +12,6 @@
     <string name="action_close">Funga</string>
     <string name="action_yes">Ndiyo</string>
     <string name="action_no">Hapana</string>
-    <string name="action_export">Towa inje</string>
-    <string name="action_loading">Inapakia…</string>
     <string name="action_collapse">Kunja</string>
     <string name="action_expand">Panua</string>
     <string name="action_pause">Sitisha</string>
@@ -47,7 +45,6 @@
     <string name="settings_language_note">Ni lugha zenye tafsiri zilizojumuishwa pekee zinazoonyeshwa.</string>
     <string name="settings_lang_names_url">URL ya majina ya lugha</string>
     <string name="settings_lang_names_reset">Rudisha URL ya chaguo-msingi</string>
-    <string name="settings_update_language_names">Sasisha majina ya lugha</string>
     <string name="settings_update_language_names_desc">Pakua orodha mpya ya lugha kutoka URL iliyo hapo juu.</string>
     <string name="settings_lang_names_updating">Inasasisha…</string>
     <string name="settings_lang_names_success">Majina ya lugha yamesasishwa.</string>
@@ -64,10 +61,6 @@
     <string name="pm_title">Usimamizi wa Miradi</string>
     <string name="cd_new_project">Mradi Mpya</string>
     <string name="cd_info">Maelezo</string>
-    <string name="cd_language_sort">Panga kwa lugha</string>
-    <string name="cd_book_sort">Panga kwa kitabu</string>
-    <string name="cd_progress_sort">Panga kwa maendeleo</string>
-    <string name="pm_sort_language">Lugha</string>
     <string name="pm_sort_book">Kitabu</string>
     <string name="pm_sort_chapter">Sura</string>
     <string name="pm_sort_verses">Mistari</string>

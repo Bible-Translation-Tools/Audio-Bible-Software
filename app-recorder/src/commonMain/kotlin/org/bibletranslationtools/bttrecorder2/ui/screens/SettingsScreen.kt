@@ -77,7 +77,6 @@ import org.bibletranslationtools.shared.resources.settings_theme_system
 import org.bibletranslationtools.shared.resources.settings_title
 import org.bibletranslationtools.shared.resources.settings_lang_names_reset
 import org.bibletranslationtools.shared.resources.settings_lang_names_url
-import org.bibletranslationtools.shared.resources.settings_update_language_names
 import org.bibletranslationtools.shared.resources.settings_update_language_names_desc
 
 @OptIn(ExperimentalMaterial3Api::class)

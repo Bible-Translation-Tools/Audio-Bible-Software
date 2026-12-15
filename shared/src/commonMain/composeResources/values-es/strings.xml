@@ -12,8 +12,6 @@
     <string name="action_close">Cerrar</string>
     <string name="action_yes">Sí</string>
     <string name="action_no">No</string>
-    <string name="action_export">Exportar</string>
-    <string name="action_loading">Cargando…</string>
     <string name="action_collapse">Contraer</string>
     <string name="action_expand">Expandir</string>
     <string name="action_pause">Pausar</string>
@@ -44,7 +42,6 @@
     <string name="settings_language_note">Solo se muestran los idiomas con traducciones incluidas.</string>
     <string name="settings_lang_names_url">URL de nombres de idiomas</string>
     <string name="settings_lang_names_reset">Restablecer la URL predeterminada</string>
-    <string name="settings_update_language_names">Actualizar nombres de idiomas</string>
     <string name="settings_update_language_names_desc">Descargar la lista de idiomas más reciente desde la URL anterior.</string>
     <string name="settings_lang_names_updating">Actualizando…</string>
     <string name="settings_lang_names_success">Nombres de idiomas actualizados.</string>
@@ -58,10 +55,6 @@
     <string name="pm_title">Gestión de proyectos</string>
     <string name="cd_new_project">Proyecto nuevo</string>
     <string name="cd_info">Información</string>
-    <string name="cd_language_sort">Ordenar por idioma</string>
-    <string name="cd_book_sort">Ordenar por libro</string>
-    <string name="cd_progress_sort">Ordenar por progreso</string>
-    <string name="pm_sort_language">Idioma</string>
     <string name="pm_sort_book">Libro</string>
     <string name="pm_sort_chapter">Capítulo</string>
     <string name="pm_sort_verses">Versículos</string>

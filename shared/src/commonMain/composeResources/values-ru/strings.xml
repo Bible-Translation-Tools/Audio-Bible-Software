@@ -12,8 +12,6 @@
     <string name="action_close">Закрыть</string>
     <string name="action_yes">Да</string>
     <string name="action_no">Нет</string>
-    <string name="action_export">Экспорт</string>
-    <string name="action_loading">Загрузка…</string>
     <string name="action_collapse">Свернуть</string>
     <string name="action_expand">Развернуть</string>
     <string name="action_pause">Пауза</string>
@@ -44,7 +42,6 @@
     <string name="settings_language_note">Показаны только языки, для которых есть встроенный перевод интерфейса.</string>
     <string name="settings_lang_names_url">URL названий языков</string>
     <string name="settings_lang_names_reset">Восстановить URL по умолчанию</string>
-    <string name="settings_update_language_names">Обновить названия языков</string>
     <string name="settings_update_language_names_desc">Загрузить актуальный список языков по указанному выше URL.</string>
     <string name="settings_lang_names_updating">Обновление…</string>
     <string name="settings_lang_names_success">Названия языков обновлены.</string>
@@ -58,10 +55,6 @@
     <string name="pm_title">Управление проектами</string>
     <string name="cd_new_project">Новый проект</string>
     <string name="cd_info">Информация</string>
-    <string name="cd_language_sort">Сортировать по языку</string>
-    <string name="cd_book_sort">Сортировать по книге</string>
-    <string name="cd_progress_sort">Сортировать по прогрессу</string>
-    <string name="pm_sort_language">Язык</string>
     <string name="pm_sort_book">Книга</string>
     <string name="pm_sort_chapter">Глава</string>
     <string name="pm_sort_verses">Стихи</string>
