@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.screens
 
+import org.bibletranslationtools.shared.resources.err_unknown
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -278,7 +279,10 @@ fun SettingsScreen(
                             )
                         is LangNamesUpdateState.Error ->
                             Text(
-                                text = stringResource(Res.string.settings_lang_names_error, langUpdateState.message),
+                                text = stringResource(
+                                    Res.string.settings_lang_names_error,
+                                    langUpdateState.message ?: stringResource(Res.string.err_unknown)
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.padding(start = 12.dp)

@@ -3,6 +3,11 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_ok">OK</string>
     <string name="action_dismiss">Dismiss</string>
+    <!-- The product name on the splash screen. Keep it, or use the name the product is known by in your language. -->
+    <string name="app_title">Translation Recorder</string>
+    <!-- Shown instead of the recorder while this project's backup is being written. -->
+    <string name="recorder_blocked_by_backup_title">This project is being backed up.</string>
+    <string name="recorder_blocked_by_backup_message">Recording is paused until the backup finishes.</string>
     <string name="action_back">Back</string>
     <string name="action_save">Save</string>
     <string name="action_discard">Discard</string>
@@ -100,6 +105,9 @@
     <string name="wizard_search_source">Search source</string>
     <string name="wizard_search_language">Search language</string>
     <string name="wizard_search_book">Search book</string>
+    <string name="wizard_select_source">Select Source</string>
+    <string name="wizard_choose_target_language">Choose Target Language</string>
+    <string name="wizard_choose_book">Choose a Book</string>
 
     <!-- ───────────── Project info dialog ───────────── -->
     <string name="info_import_source_audio_title">Import source audio</string>

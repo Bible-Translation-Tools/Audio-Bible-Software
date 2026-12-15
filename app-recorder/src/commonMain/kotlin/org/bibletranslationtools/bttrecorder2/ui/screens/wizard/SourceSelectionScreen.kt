@@ -1,5 +1,8 @@
 package org.bibletranslationtools.bttrecorder2.ui.screens.wizard
 
+import org.bibletranslationtools.shared.resources.Res
+import org.jetbrains.compose.resources.stringResource
+import org.bibletranslationtools.shared.resources.wizard_select_source
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,7 +48,7 @@ fun SourceSelectionScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            text = "Select Source",
+            text = stringResource(Res.string.wizard_select_source),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(16.dp)
         )

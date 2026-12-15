@@ -32,7 +32,7 @@ sealed interface LangNamesUpdateState {
     data object Idle : LangNamesUpdateState
     data object InProgress : LangNamesUpdateState
     data object Success : LangNamesUpdateState
-    data class Error(val message: String) : LangNamesUpdateState
+    data class Error(val message: String?) : LangNamesUpdateState
 }
 
 data class SettingsUiState(
@@ -148,7 +148,7 @@ class SettingsViewModel : ViewModel(), KoinComponent {
                         langNamesUpdateState = if (result.isSuccess) {
                             LangNamesUpdateState.Success
                         } else {
-                            LangNamesUpdateState.Error(result.exceptionOrNull()?.message ?: "Unknown error")
+                            LangNamesUpdateState.Error(result.exceptionOrNull()?.message)
                         }
                     )
                 }

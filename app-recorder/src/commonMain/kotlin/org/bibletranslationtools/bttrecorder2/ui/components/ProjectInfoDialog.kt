@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.components
 
+import org.bibletranslationtools.shared.resources.list_item_bullet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -403,7 +404,7 @@ private fun ImportStatusBanner(status: ImportStatus, onDismiss: () -> Unit) {
                 Spacer(modifier = Modifier.height(4.dp))
                 status.detailLines.forEach { line ->
                     Text(
-                        text = "• $line",
+                        text = stringResource(Res.string.list_item_bullet, line),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentColor
                     )
