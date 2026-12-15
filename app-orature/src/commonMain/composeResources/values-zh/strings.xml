@@ -51,7 +51,6 @@
     <string name="redoAction">Redo Action</string>
     <string name="editVerseMarkers">Edit Verse Markers</string>
     <string name="restartChapter">Restart Chapter</string>
-    <string name="narrationTitle">Narrating\: %1$s</string>
     <string name="currentVerseTitle">Current\: %1$s %2$s</string>
     <string name="currentTitle">Current\: %1$s</string>
     <string name="open">开启</string>
@@ -399,7 +398,6 @@
     <string name="burritoWrapper">Burrito Wrapper</string>
     <string name="chooseExecutable">选择应用程序</string>
     <string name="external_apps">外部应用</string>
-    <string name="noAppsConfigured">未配置外部应用程序。</string>
     <string name="noDevicesFound">未找到设备</string>
     <string name="systemDefault">系统默认</string>
     <string name="zoomIn">放大</string>

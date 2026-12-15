@@ -128,7 +128,7 @@ data class OratureVerseItem(
 
 data class OratureNarrationUiState(
     val isLoading: Boolean = true,
-    /** Raw target book title (screen formats it with the `narrationTitle` string). */
+    /** Raw target book title. */
     val bookTitle: String = "",
     /** Active chapter number/title (screen formats it with the `chapterTitle` string). */
     val activeChapterTitle: String = "",

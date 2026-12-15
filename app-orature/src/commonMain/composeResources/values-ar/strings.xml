@@ -51,7 +51,6 @@
     <string name="redoAction">Redo Action</string>
     <string name="editVerseMarkers">Edit Verse Markers</string>
     <string name="restartChapter">Restart Chapter</string>
-    <string name="narrationTitle">Narrating\: %1$s</string>
     <string name="currentVerseTitle">Current\: %1$s %2$s</string>
     <string name="currentTitle">Current\: %1$s</string>
     <string name="open">فتح</string>
@@ -399,7 +398,6 @@
     <string name="burritoWrapper">Burrito Wrapper</string>
     <string name="chooseExecutable">اختر تطبيقًا</string>
     <string name="external_apps">التطبيقات الخارجية</string>
-    <string name="noAppsConfigured">لم يتم تكوين أي تطبيقات خارجية.</string>
     <string name="noDevicesFound">لم يتم العثور على أجهزة</string>
     <string name="systemDefault">الافتراضي للنظام</string>
     <string name="zoomIn">تكبير</string>

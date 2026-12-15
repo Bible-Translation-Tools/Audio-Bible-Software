@@ -81,7 +81,6 @@ object OratureColors {
     val CardBorder get() = pick(0xFFE1ECF4, 0xFF4D4D4D)            // list cards and their dividers
     val ControlBorder get() = pick(0xFFD0DEE9, 0x33FFFFFF)         // icon buttons, fields, chips
     val TextTertiary get() = pick(0xFF999999, 0x99FFFFFF)          // on-surface/tertiary
-    val TableHeaderBackground get() = pick(0xFFDCE0E5, 0xFF4D4D4D) // -wa-table-header-background
     val OnPrimary get() = pick(0xFFFFFFFF, 0xFF001533)           // text on the primary fill
     val RegularText get() = pick(0xFF0F2F4C, 0xFFE6E6E6)         // -wa-regular-text
     val RegularText80 get() = pick(0xFF516B86, 0xFFCCCCCC)

@@ -51,7 +51,6 @@
     <string name="redoAction">Redo Action</string>
     <string name="editVerseMarkers">Edit Verse Markers</string>
     <string name="restartChapter">Restart Chapter</string>
-    <string name="narrationTitle">Narrating: %1$s</string>
     <string name="currentVerseTitle">Current: %1$s %2$s</string>
     <string name="currentTitle">Current: %1$s</string>
     <string name="open">Open</string>
@@ -404,7 +403,6 @@
     <!-- Compose-port-specific UX affordances with no JVM equivalent (JVM uses blank prompts / empty rows). -->
     <string name="systemDefault">System default</string>
     <string name="noDevicesFound">No devices found</string>
-    <string name="noAppsConfigured">No external applications configured.</string>
 
     <!-- ───────────── ViewModel-surfaced errors ─────────────
          Orature's first localized error string: until now every failure in these ViewModels went

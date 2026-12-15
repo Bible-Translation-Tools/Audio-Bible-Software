@@ -7,13 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -26,11 +22,9 @@ import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
@@ -165,20 +159,8 @@ internal fun OratureShellLayout(
             }
         }
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            // Content area (beside the rail / above the bar, or full-bleed); drawers overlay it. The
-            // rail and bar pad themselves for the system bars, so the content doesn't again.
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .consumeWindowInsets(
-                        when {
-                            showRail -> NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
-                            showBar -> NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)
-                            else -> WindowInsets(0, 0, 0, 0)
-                        }
-                    )
-            ) {
+            // Content area (beside the rail / above the bar, or full-bleed); drawers overlay it.
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 content()
 
                 if (!isSplash && openDrawer != OpenDrawer.NONE) {

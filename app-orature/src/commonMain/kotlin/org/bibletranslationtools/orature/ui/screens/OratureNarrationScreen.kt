@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -324,7 +325,6 @@ fun OratureNarrationContent(
                         color = OratureColors.RegularText, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (wide) selector(Modifier, false)
                 // Undo / redo enabled by history + narration state (JVM: hasUndo/hasRedo && not mid-record).
                 val quietBorder = BorderStroke(1.dp, OratureColors.SurfaceTertiary)
                 OratureIconButton(
@@ -337,65 +337,50 @@ fun OratureNarrationContent(
                 )
                 OratureIconButton(Icons.Rounded.MoreVert, stringResource(Res.string.options), { showOptions = true })
             }
-            if (!wide) selector(Modifier.fillMaxWidth(), true)
+            selector(Modifier.fillMaxWidth(), true)
         }
         uiState.editionNotice?.let { OratureEditionBanner(it) }
 
-        when {
-            uiState.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = OratureColors.Primary)
-            }
-            uiState.error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(text = uiState.error, color = MaterialTheme.colorScheme.error)
-            }
-            else -> {
-                // Transport disabled only while actively recording (NOT while paused) — you can play
-                // finished verses before the whole chapter is done.
-                val state = uiState.narrationState
-                val transportEnabled = uiState.actionsEnabled &&
-                    state != NarrationStateType.RECORDING &&
-                    state != NarrationStateType.RECORDING_AGAIN
-                val audio: @Composable (Modifier) -> Unit = { waveformHeight ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(OratureColors.Foreground)
-                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        workspace(Modifier.fillMaxWidth().then(waveformHeight).clip(RoundedCornerShape(20.dp)))
-                        OratureNarrationToolBar(
-                            isPlaying = uiState.isPlaying,
-                            enabled = transportEnabled,
-                            onPlayPause = actions.onTogglePlayAll,
-                            onPrevious = actions.onPreviousVerse,
-                            onNext = actions.onNextVerse
-                        )
-                    }
+        NarrationBody(uiState) { transportEnabled ->
+            val audio: @Composable (Modifier) -> Unit = { waveformHeight ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(OratureColors.Foreground)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    workspace(Modifier.fillMaxWidth().then(waveformHeight).clip(RoundedCornerShape(20.dp)))
+                    OratureNarrationToolBar(
+                        isPlaying = uiState.isPlaying,
+                        enabled = transportEnabled,
+                        onPlayPause = actions.onTogglePlayAll,
+                        onPrevious = actions.onPreviousVerse,
+                        onNext = actions.onNextVerse
+                    )
                 }
-                // A 132dp waveform; a wide window that is tall enough gives it a third instead.
-                if (!short) {
-                    audio(if (wide) Modifier.fillMaxHeight(0.33f) else Modifier.height(132.dp))
-                    HorizontalDivider(color = OratureColors.CardBorder)
-                }
-                OratureTeleprompter(
-                    verses = uiState.verses,
-                    highlightedIndex = uiState.highlightedVerseIndex,
-                    selectedIndex = selectedVerse,
-                    onSelect = selectVerse,
-                    actions = rowActions,
-                    actionsEnabled = uiState.actionsEnabled,
-                    canEditExternally = canEditExternally,
-                    modifier = Modifier.weight(1f).padding(top = 8.dp),
-                    header = if (short) ({ audio(Modifier.height(132.dp)) }) else null
-                )
-                OratureNarrationActionBar(
-                    verses = uiState.verses,
-                    selectedIndex = selectedVerse,
-                    actions = rowActions,
-                    actionsEnabled = uiState.actionsEnabled
-                )
             }
+            if (!short) {
+                audio(Modifier.height(132.dp))
+                HorizontalDivider(color = OratureColors.CardBorder)
+            }
+            OratureTeleprompter(
+                verses = uiState.verses,
+                highlightedIndex = uiState.highlightedVerseIndex,
+                selectedIndex = selectedVerse,
+                onSelect = selectVerse,
+                actions = rowActions,
+                actionsEnabled = uiState.actionsEnabled,
+                canEditExternally = canEditExternally,
+                modifier = Modifier.weight(1f).padding(top = 8.dp),
+                header = if (short) ({ audio(Modifier.height(132.dp)) }) else null
+            )
+            OratureNarrationActionBar(
+                verses = uiState.verses,
+                selectedIndex = selectedVerse,
+                actions = rowActions,
+                actionsEnabled = uiState.actionsEnabled
+            )
         }
     }
 
@@ -436,6 +421,26 @@ private fun NarrationOptions(
         painterResource(Res.drawable.ic_import), stringResource(Res.string.`import`), then(actions.onImportChapterAudio),
         enabled = importAllowed(uiState.narrationState)
     )
+}
+
+/**
+ * The page under its header: a spinner while loading, the error, or [content]. [content] is told
+ * whether play controls work: not while actively recording, but while paused finished verses play.
+ */
+@Composable
+private fun ColumnScope.NarrationBody(uiState: OratureNarrationUiState, content: @Composable ColumnScope.(transportEnabled: Boolean) -> Unit) {
+    when {
+        uiState.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = OratureColors.Primary)
+        }
+        uiState.error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(text = uiState.error, color = MaterialTheme.colorScheme.error)
+        }
+        else -> {
+            val state = uiState.narrationState
+            content(uiState.actionsEnabled && state != NarrationStateType.RECORDING && state != NarrationStateType.RECORDING_AGAIN)
+        }
+    }
 }
 
 /** Import is available except while actively recording or playing (JVM: NarrationMenu disableWhen). */
@@ -493,39 +498,27 @@ private fun DesktopNarration(
         HorizontalDivider(color = OratureColors.CardBorder)
         uiState.editionNotice?.let { OratureEditionBanner(it) }
 
-        when {
-            uiState.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = OratureColors.Primary)
-            }
-            uiState.error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(text = uiState.error, color = MaterialTheme.colorScheme.error)
-            }
-            else -> {
-                val state = uiState.narrationState
-                val transportEnabled = uiState.actionsEnabled &&
-                    state != NarrationStateType.RECORDING &&
-                    state != NarrationStateType.RECORDING_AGAIN
-                val audio: @Composable (Modifier) -> Unit = { waveformHeight ->
-                    Column(modifier = Modifier.fillMaxWidth().background(OratureColors.Foreground)) {
-                        workspace(Modifier.fillMaxWidth().then(waveformHeight))
-                        DesktopTransport(uiState.isPlaying, transportEnabled, actions)
-                        HorizontalDivider(color = OratureColors.CardBorder)
-                    }
+        NarrationBody(uiState) { transportEnabled ->
+            val audio: @Composable (Modifier) -> Unit = { waveformHeight ->
+                Column(modifier = Modifier.fillMaxWidth().background(OratureColors.Foreground)) {
+                    workspace(Modifier.fillMaxWidth().then(waveformHeight))
+                    DesktopTransport(uiState.isPlaying, transportEnabled, actions)
+                    HorizontalDivider(color = OratureColors.CardBorder)
                 }
-                if (!short) audio(Modifier.fillMaxHeight(0.37f))
-                OratureTeleprompter(
-                    verses = uiState.verses,
-                    highlightedIndex = uiState.highlightedVerseIndex,
-                    selectedIndex = null,
-                    onSelect = {},
-                    actions = verseActions,
-                    actionsEnabled = uiState.actionsEnabled,
-                    canEditExternally = canEditExternally,
-                    modifier = Modifier.weight(1f).background(OratureColors.Foreground),
-                    header = if (short) ({ audio(Modifier.height(160.dp)) }) else null,
-                    desktop = true
-                )
             }
+            if (!short) audio(Modifier.fillMaxHeight(0.37f))
+            OratureTeleprompter(
+                verses = uiState.verses,
+                highlightedIndex = uiState.highlightedVerseIndex,
+                selectedIndex = null,
+                onSelect = {},
+                actions = verseActions,
+                actionsEnabled = uiState.actionsEnabled,
+                canEditExternally = canEditExternally,
+                modifier = Modifier.weight(1f).background(OratureColors.Foreground),
+                header = if (short) ({ audio(Modifier.height(160.dp)) }) else null,
+                desktop = true
+            )
         }
     }
 }
