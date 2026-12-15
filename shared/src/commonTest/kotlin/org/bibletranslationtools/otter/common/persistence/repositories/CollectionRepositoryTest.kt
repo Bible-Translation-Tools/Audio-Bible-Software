@@ -14,6 +14,15 @@ import org.bibletranslationtools.otter.common.persistence.repositories.mapping.C
 import org.bibletranslationtools.otter.common.persistence.repositories.mapping.LanguageMapper
 import org.bibletranslationtools.otter.common.persistence.repositories.mapping.ResourceMetadataMapper
 import org.bibletranslationtools.otter.common.persistence.entities.CollectionEntity
+import org.bibletranslationtools.otter.common.persistence.entities.ResourceMetadataEntity
+import org.bibletranslationtools.otter.common.data.AppInfo
+import org.bibletranslationtools.otter.common.data.primitives.ContainerType
+import org.bibletranslationtools.otter.common.data.primitives.Language
+import org.bibletranslationtools.otter.common.data.primitives.ResourceMetadata
+import org.wycliffeassociates.resourcecontainer.ResourceContainer
+import java.io.File
+import java.nio.file.Files
+import java.time.LocalDate
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,8 +63,80 @@ class CollectionRepositoryTest {
             directoryProvider,
             collectionMapper,
             metadataMapper,
-            languageMapper
+            languageMapper,
+            AppInfo(APP_NAME, "0")
         )
+    }
+
+    // ── the creator of derived containers ────────────────────────────────────────────────
+
+    private val source = ResourceMetadata(
+        conformsTo = "rc0.2",
+        creator = "Source Publisher",
+        description = "",
+        format = "text/usfm",
+        identifier = "src",
+        issued = LocalDate.of(2026, 1, 1),
+        language = Language("en", "English", "English", "ltr", true, "", id = 1),
+        modified = LocalDate.of(2026, 1, 1),
+        publisher = "",
+        subject = "Bible",
+        type = ContainerType.Book,
+        title = "Source",
+        version = "1",
+        license = "",
+        path = File("."),
+        id = 5
+    )
+    private val targetLanguage = Language("aaf", "Target", "Target", "ltr", false, "", id = 2)
+
+    private fun derivedRow(id: Int, creator: String) = ResourceMetadataEntity(
+        id = id, conformsTo = "rc0.2", creator = creator, description = "", format = "text/usfm",
+        identifier = source.identifier, issued = "2026-01-01", languageFk = targetLanguage.id,
+        modified = "2026-01-01", publisher = "", subject = "Bible", type = "book", title = "Source",
+        version = "1", license = "", path = "", derivedFromFk = source.id
+    )
+
+    /**
+     * The directory provider names a derived container's folder after the metadata's creator
+     * (`IResourceContainerDirectories.getDerivedContainerDirectory`), so the metadata it is given is
+     * what decides the folder. It was "OratureInfo.SUITE_NAME" for every project.
+     */
+    @Test
+    fun `a new project's container is created by this app, in a folder named after it`() {
+        val folder = Files.createTempDirectory("derived-container").toFile()
+        try {
+            val givenToDirectoryProvider = slot<ResourceMetadata>()
+            every { metadataDao.fetchAll() } returns emptyList()
+            every { metadataDao.fetchEditionFingerprint(any()) } returns null
+            every {
+                directoryProvider.getDerivedContainerDirectory(capture(givenToDirectoryProvider), any(), any())
+            } returns folder
+            every { metadataMapper.mapToEntity(any(), any()) } answers {
+                derivedRow(id = 0, creator = firstArg<ResourceMetadata>().creator)
+            }
+            every { metadataDao.insert(any()) } returns 12
+
+            val derived = repository.derivedMetadataFor(source, targetLanguage)
+
+            assertEquals(APP_NAME, givenToDirectoryProvider.captured.creator)
+            assertEquals(APP_NAME, ResourceContainer.load(folder).use { it.manifest.dublinCore.creator })
+            assertEquals(APP_NAME, derived.creator)
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    /** Another book in the same language joins the project's existing container: only this app's. */
+    @Test
+    fun `a project's existing container is reused only if this app created it`() {
+        every { metadataDao.fetchAll() } returns listOf(
+            derivedRow(id = 11, creator = "Another App"),
+            derivedRow(id = 12, creator = APP_NAME)
+        )
+
+        assertEquals(12, repository.derivedMetadataFor(source, targetLanguage).id)
+        verify(exactly = 0) { directoryProvider.getDerivedContainerDirectory(any(), any(), any()) }
     }
 
     @Test
@@ -112,5 +193,9 @@ class CollectionRepositoryTest {
         every { collectionDao.fetchById(7) } throws IllegalStateException("database closed")
 
         assertNull(repository.getSource(project))
+    }
+
+    private companion object {
+        const val APP_NAME = "Test App"
     }
 }

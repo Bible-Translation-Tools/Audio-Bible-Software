@@ -19,6 +19,7 @@ import org.bibletranslationtools.otter.common.domain.resourcecontainer.project.I
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.structure.EditionText
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.structure.editionTextOf
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
+import org.bibletranslationtools.otter.common.data.AppInfo
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.Language
@@ -803,6 +804,8 @@ class IntegrationEnvironment private constructor(
                 modules(
                     sharedCommonModules + appDatabaseModule + module {
                         single<IDirectoryProvider> { provider }
+                        // Each app binds its own; its name is the creator of the projects it derives.
+                        single { AppInfo("IntegrationTest", "0") }
                     } + listOfNotNull(overrides)
                 )
             }.koin
