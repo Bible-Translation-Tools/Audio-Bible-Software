@@ -80,13 +80,16 @@ class OratureHomeLayoutTest {
 
     private val groups = listOf(group("English", "en", booksStarted = 3), group("Tagalog", "tl", booksStarted = 1))
 
-    private fun DesktopComposeUiTest.showHome(groups: List<OratureProjectGroupUiModel> = this@OratureHomeLayoutTest.groups) {
+    private fun DesktopComposeUiTest.showHome(
+        groups: List<OratureProjectGroupUiModel> = this@OratureHomeLayoutTest.groups,
+        error: String? = null
+    ) {
         var selected by mutableStateOf(groups.firstOrNull()?.key)
         var centerMode by mutableStateOf(CenterPaneMode.BOOK_TABLE)
         setContent {
             MaterialTheme(typography = oratureTypography()) {
                 OratureHomeContent(
-                    uiState = OratureHomeUiState(isLoading = false, projectGroups = groups, selectedGroupKey = selected),
+                    uiState = OratureHomeUiState(isLoading = false, projectGroups = groups, selectedGroupKey = selected, error = error),
                     wizardState = WizardUiState(),
                     centerMode = centerMode,
                     onSelectGroup = { selected = it },
@@ -107,6 +110,14 @@ class OratureHomeLayoutTest {
             }
         }
     }
+
+    @Test
+    fun `a phone shows why the projects failed to load`() =
+        runDesktopComposeUiTest(width = 390, height = 844) {
+            showHome(groups = emptyList(), error = "Couldn't load projects")
+            onNodeWithText("Projects").assertIsDisplayed()
+            onNodeWithText("Couldn't load projects").assertIsDisplayed()
+        }
 
     @Test
     fun `a phone shows projects alone, then a project's books with a way back`() =

@@ -473,6 +473,12 @@ private fun OratureProjectsPane(
                     CircularProgressIndicator()
                 }
             }
+            // The desktop books pane shows it; a phone can't open that pane without a project.
+            uiState.error != null && !desktop -> {
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                    Text(text = uiState.error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+            }
             // On the desktop layout the books pane says how to start, and a wizard shows its card.
             uiState.isEmptyGroups && wizardState == null -> if (!desktop) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
