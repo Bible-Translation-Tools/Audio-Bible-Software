@@ -114,17 +114,17 @@ private fun OratureNavRailItem(
         Modifier
     }
 
-    // Fixed width + min height so every item is the same size regardless of label length or
+    // Fixed width (wide enough for "Resources" on one line) + min height so every item is the same size regardless of label length or
     // the bold selected label; clip so the ripple matches the selection pill.
     Box(
         modifier = Modifier
             .padding(vertical = 6.dp)
-            .width(64.dp)
+            .width(72.dp)
             .heightIn(min = 64.dp)
             .clip(ItemShape)
             .then(pillModifier)
             .clickable(onClick = onClick)
-            .padding(PaddingValues(vertical = 10.dp, horizontal = 4.dp)),
+            .padding(PaddingValues(vertical = 10.dp, horizontal = 2.dp)),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
