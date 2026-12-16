@@ -5,7 +5,6 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import org.bibletranslationtools.orature.resources.changeEdition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -29,12 +28,11 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -278,13 +276,9 @@ private fun OratureBookTableRow(
             color = OratureColors.RegularText80,
             modifier = Modifier.weight(WEIGHT_ANTHOLOGY)
         )
-        LinearProgressIndicator(
+        OratureProgressBar(
             progress = { book.progress.toFloat().coerceIn(0f, 1f) },
-            color = OratureColors.Primary,
             trackColor = OratureColors.SurfaceTertiary,
-            // No M3 stop dot or track gap: at 0% (an empty project) the dot reads as stray progress.
-            gapSize = 0.dp,
-            drawStopIndicator = {},
             modifier = Modifier.weight(WEIGHT_PROGRESS).padding(end = 8.dp)
         )
         // Source-audio status icon (JVM: WorkbookSourceAudioTableCell → speaker when hasSourceAudio).
