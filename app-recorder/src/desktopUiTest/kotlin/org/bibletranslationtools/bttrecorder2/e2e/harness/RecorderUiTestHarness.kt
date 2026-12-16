@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import org.bibletranslationtools.bttrecorder2.di.koin.recorderViewModelModule
 import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
+import org.bibletranslationtools.otter.common.data.AppInfo
 import org.bibletranslationtools.otter.common.device.AudioDevice
 import org.bibletranslationtools.otter.common.device.AudioDeviceSelector
 import org.bibletranslationtools.otter.common.device.AudioHardwareProvider
@@ -63,6 +64,8 @@ object RecorderUiTestHarness {
                             osName = "WINDOWS"
                         )
                     }
+                    // Names the folder projects are created in, as the app's own binding does.
+                    single { AppInfo("BTT Recorder", "test") }
                     single<AudioSource> { mockSource }
                     single<AudioSink> { mockSink }
                     single<AudioDeviceSelector> { mockSelector }

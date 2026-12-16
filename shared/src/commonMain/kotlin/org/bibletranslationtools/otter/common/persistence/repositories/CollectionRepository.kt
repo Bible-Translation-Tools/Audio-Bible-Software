@@ -23,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
+import org.bibletranslationtools.otter.common.data.AppInfo
 import org.bibletranslationtools.otter.common.data.primitives.Collection
 import org.bibletranslationtools.otter.common.data.primitives.ContainerType
 import org.bibletranslationtools.otter.common.data.primitives.Language
@@ -55,12 +56,21 @@ class CollectionRepository(
     private val directoryProvider: IResourceContainerDirectories,
     private val collectionMapper: CollectionMapper,
     private val metadataMapper: ResourceMetadataMapper,
-    private val languageMapper: LanguageMapper
+    private val languageMapper: LanguageMapper,
+    appInfo: AppInfo
 ) : ICollectionRepository {
 
     val log = LoggerFactory.getLogger(CollectionRepository::class.java)
 
-    private val dublinCoreCreator: String = "OratureInfo.SUITE_NAME"
+    /**
+     * The creator of the containers this app derives for its projects: the app's own name. It is
+     * written to each derived manifest and names the folder the project's files live in, under the
+     * app's data directory.
+     *
+     * Was the quoted string "OratureInfo.SUITE_NAME", from code where a constant had been inlined as
+     * text, so every project was created under a folder of that name.
+     */
+    private val dublinCoreCreator: String = appInfo.appName
     private val collectionDao = database.collectionDao
     private val contentDao = database.contentDao
     private val metadataDao = database.resourceMetadataDao
