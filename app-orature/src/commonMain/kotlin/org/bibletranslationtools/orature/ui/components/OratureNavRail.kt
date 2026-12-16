@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -97,6 +99,8 @@ fun OratureNavRail(
     }
 }
 
+private val ItemShape = RoundedCornerShape(12.dp)
+
 @Composable
 private fun OratureNavRailItem(
     icon: ImageVector,
@@ -105,17 +109,22 @@ private fun OratureNavRailItem(
     onClick: () -> Unit
 ) {
     val pillModifier = if (selected) {
-        Modifier.background(OratureColors.OnPrimary.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+        Modifier.background(OratureColors.OnPrimary.copy(alpha = 0.18f))
     } else {
         Modifier
     }
 
+    // Fixed width + min height so every item is the same size regardless of label length or
+    // the bold selected label; clip so the ripple matches the selection pill.
     Box(
         modifier = Modifier
             .padding(vertical = 6.dp)
-            .clickable(onClick = onClick)
+            .width(64.dp)
+            .heightIn(min = 64.dp)
+            .clip(ItemShape)
             .then(pillModifier)
-            .padding(PaddingValues(vertical = 10.dp, horizontal = 8.dp)),
+            .clickable(onClick = onClick)
+            .padding(PaddingValues(vertical = 10.dp, horizontal = 4.dp)),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
