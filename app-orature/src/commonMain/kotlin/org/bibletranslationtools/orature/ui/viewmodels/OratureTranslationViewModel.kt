@@ -138,6 +138,21 @@ data class OratureTranslationUiState(
 )
 
 /**
+ * The furthest step that may be opened: what the chapter's saved chunks allow
+ * ([fromSavedChunks]), or Blind Draft while Chunking holds placed markers it has not saved.
+ *
+ * A translation chapter starts with no chunks, and Chunking's markers become chunks only when the
+ * user moves forward out of Chunking (see [chunkNavAction]). Going by the saved chunks alone, a
+ * chapter that was never chunked could not open Blind Draft, and so could never save its markers.
+ */
+internal fun reachableStep(fromSavedChunks: ChunkingStep, unsavedChunkMarkers: Boolean): ChunkingStep =
+    if (unsavedChunkMarkers && fromSavedChunks.ordinal < ChunkingStep.BLIND_DRAFT.ordinal) {
+        ChunkingStep.BLIND_DRAFT
+    } else {
+        fromSavedChunks
+    }
+
+/**
  * Drives the Orature oral-translation page shell (Phase 6a): loads the workbook for a clicked
  * (translation-mode) book, publishes it to the shared [OratureWorkbookDataStore], and exposes the
  * header state (book/chapter, prev/next), the steps-drawer state (selected/reachable step, chunks,
@@ -508,6 +523,27 @@ class OratureTranslationViewModel(
     fun setChunkSaveHandler(handler: suspend () -> Boolean) { chunkSaveHandler = handler }
     fun clearChunkSaveHandler() { chunkSaveHandler = null }
 
+    /** What the chapter's saved chunks allow, before [unsavedChunkMarkers] is taken into account. */
+    private var reachableFromSavedChunks = ChunkingStep.CHUNKING
+    private var unsavedChunkMarkers = false
+
+    /**
+     * Chunking reports whether it holds placed markers that are not saved yet; it reports false
+     * when its screen leaves, since only leaving Chunking forward saves them. See [reachableStep].
+     */
+    fun updateUnsavedChunkMarkers(unsaved: Boolean) {
+        unsavedChunkMarkers = unsaved
+        publishReachableStep(reachableFromSavedChunks)
+    }
+
+    private fun publishReachableStep(fromSavedChunks: ChunkingStep) {
+        reachableFromSavedChunks = fromSavedChunks
+        val reachable = reachableStep(fromSavedChunks, unsavedChunkMarkers)
+        if (_uiState.value.reachableStep != reachable) {
+            _uiState.value = _uiState.value.copy(reachableStep = reachable)
+        }
+    }
+
     /**
      * Whether the open project was closed underneath this screen: an import of this same book's
      * project file closes it, and a closed workbook refuses every change. The user then opens the
@@ -659,9 +695,9 @@ class OratureTranslationViewModel(
             chunks = chunkList.map {
                 OratureChunkViewData(it.sort, stepCompleted(it, step), it.sort == active?.sort)
             },
-            activeChunkSort = active?.sort,
-            reachableStep = computeReachableStep(chunkList)
+            activeChunkSort = active?.sort
         )
+        publishReachableStep(computeReachableStep(chunkList))
     }
 
     /** Whether a chunk counts as "done" for the drawer checkmark at [step] (JVM: loadChunks.completed). */
@@ -688,7 +724,7 @@ class OratureTranslationViewModel(
             chapter.observableFlowChunks
                 .map { list -> list.filter { it.contentType == ContentType.TEXT } }
                 .collect { chunkList ->
-                    _uiState.value = _uiState.value.copy(reachableStep = computeReachableStep(chunkList))
+                    publishReachableStep(computeReachableStep(chunkList))
                 }
         }
     }

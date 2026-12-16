@@ -154,6 +154,7 @@ class OratureChunkingViewModel(
             canUndo = markerModel?.canUndo() ?: false,
             canRedo = markerModel?.canRedo() ?: false
         )
+        translationVm.updateUnsavedChunkMarkers(hasUnsavedMarkers())
         // An undo or redo of a rechunk made from another step changed the active layout while this
         // step was not showing: show that layout's markers.
         if (loadedLayout != null) launchLogged { reloadIfLayoutChanged() }
@@ -164,7 +165,15 @@ class OratureChunkingViewModel(
         docked = false
         translationVm.clearUndoRedoHandlers()
         translationVm.clearChunkSaveHandler()
+        translationVm.updateUnsavedChunkMarkers(false)
     }
+
+    /**
+     * Placed markers that leaving the step forward would save as chunks: exactly when [saveSuspend]
+     * has something to save. It is what lets a never-chunked chapter open Blind Draft.
+     */
+    private fun hasUnsavedMarkers(): Boolean =
+        markerModel?.let { model -> model.canUndo() && model.markerItems.any { it.placed } } ?: false
 
     /** Whether the step's screen is in composition; only then does it drive the page header. */
     private var docked = false
@@ -410,7 +419,10 @@ class OratureChunkingViewModel(
         val canUndo = model?.canUndo() ?: false
         val canRedo = model?.canRedo() ?: false
         _uiState.value = _uiState.value.copy(canUndo = canUndo, canRedo = canRedo, markers = markerInfos)
-        if (docked) translationVm.updateChunkUndoRedo(canUndo, canRedo)
+        if (docked) {
+            translationVm.updateChunkUndoRedo(canUndo, canRedo)
+            translationVm.updateUnsavedChunkMarkers(hasUnsavedMarkers())
+        }
         updateAddDisabled()
     }
 
@@ -449,6 +461,7 @@ class OratureChunkingViewModel(
     public override fun onCleared() {
         translationVm.clearUndoRedoHandlers()
         translationVm.clearChunkSaveHandler()
+        if (docked) translationVm.updateUnsavedChunkMarkers(false)
         waveformTickerJob?.cancel()
         peakBuildJob?.cancel()
         clockEventsJob?.cancel()
