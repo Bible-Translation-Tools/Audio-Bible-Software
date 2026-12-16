@@ -6,12 +6,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import org.bibletranslationtools.orature.ui.viewmodels.OratureExportProjectViewModel
 import java.io.File
+import kotlin.random.Random
 
 /**
  * Headless "quick backup" flow (JVM: row menu's Backup → `WorkbookQuickBackupEvent` → choose a
@@ -25,7 +27,9 @@ fun OratureQuickBackup(
     onCancelled: () -> Unit,
     onFinished: (success: Boolean, location: File?) -> Unit
 ) {
-    val vm = viewModel(key = "quick-backup-$workbookDescriptorId") { OratureExportProjectViewModel(workbookDescriptorId) }
+    // A fresh export each time a backup starts: a reused one would still be done (or failed) and close at once.
+    val opening = rememberSaveable { Random.nextLong() }
+    val vm = viewModel(key = "quick-backup-$workbookDescriptorId-$opening") { OratureExportProjectViewModel(workbookDescriptorId) }
     val state by vm.uiState.collectAsState()
     var destination by remember { mutableStateOf<PlatformFile?>(null) }
     var exportStarted by remember { mutableStateOf(false) }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +62,7 @@ import org.bibletranslationtools.orature.ui.viewmodels.OratureExportProjectViewM
 import org.bibletranslationtools.otter.common.domain.project.exporter.ExportType
 import org.jetbrains.compose.resources.stringResource
 import java.io.File
+import kotlin.random.Random
 
 /**
  * The project-export modal (JVM: `ExportProjectDialog`). A two-pane dialog: a left rail of
@@ -76,7 +78,9 @@ fun OratureExportProjectDialog(
     onDismiss: () -> Unit,
     onFinished: (success: Boolean, location: File?) -> Unit
 ) {
-    val vm = viewModel(key = "export-$workbookDescriptorId") { OratureExportProjectViewModel(workbookDescriptorId) }
+    // A fresh export each time the dialog opens: a reused one would still be done (or failed) and close at once.
+    val opening = rememberSaveable { Random.nextLong() }
+    val vm = viewModel(key = "export-$workbookDescriptorId-$opening") { OratureExportProjectViewModel(workbookDescriptorId) }
     val state by vm.uiState.collectAsState()
 
     val saver = rememberFileSaverLauncher { file -> file?.let(vm::export) }
