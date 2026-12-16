@@ -78,6 +78,7 @@ object OratureColors {
     val StatusComplete get() = pick(0xFF82A93F, 0xFF2EC144)      // -wa-status-complete
     val Accent get() = pick(0xFFFFB100, 0xFFF39422)             // -wa-accent
     val OnSurfacePrimary get() = pick(0xFF0E0E0E, 0xFFE6E6E6)    // Figma color/on-surface/primary
+    val OnSurfaceSecondary get() = pick(0xFF343434, 0xFFCCCCCC)  // Figma color/on-surface/secondary
     val Error get() = pick(0xFFC3362D, 0xFFFF8A80)               // Figma color/error/on-surface
 
     // Waveform rendering (JVM common/data/ColorTheme.kt: WAV_COLOR_* / WAV_BACKGROUND_COLOR_*).

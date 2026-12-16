@@ -33,19 +33,25 @@ import org.bibletranslationtools.orature.ui.OratureColors
 
 private val MenuShape = RoundedCornerShape(16.dp)
 
-// Figma effect style "Level 3": two #1F1F1F drop shadows, both cast downward.
-private val MenuShadowFar = Shadow(radius = 38.dp, color = Color(0x4D1F1F1F), offset = DpOffset(0.dp, 19.dp))
-private val MenuShadowNear = Shadow(radius = 12.dp, color = Color(0x381F1F1F), offset = DpOffset(0.dp, 15.dp))
+// Figma effect styles: two #1F1F1F drop shadows each, both cast downward.
+val OratureShadowLevel2 = listOf(
+    Shadow(radius = 20.dp, color = Color(0x301F1F1F), offset = DpOffset(0.dp, 10.dp)),
+    Shadow(radius = 6.dp, color = Color(0x3B1F1F1F), offset = DpOffset(0.dp, 6.dp))
+)
+val OratureShadowLevel3 = listOf(
+    Shadow(radius = 38.dp, color = Color(0x4D1F1F1F), offset = DpOffset(0.dp, 19.dp)),
+    Shadow(radius = 12.dp, color = Color(0x381F1F1F), offset = DpOffset(0.dp, 15.dp))
+)
 
-// Room around the panel for those shadows to draw in: the far one reaches ~38dp sideways and
+// Room around the panel for the shadows to draw in: Level 3's far one reaches ~38dp sideways and
 // 19 + 38dp below.
 private val MenuShadowInset = 40.dp
 private val MenuShadowInsetBottom = 60.dp
 
 /**
  * Orature's popover menu (Figma "Menu", Orature 6131:18291): a white panel with 16dp corners,
- * 16dp vertical padding and the Level 3 shadow. Fill it with [OratureMenuItem]s, or with any
- * content that wants the same panel.
+ * 16dp vertical padding and the Level 3 shadow ([shadows]). Fill it with [OratureMenuItem]s, or
+ * with any content that wants the same panel.
  *
  * M3's own surface only has a generic elevation shadow and clips anything drawn outside it, so it
  * is made invisible and the panel is drawn inside it, inset far enough for the shadow to show. A
@@ -55,6 +61,7 @@ private val MenuShadowInsetBottom = 60.dp
 fun OratureMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
+    shadows: List<Shadow> = OratureShadowLevel3,
     content: @Composable ColumnScope.() -> Unit
 ) {
     DropdownMenu(
@@ -73,8 +80,7 @@ fun OratureMenu(
             Column(
                 modifier = Modifier
                     .widthIn(min = 320.dp)
-                    .dropShadow(MenuShape, MenuShadowFar)
-                    .dropShadow(MenuShape, MenuShadowNear)
+                    .then(shadows.fold(Modifier as Modifier) { m, s -> m.dropShadow(MenuShape, s) })
                     .background(OratureColors.Foreground, MenuShape)
                     .clip(MenuShape)
                     .padding(vertical = 16.dp),
