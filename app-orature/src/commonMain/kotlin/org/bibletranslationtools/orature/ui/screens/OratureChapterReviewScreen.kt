@@ -27,9 +27,6 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -60,6 +57,8 @@ import org.bibletranslationtools.orature.resources.previousChunk
 import org.bibletranslationtools.orature.resources.sourceAudio
 import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.components.OratureAudioPlayerRow
+import org.bibletranslationtools.orature.ui.components.OratureMenu
+import org.bibletranslationtools.orature.ui.components.OratureMenuItem
 import org.bibletranslationtools.orature.ui.components.OraturePluginOpenedCover
 import org.bibletranslationtools.orature.ui.components.PlaybackSpeedMenu
 import org.bibletranslationtools.orature.ui.viewmodels.OratureChapterReviewViewModel
@@ -270,25 +269,21 @@ private fun AddMarkerSplitButton(
             ) {
                 Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
             }
-            DropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.addVerseMarker)) },
-                    leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null) },
+            OratureMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                OratureMenuItem(
+                    icon = Icons.Filled.Bookmark,
+                    label = stringResource(Res.string.addVerseMarker),
                     onClick = { selected = MarkerKind.VERSE; menuOpen = false }
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.addBookMarker)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
+                OratureMenuItem(
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    label = stringResource(Res.string.addBookMarker),
                     enabled = canAddBookMarker,
                     onClick = { selected = MarkerKind.BOOK; menuOpen = false }
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.addChapterMarker)) },
-                    leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },
+                OratureMenuItem(
+                    icon = Icons.Filled.Description,
+                    label = stringResource(Res.string.addChapterMarker),
                     enabled = canAddChapterMarker,
                     onClick = { selected = MarkerKind.CHAPTER; menuOpen = false }
                 )

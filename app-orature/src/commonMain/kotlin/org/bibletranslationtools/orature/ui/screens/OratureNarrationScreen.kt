@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Redo
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +51,8 @@ import org.bibletranslationtools.orature.resources.redo
 import org.bibletranslationtools.orature.resources.restartChapter
 import org.bibletranslationtools.orature.resources.undo
 import org.bibletranslationtools.orature.ui.OratureColors
+import org.bibletranslationtools.orature.ui.components.OratureMenu
+import org.bibletranslationtools.orature.ui.components.OratureMenuItem
 import org.bibletranslationtools.orature.ui.components.OratureAudioWorkspace
 import org.bibletranslationtools.orature.ui.components.OratureChapterSelector
 import org.bibletranslationtools.orature.ui.components.OratureNarrationToolBar
@@ -317,32 +321,32 @@ private fun NarrationHeader(
                     tint = OratureColors.RegularText
                 )
             }
-            DropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
+            OratureMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 // Plugin items appear when a plugin of that type is configured, and are always
                 // enabled — the chapter take is compiled on demand (JVM: no enableWhen on these).
                 if (editorConfigured) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.openChapterIn)) },
+                    OratureMenuItem(
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        label = stringResource(Res.string.openChapterIn),
                         onClick = { menuOpen = false; onOpenChapterInEditor() }
                     )
                 }
                 if (markerConfigured) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.editVerseMarkers)) },
+                    OratureMenuItem(
+                        icon = Icons.Filled.Bookmark,
+                        label = stringResource(Res.string.editVerseMarkers),
                         onClick = { menuOpen = false; onEditVerseMarkers() }
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.restartChapter)) },
+                OratureMenuItem(
+                    icon = Icons.Filled.RestartAlt,
+                    label = stringResource(Res.string.restartChapter),
                     enabled = canRestartChapter,
                     onClick = { menuOpen = false; onRestartChapter() }
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.`import`)) },
+                OratureMenuItem(
+                    icon = Icons.Filled.Download,
+                    label = stringResource(Res.string.`import`),
                     enabled = canImportChapterAudio,
                     onClick = { menuOpen = false; audioPicker.launch() }
                 )

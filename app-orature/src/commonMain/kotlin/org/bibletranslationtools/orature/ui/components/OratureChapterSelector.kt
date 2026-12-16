@@ -24,9 +24,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -131,13 +129,10 @@ fun OratureChapterSelector(
                 Text(text = chapterTitle, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = OratureColors.RegularText)
             }
 
-            DropdownMenu(
-                expanded = gridOpen,
-                onDismissRequest = { gridOpen = false },
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
+            OratureMenu(expanded = gridOpen, onDismissRequest = { gridOpen = false }) {
                 ChapterGrid(
                     chapters = chapters,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
                     onSelect = {
                         gridOpen = false
                         onSelectChapter(it)
@@ -171,10 +166,11 @@ fun OratureChapterSelector(
 @Composable
 private fun ChapterGrid(
     chapters: List<OratureChapterGridItem>,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = Modifier.padding(12.dp),
+        modifier = modifier.padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         chapters.chunked(GRID_COLUMNS).forEach { row ->

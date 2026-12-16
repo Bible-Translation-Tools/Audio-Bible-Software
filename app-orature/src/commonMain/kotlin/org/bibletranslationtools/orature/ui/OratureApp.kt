@@ -77,6 +77,8 @@ object OratureColors {
     val BtnIconBorderColor get() = pick(0x33001533, 0x33FFFFFF)  // -wa-btn-icon-border-color
     val StatusComplete get() = pick(0xFF82A93F, 0xFF2EC144)      // -wa-status-complete
     val Accent get() = pick(0xFFFFB100, 0xFFF39422)             // -wa-accent
+    val OnSurfacePrimary get() = pick(0xFF0E0E0E, 0xFFE6E6E6)    // Figma color/on-surface/primary
+    val Error get() = pick(0xFFC3362D, 0xFFFF8A80)               // Figma color/error/on-surface
 
     // Waveform rendering (JVM common/data/ColorTheme.kt: WAV_COLOR_* / WAV_BACKGROUND_COLOR_*).
     val WaveformLine get() = pick(0xFF66768B, 0xFF808080)        // WAV_COLOR_LIGHT / WAV_COLOR_DARK

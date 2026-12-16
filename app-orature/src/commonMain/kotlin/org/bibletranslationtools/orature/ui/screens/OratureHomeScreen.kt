@@ -15,13 +15,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +52,8 @@ import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.components.OratureBookTable
 import org.bibletranslationtools.orature.ui.components.OratureEditionChangeDialog
 import org.bibletranslationtools.orature.ui.components.OratureImportButton
+import org.bibletranslationtools.orature.ui.components.OratureMenu
+import org.bibletranslationtools.orature.ui.components.OratureMenuItem
 import org.bibletranslationtools.orature.ui.components.OratureNewProjectCard
 import org.bibletranslationtools.orature.ui.components.OratureProjectGroupCard
 import org.bibletranslationtools.orature.ui.components.OratureProjectWizardSection
@@ -352,16 +351,12 @@ private fun OratureBookSection(
                     active = menuExpanded,
                     onClick = { menuExpanded = true }
                 )
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
+                OratureMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     // JVM: ProjectGroupOptionMenu — Modify Contributors (Delete Project is deferred
                     // with the project-deletion-queue guard).
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.modifyContributors)) },
-                        leadingIcon = { Icon(Icons.Filled.Group, contentDescription = null) },
+                    OratureMenuItem(
+                        icon = Icons.Filled.Group,
+                        label = stringResource(Res.string.modifyContributors),
                         enabled = selectedGroup?.books?.isNotEmpty() == true,
                         onClick = {
                             menuExpanded = false
@@ -370,11 +365,9 @@ private fun OratureBookSection(
                     )
                     // Update Edition / Change Edition: move every book to another installed edition (O1-Q1).
                     selectedGroup?.edition?.let { edition ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(stringResource(if (edition.updateAvailable) Res.string.updateEdition else Res.string.changeEdition))
-                            },
-                            leadingIcon = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
+                        OratureMenuItem(
+                            icon = Icons.Filled.SwapHoriz,
+                            label = stringResource(if (edition.updateAvailable) Res.string.updateEdition else Res.string.changeEdition),
                             onClick = {
                                 menuExpanded = false
                                 onChangeGroupEdition(selectedGroup)
@@ -384,13 +377,14 @@ private fun OratureBookSection(
                     // Delete Project — disabled when any book has progress (JVM: disableWhen
                     // books.any { progress > 0 }). Deletes after an undo window.
                     val groupHasProgress = selectedGroup?.books?.any { it.progress > 0.0 } == true
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.deleteProject), color = MaterialTheme.colorScheme.error) },
-                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    OratureMenuItem(
+                        icon = Icons.Outlined.Delete,
+                        label = stringResource(Res.string.deleteProject),
+                        color = OratureColors.Error,
                         enabled = selectedGroup != null && !groupHasProgress,
                         onClick = {
                             menuExpanded = false
-                            val key = selectedGroup?.key ?: return@DropdownMenuItem
+                            val key = selectedGroup?.key ?: return@OratureMenuItem
                             onScheduleGroupDelete(key)
                             scope.launch {
                                 val r = snackbarHostState.showSnackbar(
