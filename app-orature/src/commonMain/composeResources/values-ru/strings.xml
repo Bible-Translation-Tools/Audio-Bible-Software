@@ -51,7 +51,6 @@
     <string name="redoAction">Повторить действие</string>
     <string name="editVerseMarkers">Редактирование маркеров стихов</string>
     <string name="restartChapter">Перезапустить главу</string>
-    <string name="narrationTitle">Повествующая\: %1$s</string>
     <string name="currentVerseTitle">Текущий\: %1$s %2$s</string>
     <string name="currentTitle">Текущий\: %1$s</string>
     <string name="open">Открытый</string>
@@ -399,7 +398,6 @@
     <string name="burritoWrapper">Burrito Wrapper</string>
     <string name="chooseExecutable">Выбрать приложение</string>
     <string name="external_apps">Внешние приложения</string>
-    <string name="noAppsConfigured">Внешние приложения не настроены.</string>
     <string name="noDevicesFound">Устройства не найдены</string>
     <string name="systemDefault">Системное по умолчанию</string>
     <string name="zoomIn">Приблизить</string>

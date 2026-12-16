@@ -51,7 +51,6 @@
     <string name="redoAction">Redo Action</string>
     <string name="editVerseMarkers">Edit Verse Markers</string>
     <string name="restartChapter">Restart Chapter</string>
-    <string name="narrationTitle">Narrating\: %1$s</string>
     <string name="currentVerseTitle">Current\: %1$s %2$s</string>
     <string name="currentTitle">Current\: %1$s</string>
     <string name="open">తెరవండి</string>
@@ -399,7 +398,6 @@
     <string name="burritoWrapper">Burrito Wrapper</string>
     <string name="chooseExecutable">Choose an application</string>
     <string name="external_apps">External Apps</string>
-    <string name="noAppsConfigured">No external applications configured.</string>
     <string name="noDevicesFound">No devices found</string>
     <string name="systemDefault">System default</string>
     <string name="zoomIn">Zoom in</string>

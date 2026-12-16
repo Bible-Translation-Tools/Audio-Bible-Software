@@ -2,32 +2,30 @@ package org.bibletranslationtools.orature.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Publish
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.Publish
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -38,16 +36,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.backup
 import org.bibletranslationtools.orature.resources.bookNameExportTitle
 import org.bibletranslationtools.orature.resources.chapter
-import org.bibletranslationtools.orature.resources.close
 import org.bibletranslationtools.orature.resources.estimatedFileSize
 import org.bibletranslationtools.orature.resources.exportMixedEditionsWarning
 import org.bibletranslationtools.orature.resources.exportProject
@@ -58,6 +59,7 @@ import org.bibletranslationtools.orature.resources.sourceAudio
 import org.bibletranslationtools.orature.ui.OratureColors
 import org.bibletranslationtools.orature.ui.viewmodels.OratureExportChapter
 import org.bibletranslationtools.orature.ui.viewmodels.OratureExportProjectViewModel
+import org.bibletranslationtools.orature.ui.viewmodels.OratureExportUiState
 import org.bibletranslationtools.otter.common.domain.project.exporter.ExportType
 import org.jetbrains.compose.resources.stringResource
 import java.io.File
@@ -86,35 +88,39 @@ fun OratureExportProjectDialog(
         else if (state.error != null) onFinished(false, null)
     }
 
+    OratureExportProjectContent(
+        state = state,
+        onDismiss = onDismiss,
+        onSelectType = vm::selectType,
+        onToggleChapter = vm::toggleChapter,
+        onToggleAll = vm::toggleAll,
+        onExport = {
+            vm.acknowledgeError()
+            saver.launch(vm.suggestedExportName(), vm.exportExtension())
+        }
+    )
+}
+
+/** The export dialog for [state]; [onExport] asks where to save and exports there. */
+@Composable
+fun OratureExportProjectContent(
+    state: OratureExportUiState,
+    onDismiss: () -> Unit,
+    onSelectType: (ExportType) -> Unit,
+    onToggleChapter: (Int) -> Unit,
+    onToggleAll: (Boolean) -> Unit,
+    onExport: () -> Unit
+) {
     val exporting = state.progress != null
-    Dialog(onDismissRequest = { if (!exporting) onDismiss() }) {
+    // Up to 970dp wide; on a phone it fills the width.
+    Dialog(onDismissRequest = { if (!exporting) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            modifier = Modifier.width(720.dp),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.padding(16.dp).widthIn(max = 970.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column {
-                // ---- Header (JVM confirm-dialog__header) ----
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(Res.string.bookNameExportTitle, state.bookTitle),
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = OratureColors.RegularText,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onDismiss, enabled = !exporting) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(Res.string.close),
-                            tint = OratureColors.RegularText
-                        )
-                    }
-                }
-                HorizontalDivider(color = OratureColors.SurfaceTertiary)
+                OratureDialogHeader(stringResource(Res.string.bookNameExportTitle, state.bookTitle), onDismiss, closeEnabled = !exporting)
 
                 if (state.isLoading) {
                     Row(
@@ -124,31 +130,52 @@ fun OratureExportProjectDialog(
                         CircularProgressIndicator(color = OratureColors.Primary)
                     }
                 } else {
-                    // ---- Body: left type rail | right chapter table ----
-                    Row(modifier = Modifier.fillMaxWidth().height(320.dp)) {
-                        Column(
-                            modifier = Modifier
-                                .width(240.dp)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            ExportTypeCard(stringResource(Res.string.backup), state.selectedType == ExportType.BACKUP) { vm.selectType(ExportType.BACKUP) }
-                            ExportTypeCard(stringResource(Res.string.sourceAudio), state.selectedType == ExportType.SOURCE_AUDIO) { vm.selectType(ExportType.SOURCE_AUDIO) }
-                            ExportTypeCard(stringResource(Res.string.listen), state.selectedType == ExportType.LISTEN) { vm.selectType(ExportType.LISTEN) }
-                            ExportTypeCard(stringResource(Res.string.publish), state.selectedType == ExportType.PUBLISH) { vm.selectType(ExportType.PUBLISH) }
-                        }
-                        VerticalDivider(color = OratureColors.SurfaceTertiary)
-                        ChapterTable(
-                            chapters = state.chapters,
-                            onToggleChapter = vm::toggleChapter,
-                            onToggleAll = vm::toggleAll,
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                    // ---- Body: the export kinds and the chapter table ----
+                    val wide = isWideLayout()
+                    val kinds: @Composable () -> Unit = {
+                        val kindNames = listOf(
+                            ExportType.SOURCE_AUDIO to Res.string.sourceAudio,
+                            ExportType.BACKUP to Res.string.backup,
+                            ExportType.LISTEN to Res.string.listen,
+                            ExportType.PUBLISH to Res.string.publish
                         )
+                        for ((type, name) in kindNames) {
+                            ExportTypeCard(stringResource(name), state.selectedType == type, dense = !wide) { onSelectType(type) }
+                        }
                     }
-                    HorizontalDivider(color = OratureColors.SurfaceTertiary)
+                    // Both arrangements give way on a short screen, so the footer stays in reach.
+                    if (!wide) {
+                        // A phone has no room for them side by side: the kinds go above the chapters.
+                        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                            kinds()
+                            HorizontalDivider(color = OratureColors.CardBorder)
+                            ChapterTable(
+                                chapters = state.chapters,
+                                rowHeight = 56.dp,
+                                progressWidth = 120.dp,
+                                onToggleChapter = onToggleChapter,
+                                onToggleAll = onToggleAll,
+                                modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 280.dp)
+                            )
+                        }
+                    } else {
+                        Row(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 540.dp)) {
+                            Column(modifier = Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState())) { kinds() }
+                            VerticalDivider(color = OratureColors.CardBorder)
+                            ChapterTable(
+                                chapters = state.chapters,
+                                rowHeight = 88.dp,
+                                progressWidth = 213.dp,
+                                onToggleChapter = onToggleChapter,
+                                onToggleAll = onToggleAll,
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = OratureColors.CardBorder)
 
                     // ---- Footer (estimated size + Export) ----
-                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                         // A13's fallback: allowed, with a warning.
                         if (state.mixedEditionChapters.isNotEmpty()) {
                             Text(
@@ -159,33 +186,24 @@ fun OratureExportProjectDialog(
                             )
                         }
                         if (exporting) {
-                            LinearProgressIndicator(
-                                progress = { state.progress ?: 0f },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = OratureColors.Primary
-                            )
+                            BookProgress(state.progress?.toDouble() ?: 0.0, Modifier.fillMaxWidth().height(8.dp))
                         } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Text(
                                     stringResource(Res.string.estimatedFileSize, formatSize(state.estimatedSizeBytes)),
-                                    fontSize = 14.sp,
-                                    color = OratureColors.NoteText,
+                                    fontSize = 16.sp,
+                                    lineHeight = 24.sp,
+                                    color = OratureColors.TextTertiary,
                                     modifier = Modifier.weight(1f)
                                 )
-                                val anySelected = state.chapters.any { it.selected }
-                                Button(
-                                    onClick = {
-                                        vm.acknowledgeError();
-                                        saver.launch(vm.suggestedExportName(), vm.exportExtension())
-                                    },
-                                    enabled = anySelected,
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = OratureColors.Primary)
-                                ) {
-                                    Icon(Icons.Filled.Publish, contentDescription = null, modifier = Modifier.width(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(Res.string.exportProject))
-                                }
+                                NarrationButton(
+                                    stringResource(Res.string.exportProject),
+                                    Icons.Rounded.Publish,
+                                    NarrationButtonStyle.PRIMARY,
+                                    onClick = onExport,
+                                    enabled = state.chapters.any { it.selected },
+                                    horizontalPadding = 16.dp
+                                )
                             }
                         }
                     }
@@ -195,95 +213,82 @@ fun OratureExportProjectDialog(
     }
 }
 
-/** Left-rail export-type card (JVM: `cardRadioButton`). Selected = primary-light fill. */
+/**
+ * An export kind: the name and a radio mark at the end; the chosen one on the brand tint, in brand.
+ * [dense] narrows its padding for the phone layout.
+ */
 @Composable
-private fun ExportTypeCard(label: String, selected: Boolean, onSelect: () -> Unit) {
+private fun ExportTypeCard(label: String, selected: Boolean, dense: Boolean = false, onSelect: () -> Unit) {
+    val color = if (selected) OratureColors.Primary else OratureColors.RegularText80
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .selectable(selected = selected, onClick = onSelect)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
             .background(if (selected) OratureColors.PrimaryLight else MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = if (dense) 8.dp else 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(
-            selected = selected,
-            onClick = onSelect,
-            colors = RadioButtonDefaults.colors(
-                selectedColor = OratureColors.Primary,
-                unselectedColor = OratureColors.NoteText
-            )
-        )
-        Text(
-            label,
-            color = OratureColors.RegularText,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            modifier = Modifier.padding(start = 8.dp)
-        )
+        Text(label, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, color = color, modifier = Modifier.weight(1f))
+        Icon(if (selected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked, contentDescription = null, tint = color)
     }
 }
 
-/** The right-pane chapter table (JVM: `ExportProjectTableView`): select-all header + per-chapter
- *  checkbox, chapter number, and a progress bar. */
+/**
+ * The chapter table: a header with select-all, Chapter and Progress, then a row per chapter with
+ * its checkbox, number and progress. Chapters the kind can't export are dimmed and can't be ticked.
+ */
 @Composable
 private fun ChapterTable(
     chapters: List<OratureExportChapter>,
+    rowHeight: Dp,
+    progressWidth: Dp,
     onToggleChapter: (Int) -> Unit,
     onToggleAll: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val checkboxColors = CheckboxDefaults.colors(checkedColor = OratureColors.Primary, uncheckedColor = OratureColors.RegularText80)
     Column(modifier = modifier) {
         val selectable = chapters.filter { it.selectable }
         val allSelected = selectable.isNotEmpty() && selectable.all { it.selected }
         Row(
-            modifier = Modifier.fillMaxWidth().background(OratureColors.TableHeaderBackground)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().background(OratureColors.Background).padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(
-                checked = allSelected,
-                onCheckedChange = { onToggleAll(it) },
-                enabled = selectable.isNotEmpty()
-            )
-            Text(
-                stringResource(Res.string.chapter),
-                fontWeight = FontWeight.Bold,
-                color = OratureColors.RegularText,
-                modifier = Modifier.weight(1f).padding(start = 8.dp)
-            )
-            Text(
-                stringResource(Res.string.progress),
-                fontWeight = FontWeight.Bold,
-                color = OratureColors.RegularText,
-                modifier = Modifier.width(120.dp)
-            )
+            Box(modifier = Modifier.width(72.dp), contentAlignment = Alignment.Center) {
+                Checkbox(checked = allSelected, onCheckedChange = { onToggleAll(it) }, enabled = selectable.isNotEmpty(), colors = checkboxColors)
+            }
+            HeaderLabel(stringResource(Res.string.chapter), Modifier.weight(1f))
+            HeaderLabel(stringResource(Res.string.progress), Modifier.width(progressWidth))
         }
         Column(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
             for (ch in chapters) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = ch.selected,
-                        onCheckedChange = { onToggleChapter(ch.sort) },
-                        enabled = ch.selectable
-                    )
+                Row(modifier = Modifier.fillMaxWidth().height(rowHeight), verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.width(72.dp), contentAlignment = Alignment.Center) {
+                        Checkbox(checked = ch.selected, onCheckedChange = { onToggleChapter(ch.sort) }, enabled = ch.selectable, colors = checkboxColors)
+                    }
                     Text(
                         "${ch.sort}",
-                        color = if (ch.selectable) OratureColors.RegularText else OratureColors.NoteText,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp)
+                        fontSize = 20.sp,
+                        lineHeight = 32.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (ch.selectable) OratureColors.RegularText else OratureColors.Disabled,
+                        modifier = Modifier.weight(1f).padding(horizontal = 16.dp)
                     )
-                    LinearProgressIndicator(
-                        progress = { ch.progress.toFloat() },
-                        modifier = Modifier.width(120.dp),
-                        color = OratureColors.StatusComplete,
-                        trackColor = OratureColors.SurfaceTertiary
-                    )
+                    BookProgress(ch.progress, Modifier.width(progressWidth).padding(horizontal = 16.dp).height(8.dp))
                 }
+                HorizontalDivider(color = OratureColors.CardBorder)
             }
         }
     }
+}
+
+@Composable
+private fun HeaderLabel(text: String, modifier: Modifier) {
+    Text(
+        text, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, color = OratureColors.RegularText80,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+    )
 }
 
 /**

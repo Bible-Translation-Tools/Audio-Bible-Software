@@ -4,9 +4,30 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.SpaceDashboard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -15,118 +36,192 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import org.bibletranslationtools.orature.resources.Res
+import org.bibletranslationtools.orature.resources.home
+import org.bibletranslationtools.orature.resources.info
+import org.bibletranslationtools.orature.resources.projects
+import org.bibletranslationtools.orature.resources.resources
+import org.bibletranslationtools.orature.resources.settings
 import org.bibletranslationtools.orature.ui.components.OratureInfoDrawer
-import org.bibletranslationtools.orature.ui.components.OratureNavDestination
-import org.bibletranslationtools.orature.ui.components.OratureNavRail
+import org.bibletranslationtools.orature.ui.components.OratureResourcesDrawer
 import org.bibletranslationtools.orature.ui.components.OratureSettingsDrawer
+import org.bibletranslationtools.orature.ui.components.isWideLayout
 import org.bibletranslationtools.orature.ui.navigation.OratureHomeRoute
 import org.bibletranslationtools.orature.ui.navigation.OratureSplashRoute
+import org.bibletranslationtools.shared.ui.platform.PlatformBackHandler
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
-/** Which left drawer (if any) is currently open over the content. */
+/** Which drawer (if any) is currently open over the content. */
 private enum class OpenDrawer { NONE, RESOURCES, SETTINGS, INFO }
 
 /**
- * The persistent app shell (JVM: `RootView` = `borderpane { left<AppBar>; center<AppContent> }`).
- * The nav rail lives here, OUTSIDE the nav graph, so it stays present on every screen — home,
- * the project mode pages, everywhere — while [content] (the NavHost) swaps beneath it. The
- * Settings/Info drawers are toggled by the rail and overlay whatever content is showing, so
- * they too are hoisted here and work from any screen.
- *
- * The rail is hidden only on the splash route (a full-bleed loading screen), matching the JVM
- * app where RootView appears after the splash.
+ * The persistent app shell: navigation plus the Resources/Settings/Info drawers, OUTSIDE the nav
+ * graph, around [content] (the NavHost). Nothing is shown on the splash route.
  */
 @Composable
 fun OratureRootShell(
     navController: NavHostController,
     content: @Composable () -> Unit
 ) {
-    var openDrawer by remember { mutableStateOf(OpenDrawer.NONE) }
-
     // Locked while an external editor plugin has a take open (currently set by Final Review) — the
-    // rail lives outside the nav graph entirely, so this app-scoped lock is how that reaches it.
+    // shell lives outside the nav graph entirely, so this app-scoped lock is how that reaches it.
     val navigationLock = koinInject<OratureNavigationLock>()
     val locked by navigationLock.locked.collectAsState()
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
-    val isSplash = destination?.hasRoute(OratureSplashRoute::class) == true
     val isHome = destination?.hasRoute(OratureHomeRoute::class) == true
 
-    val selected: OratureNavDestination? = when {
-        openDrawer == OpenDrawer.RESOURCES -> OratureNavDestination.RESOURCES
-        openDrawer == OpenDrawer.SETTINGS -> OratureNavDestination.SETTINGS
-        openDrawer == OpenDrawer.INFO -> OratureNavDestination.INFO
-        isHome -> OratureNavDestination.HOME
-        else -> null
+    OratureShellLayout(
+        isSplash = destination?.hasRoute(OratureSplashRoute::class) == true,
+        isHome = isHome,
+        locked = locked,
+        onHome = {
+            if (!isHome) {
+                navController.navigate(OratureHomeRoute) {
+                    popUpTo(OratureHomeRoute) { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+        },
+        content = content
+    )
+}
+
+/**
+ * The shell's layout. The narrow layout has a bottom bar, on Home only. The wide layout has a
+ * rail on every screen: Home at the top; Resources, Settings and Info at the bottom. Resources
+ * opens the Resources drawer (installed source texts and audio) in both layouts.
+ *
+ * The drawers overlay the content and are as wide as the window allows (up to 550dp), so on a
+ * phone an open drawer reads as its own tab.
+ */
+@Composable
+internal fun OratureShellLayout(
+    isSplash: Boolean,
+    isHome: Boolean,
+    locked: Boolean,
+    onHome: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    var openDrawer by remember { mutableStateOf(OpenDrawer.NONE) }
+    val wide = isWideLayout()
+    val showRail = !isSplash && wide
+    val showBar = !isSplash && !wide && isHome
+
+    fun toggle(drawer: OpenDrawer) {
+        openDrawer = if (openDrawer == drawer) OpenDrawer.NONE else drawer
+    }
+    val goHome = {
+        openDrawer = OpenDrawer.NONE
+        onHome()
     }
 
     Row(modifier = Modifier.fillMaxSize()) {
-        if (!isSplash) {
-            // Dimmed (not hidden) + inert while locked — visible for context, same treatment as
-            // the translation page's own steps drawer/chapter selector under the same lock.
-            OratureNavRail(
-                modifier = Modifier.alpha(if (locked) 0.5f else 1f),
+        if (showRail) {
+            // Disabled (dimmed, inert) while locked — visible for context, same treatment as the
+            // translation page's own steps drawer/chapter selector under the same lock.
+            @Composable
+            fun item(icon: ImageVector, label: StringResource, selected: Boolean, onClick: () -> Unit) = NavigationRailItem(
                 selected = selected,
-                onHomeClick = {
-                    if (locked) return@OratureNavRail
-                    openDrawer = OpenDrawer.NONE
-                    if (!isHome) {
-                        navController.navigate(OratureHomeRoute) {
-                            popUpTo(OratureHomeRoute) { inclusive = false }
-                            launchSingleTop = true
-                        }
-                    }
-                },
-                onSettingsClick = {
-                    if (locked) return@OratureNavRail
-                    openDrawer = if (openDrawer == OpenDrawer.SETTINGS) OpenDrawer.NONE else OpenDrawer.SETTINGS
-                },
-                onInfoClick = {
-                    if (locked) return@OratureNavRail
-                    openDrawer = if (openDrawer == OpenDrawer.INFO) OpenDrawer.NONE else OpenDrawer.INFO
-                },
-                onResourcesClick = {
-                    if (locked) return@OratureNavRail
-                    openDrawer = if (openDrawer == OpenDrawer.RESOURCES) OpenDrawer.NONE else OpenDrawer.RESOURCES
-                }
-            )
-        }
-
-        // Content area (right of the rail, or full-bleed on splash); drawers overlay it.
-        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            content()
-
-            if (!isSplash && openDrawer != OpenDrawer.NONE) {
-                // Dimming scrim: click outside closes the drawer (JVM: HiddenSidesPane + dim overlay).
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.32f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { openDrawer = OpenDrawer.NONE }
+                onClick = onClick,
+                icon = { Icon(icon, contentDescription = null) },
+                label = { Text(stringResource(label), textAlign = TextAlign.Center) },
+                enabled = !locked,
+                colors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = OratureColors.Primary,
+                    selectedTextColor = OratureColors.Primary,
+                    indicatorColor = OratureColors.PrimaryLight,
+                    unselectedIconColor = OratureColors.RegularText80,
+                    unselectedTextColor = OratureColors.RegularText80
                 )
-                when (openDrawer) {
-                    OpenDrawer.SETTINGS -> OratureSettingsDrawer(
-                        onClose = { openDrawer = OpenDrawer.NONE },
-                        modifier = Modifier.align(Alignment.CenterStart)
+            )
+            // 80dp, so a two-word label wraps onto two lines.
+            NavigationRail(modifier = Modifier.width(80.dp), containerColor = MaterialTheme.colorScheme.surface) {
+                item(Icons.Filled.Home, Res.string.home, isHome && openDrawer == OpenDrawer.NONE, goHome)
+                Spacer(Modifier.weight(1f))
+                item(Icons.Outlined.SpaceDashboard, Res.string.resources, openDrawer == OpenDrawer.RESOURCES) {
+                    toggle(OpenDrawer.RESOURCES)
+                }
+                item(Icons.Filled.Settings, Res.string.settings, openDrawer == OpenDrawer.SETTINGS) {
+                    toggle(OpenDrawer.SETTINGS)
+                }
+                item(Icons.Filled.Info, Res.string.info, openDrawer == OpenDrawer.INFO) { toggle(OpenDrawer.INFO) }
+            }
+        }
+        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            // Content area (beside the rail / above the bar, or full-bleed); drawers overlay it.
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                content()
+
+                if (!isSplash && openDrawer != OpenDrawer.NONE) {
+                    // System back closes the drawer, not the screen under it. Registered after
+                    // content()'s handlers, so it is the one back goes to.
+                    PlatformBackHandler(enabled = true) { openDrawer = OpenDrawer.NONE }
+                    // Dimming scrim: click outside closes the drawer (JVM: HiddenSidesPane + dim overlay).
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.32f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { openDrawer = OpenDrawer.NONE }
                     )
-                    OpenDrawer.RESOURCES -> org.bibletranslationtools.orature.ui.components.OratureResourcesDrawer(
-                        onClose = { openDrawer = OpenDrawer.NONE },
-                        modifier = Modifier.align(Alignment.CenterStart)
-                    )
-                    OpenDrawer.INFO -> OratureInfoDrawer(
-                        onClose = { openDrawer = OpenDrawer.NONE },
-                        modifier = Modifier.align(Alignment.CenterStart)
-                    )
-                    OpenDrawer.NONE -> Unit
+                    when (openDrawer) {
+                        OpenDrawer.SETTINGS -> OratureSettingsDrawer(
+                            onClose = { openDrawer = OpenDrawer.NONE },
+                            modifier = Modifier.align(Alignment.CenterStart)
+                        )
+                        OpenDrawer.RESOURCES -> OratureResourcesDrawer(
+                            onClose = { openDrawer = OpenDrawer.NONE },
+                            modifier = Modifier.align(Alignment.CenterStart)
+                        )
+                        OpenDrawer.INFO -> OratureInfoDrawer(
+                            onClose = { openDrawer = OpenDrawer.NONE },
+                            modifier = Modifier.align(Alignment.CenterStart)
+                        )
+                        OpenDrawer.NONE -> Unit
+                    }
+                }
+            }
+            if (showBar) {
+                val colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = OratureColors.Primary,
+                    selectedTextColor = OratureColors.Primary,
+                    indicatorColor = OratureColors.PrimaryLight,
+                    unselectedIconColor = OratureColors.RegularText80,
+                    unselectedTextColor = OratureColors.RegularText80
+                )
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    @Composable
+                    fun item(icon: ImageVector, label: StringResource, selected: Boolean, onClick: () -> Unit) =
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = onClick,
+                            icon = { Icon(icon, contentDescription = null) },
+                            label = { Text(stringResource(label)) },
+                            enabled = !locked,
+                            colors = colors
+                        )
+                    item(Icons.Outlined.Folder, Res.string.projects, openDrawer == OpenDrawer.NONE, goHome)
+                    // Installed source texts and source audio: sizes, what uses them, removing unused ones.
+                    item(Icons.AutoMirrored.Filled.MenuBook, Res.string.resources, openDrawer == OpenDrawer.RESOURCES) {
+                        toggle(OpenDrawer.RESOURCES)
+                    }
+                    item(Icons.Filled.Settings, Res.string.settings, openDrawer == OpenDrawer.SETTINGS) {
+                        toggle(OpenDrawer.SETTINGS)
+                    }
+                    item(Icons.Outlined.Info, Res.string.info, openDrawer == OpenDrawer.INFO) { toggle(OpenDrawer.INFO) }
                 }
             }
         }

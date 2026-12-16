@@ -51,7 +51,6 @@
     <string name="redoAction">Khôi phục</string>
     <string name="editVerseMarkers">Chỉnh Sửa Số Câu</string>
     <string name="restartChapter">Làm lại Chương</string>
-    <string name="narrationTitle">Tường thuật\: %1$s</string>
     <string name="currentVerseTitle">%1$s Hiện tại %2$s</string>
     <string name="currentTitle">%1$s Hiện tại</string>
     <string name="open">Mở</string>
@@ -399,7 +398,6 @@
     <string name="burritoWrapper">Burrito Wrapper</string>
     <string name="chooseExecutable">Chọn một ứng dụng</string>
     <string name="external_apps">Ứng dụng bên ngoài</string>
-    <string name="noAppsConfigured">Chưa cấu hình ứng dụng bên ngoài.</string>
     <string name="noDevicesFound">Không tìm thấy thiết bị</string>
     <string name="systemDefault">Mặc định hệ thống</string>
     <string name="zoomIn">Phóng to</string>

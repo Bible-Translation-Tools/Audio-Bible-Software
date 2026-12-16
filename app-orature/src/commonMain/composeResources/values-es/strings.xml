@@ -51,7 +51,6 @@
     <string name="redoAction">Rehacer acción</string>
     <string name="editVerseMarkers">Editar marcadores de versículos</string>
     <string name="restartChapter">Reiniciar capítulo</string>
-    <string name="narrationTitle">Narración\: %1$s</string>
     <string name="currentVerseTitle">Actual\: %1$s %2$s</string>
     <string name="currentTitle">Actual\: %1$s</string>
     <string name="open">Abrir</string>
@@ -399,7 +398,6 @@
     <string name="burritoWrapper">Burrito Wrapper</string>
     <string name="chooseExecutable">Elegir una aplicación</string>
     <string name="external_apps">Aplicaciones externas</string>
-    <string name="noAppsConfigured">No hay aplicaciones externas configuradas.</string>
     <string name="noDevicesFound">No se encontraron dispositivos</string>
     <string name="systemDefault">Predeterminado del sistema</string>
     <string name="zoomIn">Acercar</string>
