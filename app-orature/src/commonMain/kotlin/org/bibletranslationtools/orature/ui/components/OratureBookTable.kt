@@ -284,6 +284,9 @@ private fun OratureBookTableRow(
             progress = { book.progress.toFloat().coerceIn(0f, 1f) },
             color = OratureColors.Primary,
             trackColor = OratureColors.SurfaceTertiary,
+            // No M3 stop dot or track gap: at 0% (an empty project) the dot reads as stray progress.
+            gapSize = 0.dp,
+            drawStopIndicator = {},
             modifier = Modifier.weight(WEIGHT_PROGRESS).padding(end = 8.dp)
         )
         // Source-audio status icon (JVM: WorkbookSourceAudioTableCell → speaker when hasSourceAudio).

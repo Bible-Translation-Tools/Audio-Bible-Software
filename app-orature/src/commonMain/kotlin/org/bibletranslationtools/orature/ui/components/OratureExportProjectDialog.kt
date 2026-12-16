@@ -278,7 +278,10 @@ private fun ChapterTable(
                         progress = { ch.progress.toFloat() },
                         modifier = Modifier.width(120.dp),
                         color = OratureColors.StatusComplete,
-                        trackColor = OratureColors.SurfaceTertiary
+                        trackColor = OratureColors.SurfaceTertiary,
+                        // Same as the book table: no M3 stop dot or gap on an unstarted chapter.
+                        gapSize = 0.dp,
+                        drawStopIndicator = {}
                     )
                 }
             }
