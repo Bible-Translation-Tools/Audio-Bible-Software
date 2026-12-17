@@ -93,6 +93,29 @@ class TeleprompterStateMachineTest {
         assertEquals(EXPECTED_RECORD_AGAIN.trimIndent(), rows.joinToString("\n"))
     }
 
+    /**
+     * An imported chapter whose title has no audio and every verse after it does. Nothing follows
+     * the title to record, so Next can't hand the recording on: the narration screen saves instead,
+     * and this is the path it takes. (NEXT here throws RECORDING → IN_PROGRESS after disabling the
+     * title row, leaving no row with Pause or Save.)
+     */
+    @Test
+    fun `recording the one unrecorded verse before recorded ones, then saving`() {
+        val machine = machine()
+        machine.initialize(listOf(false, true, true))
+
+        val rows = machine.run(RECORD to 0, START_SAVE to 0, FINISH_SAVE to -1)
+
+        assertEquals(
+            listOf(
+                "RECORD 0: RECORDING [RECORD_ACTIVE, RECORD_AGAIN_DISABLED, RECORD_AGAIN_DISABLED]",
+                "START_SAVE 0: MODIFYING_AUDIO_FILE [RECORD_AGAIN, RECORD_AGAIN, RECORD_AGAIN]",
+                "FINISH_SAVE -1: FINISHED [RECORD_AGAIN, RECORD_AGAIN, RECORD_AGAIN]"
+            ).joinToString("\n"),
+            rows.joinToString("\n")
+        )
+    }
+
     @Test
     fun `playing a verse of a finished chapter`() {
         val machine = machine()

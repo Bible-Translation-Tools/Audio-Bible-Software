@@ -65,6 +65,15 @@ class TeleprompterActions(
     val onEditExternally: (Int) -> Unit = {}
 )
 
+private val UNRECORDED_STATES = setOf(
+    TeleprompterItemState.BEGIN_RECORDING,
+    TeleprompterItemState.RECORD,
+    TeleprompterItemState.RECORD_DISABLED,
+    TeleprompterItemState.RECORD_ACTIVE,
+    TeleprompterItemState.RECORDING_PAUSED,
+    TeleprompterItemState.PLAYING_WHILE_RECORDING_PAUSED
+)
+
 /**
  * Orature's narration teleprompter (JVM: `TeleprompterView` → `NarrationTextItem`): a white list
  * of verse rows. Each row is [ play/pause | verse number + text (centered, ≤820dp) | the
@@ -81,7 +90,9 @@ fun OratureTeleprompter(
     canEditExternally: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val lastVerseIndex = verses.lastOrNull { !it.isTitle }?.index
+    // The row after which nothing is left to record gets Save instead of Next. Not just the last
+    // row: an imported chapter can have every verse recorded but an earlier one, like its title.
+    val lastVerseIndex = verses.lastOrNull { it.state in UNRECORDED_STATES }?.index
     val listState = rememberLazyListState()
 
     // Follow the row that owns the primary action, so a narrator can record a whole chapter without
