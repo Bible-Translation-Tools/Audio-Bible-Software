@@ -3,8 +3,22 @@ package org.bibletranslationtools.otter.common.device
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
+import org.bibletranslationtools.shared.resources.Res
+import org.bibletranslationtools.shared.resources.audio_device_bluetooth
+import org.bibletranslationtools.shared.resources.audio_device_builtin_back_mic
+import org.bibletranslationtools.shared.resources.audio_device_builtin_mic
+import org.bibletranslationtools.shared.resources.audio_device_builtin_speaker
+import org.bibletranslationtools.shared.resources.audio_device_earpiece
+import org.bibletranslationtools.shared.resources.audio_device_hearing_aid
+import org.bibletranslationtools.shared.resources.audio_device_numbered
+import org.bibletranslationtools.shared.resources.audio_device_usb
+import org.bibletranslationtools.shared.resources.audio_device_wired_headphones
+import org.bibletranslationtools.shared.resources.audio_device_wired_headset
+import org.jetbrains.compose.resources.getString
 
 class AndroidAudioDeviceSelector(private val context: Context) : AudioDeviceSelector {
 
@@ -18,12 +32,12 @@ class AndroidAudioDeviceSelector(private val context: Context) : AudioDeviceSele
 
     override fun getOutputDevices(spec: AudioSpec): List<AudioDevice> {
         return audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .map { it.toCommonAudioDevice(AudioDevice.DeviceType.OUTPUT) }
+            .toPickerDevices(AudioDevice.DeviceType.OUTPUT, OUTPUT_TYPES)
     }
 
     override fun getInputDevices(spec: AudioSpec): List<AudioDevice> {
         return audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
-            .map { it.toCommonAudioDevice(AudioDevice.DeviceType.INPUT) }
+            .toPickerDevices(AudioDevice.DeviceType.INPUT, INPUT_TYPES)
     }
 
     override fun selectOutputDevice(device: AudioDevice?) {
@@ -37,31 +51,60 @@ class AndroidAudioDeviceSelector(private val context: Context) : AudioDeviceSele
         _activeInputDevice.value = device
     }
 
-    /**
-     * Helper to convert Android's AudioDeviceInfo to our Common data class.
-     * We use the product name and ID for display.
-     */
-    private fun AudioDeviceInfo.toCommonAudioDevice(type: AudioDevice.DeviceType): AudioDevice {
-        val label = if (productName.isNullOrBlank()) {
-            // Fallback to type name if product name is unavailable
-            getDeviceTypeName(this.type)
-        } else {
-            productName.toString()
+    private fun Array<AudioDeviceInfo>.toPickerDevices(
+        kind: AudioDevice.DeviceType,
+        pickable: Set<Int>
+    ): List<AudioDevice> = runBlocking {
+        val labeled = filter { it.type in pickable }.map { it to it.label() }
+        val totals = labeled.groupingBy { it.second }.eachCount()
+        val seen = HashMap<String, Int>()
+        labeled.map { (info, label) ->
+            val n = (seen[label] ?: 0) + 1
+            seen[label] = n
+            val name = if (totals.getValue(label) > 1) getString(Res.string.audio_device_numbered, label, n) else label
+            AudioDevice(id = info.id.toString(), name = name, type = kind)
         }
-
-        return AudioDevice(
-            id = id.toString(), // The unique Android system ID for the device
-            name = label,
-            type = type
-        )
     }
 
-    private fun getDeviceTypeName(type: Int): String = when (type) {
-        AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Built-in Mic"
-        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Built-in Speaker"
-        AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Wired Headset"
-        AudioDeviceInfo.TYPE_USB_DEVICE -> "USB Device"
-        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth Audio"
-        else -> "Unknown Device"
+    private suspend fun AudioDeviceInfo.label(): String {
+        val external = productName?.toString()?.takeIf { it.isNotBlank() }
+        return when (type) {
+            AudioDeviceInfo.TYPE_BUILTIN_MIC -> getString(
+                if (Build.VERSION.SDK_INT >= 28 && address == "back") Res.string.audio_device_builtin_back_mic
+                else Res.string.audio_device_builtin_mic
+            )
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> getString(Res.string.audio_device_builtin_speaker)
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> getString(Res.string.audio_device_earpiece)
+            AudioDeviceInfo.TYPE_WIRED_HEADSET -> getString(Res.string.audio_device_wired_headset)
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> getString(Res.string.audio_device_wired_headphones)
+            AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET ->
+                external ?: getString(Res.string.audio_device_usb)
+            AudioDeviceInfo.TYPE_HEARING_AID -> external ?: getString(Res.string.audio_device_hearing_aid)
+            else -> external ?: getString(Res.string.audio_device_bluetooth)
+        }
+    }
+
+    private companion object {
+        val INPUT_TYPES = setOf(
+            AudioDeviceInfo.TYPE_BUILTIN_MIC,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+        )
+
+        val OUTPUT_TYPES = setOf(
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_HEARING_AID,
+        )
     }
 }
