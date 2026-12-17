@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.bibletranslationtools.shared.logging.launchLogged
+import org.bibletranslationtools.shared.logging.logFailure
 
 class AudioRecorder(
     source: AudioSource,
@@ -82,8 +83,13 @@ class AudioRecorder(
                         _audioStream.emit(buffer.copyOf(read))
                     }
                 }
+            } catch (e: CancellationException) {
+                // stop() and pause() cancel this loop; that is the normal way out, not a failure.
+                throw e
             } catch (e: Exception) {
-                // Handle or log recording error
+                // The loop ends here and the microphone stops delivering, but nothing else notices:
+                // the screen keeps recording silence. This used to be swallowed without a trace.
+                logFailure(owner = this@AudioRecorder, operation = "reading from the microphone", error = e)
             } finally {
                 mutex.withLock { _source.stop() }
             }

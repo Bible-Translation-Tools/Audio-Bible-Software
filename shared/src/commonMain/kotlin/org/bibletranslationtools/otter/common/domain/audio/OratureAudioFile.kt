@@ -21,7 +21,9 @@ package org.bibletranslationtools.otter.common.domain.audio
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioCue
 import org.bibletranslationtools.otter.common.audio.AudioFile
+import org.bibletranslationtools.otter.common.audio.AudioFileFormat
 import org.bibletranslationtools.otter.common.audio.AudioMetadata
+import org.bibletranslationtools.otter.common.audio.wav.recoverUnfinishedWav
 import org.bibletranslationtools.otter.common.audio.DEFAULT_BITS_PER_SAMPLE
 import org.bibletranslationtools.otter.common.audio.DEFAULT_CHANNELS
 import org.bibletranslationtools.otter.common.audio.DEFAULT_SAMPLE_RATE
@@ -183,5 +185,25 @@ class OratureAudioFile : AudioFile {
 
     fun getMarkers(): List<AudioMarker> {
         return markers.getMarkers()
+    }
+
+    companion object {
+        /**
+         * Recovers the audio of a file whose writer never finished, if it holds audio that its header
+         * does not account for. A file that was written completely is left as it is.
+         *
+         * Call it before opening the file any other way: reading such a file can misparse it, or for
+         * WAV loop forever (see [recoverUnfinishedWav]). It never adds audio; a file with none stays
+         * empty.
+         *
+         * @return the number of frames recovered, or 0 when there was nothing to recover
+         * @throws IllegalArgumentException if the file's extension is not an audio format
+         */
+        fun recoverUnfinishedWrite(file: File): Int =
+            when (AudioFileFormat.of(file.extension)) {
+                AudioFileFormat.WAV -> recoverUnfinishedWav(file)
+                // A PCM file has no header, so its length is always its audio; MP3 is never written.
+                AudioFileFormat.PCM, AudioFileFormat.MP3 -> 0
+            }
     }
 }
