@@ -326,8 +326,8 @@ private fun OratureBookSection(
     var exportBookId by remember { mutableStateOf<Int?>(null) }
     // The book running a quick backup (JVM: WorkbookQuickBackupEvent), or null.
     var backupBookId by remember { mutableStateOf<Int?>(null) }
-    // The group (its first book's descriptor id) whose Contributors dialog is open, or null.
-    var contributorsForId by remember { mutableStateOf<Int?>(null) }
+    // The descriptor ids of every book in the group whose Contributors dialog is open, or null.
+    var contributorsForIds by remember { mutableStateOf<List<Int>?>(null) }
     // Export-finish toast (JVM: WorkbookExportFinishEvent → snackbar notification).
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -365,7 +365,7 @@ private fun OratureBookSection(
                         enabled = selectedGroup?.books?.isNotEmpty() == true,
                         onClick = {
                             menuExpanded = false
-                            contributorsForId = selectedGroup?.books?.firstOrNull()?.id
+                            contributorsForIds = selectedGroup?.books?.map { it.id }?.takeIf { it.isNotEmpty() }
                         }
                     )
                     // Update Edition / Change Edition: move every book to another installed edition (O1-Q1).
@@ -475,10 +475,10 @@ private fun OratureBookSection(
         }
     }
 
-    contributorsForId?.let { id ->
+    contributorsForIds?.let { ids ->
         org.bibletranslationtools.orature.ui.components.OratureContributorDialog(
-            workbookDescriptorId = id,
-            onDismiss = { contributorsForId = null }
+            workbookDescriptorIds = ids,
+            onDismiss = { contributorsForIds = null }
         )
     }
 

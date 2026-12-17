@@ -71,10 +71,10 @@ private val FieldHeight = 60.dp
  */
 @Composable
 fun OratureContributorDialog(
-    workbookDescriptorId: Int,
+    workbookDescriptorIds: List<Int>,
     onDismiss: () -> Unit
 ) {
-    val vm = viewModel(key = "contributors-$workbookDescriptorId") { OratureContributorViewModel(workbookDescriptorId) }
+    val vm = viewModel(key = "contributors-${workbookDescriptorIds.joinToString()}") { OratureContributorViewModel(workbookDescriptorIds) }
     val state by vm.uiState.collectAsState()
     var newName by remember { mutableStateOf("") }
 
