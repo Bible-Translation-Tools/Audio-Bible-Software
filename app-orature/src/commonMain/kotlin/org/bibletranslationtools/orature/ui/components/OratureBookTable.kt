@@ -19,19 +19,15 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -280,9 +276,8 @@ private fun OratureBookTableRow(
             color = OratureColors.RegularText80,
             modifier = Modifier.weight(WEIGHT_ANTHOLOGY)
         )
-        LinearProgressIndicator(
+        OratureProgressBar(
             progress = { book.progress.toFloat().coerceIn(0f, 1f) },
-            color = OratureColors.Primary,
             trackColor = OratureColors.SurfaceTertiary,
             modifier = Modifier.weight(WEIGHT_PROGRESS).padding(end = 8.dp)
         )
@@ -306,41 +301,39 @@ private fun OratureBookTableRow(
                     tint = OratureColors.RegularText80
                 )
             }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
+            OratureMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 // JVM: WorkbookOptionMenu — Open Book, Backup, Export, Delete Book (in that order).
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.openBook)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
+                OratureMenuItem(
+                    icon = Icons.AutoMirrored.Filled.ArrowForward,
+                    label = stringResource(Res.string.openBook),
                     onClick = { menuExpanded = false; onClick() }
                 )
                 // Quick Backup: pick a directory and export a Backup archive immediately, no dialog
                 // (JVM: WorkbookQuickBackupEvent → chooseDirectory → export(BACKUP) directly).
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.backup)) },
-                    leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                OratureMenuItem(
+                    icon = Icons.AutoMirrored.Filled.OpenInNew,
+                    label = stringResource(Res.string.backup),
                     onClick = { menuExpanded = false; onBackup() }
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.exportOptions)) },
-                    leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                OratureMenuItem(
+                    icon = Icons.AutoMirrored.Filled.OpenInNew,
+                    label = stringResource(Res.string.exportOptions),
                     onClick = { menuExpanded = false; onExport() }
                 )
                 // Change Edition: move this book to another installed edition, up or down (O1-Q1).
+                // Not in the Figma menu; kept, styled like its neighbors.
                 if (book.edition != null) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.changeEdition)) },
-                        leadingIcon = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
+                    OratureMenuItem(
+                        icon = Icons.Filled.SwapHoriz,
+                        label = stringResource(Res.string.changeEdition),
                         onClick = { menuExpanded = false; onChangeEdition() }
                     )
                 }
                 // Delete Book resets the book to its initial state (JVM: deleteBook — deletes takes).
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.deleteBook), color = MaterialTheme.colorScheme.error) },
-                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                OratureMenuItem(
+                    icon = Icons.Outlined.Delete,
+                    label = stringResource(Res.string.deleteBook),
+                    color = OratureColors.Error,
                     onClick = { menuExpanded = false; onDelete() }
                 )
             }

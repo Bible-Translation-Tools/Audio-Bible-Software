@@ -218,7 +218,7 @@ private fun Progress(message: String?, fraction: Float?) {
     if (fraction == null) {
         LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = OratureColors.Primary)
     } else {
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = OratureColors.Primary)
+        OratureProgressBar(progress = { fraction }, modifier = Modifier.fillMaxWidth())
     }
     message?.let { Text(it, fontSize = 14.sp, color = OratureColors.NoteText) }
 }

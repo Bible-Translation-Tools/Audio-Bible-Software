@@ -24,7 +24,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -159,10 +158,9 @@ fun OratureExportProjectDialog(
                             )
                         }
                         if (exporting) {
-                            LinearProgressIndicator(
+                            OratureProgressBar(
                                 progress = { state.progress ?: 0f },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = OratureColors.Primary
+                                modifier = Modifier.fillMaxWidth()
                             )
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -274,7 +272,7 @@ private fun ChapterTable(
                         color = if (ch.selectable) OratureColors.RegularText else OratureColors.NoteText,
                         modifier = Modifier.weight(1f).padding(start = 8.dp)
                     )
-                    LinearProgressIndicator(
+                    OratureProgressBar(
                         progress = { ch.progress.toFloat() },
                         modifier = Modifier.width(120.dp),
                         color = OratureColors.StatusComplete,

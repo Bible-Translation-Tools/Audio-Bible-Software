@@ -24,9 +24,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.orature.ui.OratureColors
@@ -97,6 +99,8 @@ fun OratureNavRail(
     }
 }
 
+private val ItemShape = RoundedCornerShape(12.dp)
+
 @Composable
 private fun OratureNavRailItem(
     icon: ImageVector,
@@ -105,17 +109,21 @@ private fun OratureNavRailItem(
     onClick: () -> Unit
 ) {
     val pillModifier = if (selected) {
-        Modifier.background(OratureColors.OnPrimary.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+        Modifier.background(OratureColors.OnPrimary.copy(alpha = 0.18f))
     } else {
         Modifier
     }
 
+    // Fixed size so every item matches whatever its label: a label wraps to at most two lines
+    // (translations run longer than "Resources"). Clip so the ripple matches the selection pill.
     Box(
         modifier = Modifier
             .padding(vertical = 6.dp)
-            .clickable(onClick = onClick)
+            .size(72.dp)
+            .clip(ItemShape)
             .then(pillModifier)
-            .padding(PaddingValues(vertical = 10.dp, horizontal = 8.dp)),
+            .clickable(onClick = onClick)
+            .padding(PaddingValues(vertical = 8.dp, horizontal = 2.dp)),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -129,8 +137,11 @@ private fun OratureNavRailItem(
                 text = label,
                 color = OratureColors.OnPrimary,
                 fontSize = 11.sp,
+                lineHeight = 13.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp)
             )
         }

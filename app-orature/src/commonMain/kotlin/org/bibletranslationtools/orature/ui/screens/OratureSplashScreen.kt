@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.orature.resources.Res
 import org.bibletranslationtools.orature.resources.orature_splash
 import org.bibletranslationtools.orature.ui.OratureColors
+import org.bibletranslationtools.orature.ui.components.OratureProgressBar
 import org.bibletranslationtools.orature.ui.viewmodels.OratureSplashViewModel
 import org.jetbrains.compose.resources.painterResource
 
@@ -56,10 +56,9 @@ fun OratureSplashScreen(viewModel: OratureSplashViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            LinearProgressIndicator(
+            OratureProgressBar(
                 progress = { viewModel.progress.toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(8.dp),
-                color = OratureColors.Primary,
                 trackColor = Color(0x33FFFFFF)
             )
             // JVM .splash__text-block: centered, 5px spacing.

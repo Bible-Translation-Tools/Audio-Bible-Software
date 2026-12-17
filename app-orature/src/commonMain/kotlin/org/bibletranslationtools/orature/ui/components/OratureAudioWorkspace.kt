@@ -31,10 +31,7 @@ import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -456,33 +453,29 @@ private fun VerseMarker(
                         .clickable { menuOpen = true }
                         .padding(2.dp)
                 )
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
+                OratureMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     // JVM VerseMenu: Play / Record Again / Open In / Import (in that order).
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
-                        text = { Text(stringResource(Res.string.play)) },
+                    OratureMenuItem(
+                        icon = Icons.Filled.PlayArrow,
+                        label = stringResource(Res.string.play),
                         enabled = marker.isPlayEnabled,
                         onClick = { menuOpen = false; onPlay() }
                     )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Filled.FiberManualRecord, contentDescription = null) },
-                        text = { Text(stringResource(Res.string.reRecord)) },
+                    OratureMenuItem(
+                        icon = Icons.Filled.FiberManualRecord,
+                        label = stringResource(Res.string.reRecord),
                         enabled = marker.isRecordAgainEnabled,
                         onClick = { menuOpen = false; onRecordAgain() }
                     )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
-                        text = { Text(stringResource(Res.string.openIn)) },
+                    OratureMenuItem(
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        label = stringResource(Res.string.openIn),
                         enabled = marker.isEditEnabled,
                         onClick = { menuOpen = false; onEditVerse() }
                     )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                        text = { Text(stringResource(Res.string.`import`)) },
+                    OratureMenuItem(
+                        icon = Icons.Filled.Download,
+                        label = stringResource(Res.string.`import`),
                         enabled = marker.isEditEnabled,
                         onClick = { menuOpen = false; onImportVerse() }
                     )

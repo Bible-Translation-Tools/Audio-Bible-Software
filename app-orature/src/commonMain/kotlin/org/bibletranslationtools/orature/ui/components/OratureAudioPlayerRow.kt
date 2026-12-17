@@ -17,10 +17,7 @@ import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -137,7 +134,7 @@ fun PlaybackSpeedMenu(rate: Double, onRateSelected: (Double) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     // JVM: WaMenuButton swaps its whole item list between the preset menu and a "Custom" rate
     // slider sub-menu (createPlaybackRateMenu / createCustomRateMenu); mirrored here as one of
-    // two panels inside the same DropdownMenu, toggled by `showCustom`.
+    // two panels inside the same OratureMenu, toggled by `showCustom`.
     var showCustom by remember { mutableStateOf(false) }
 
     Box {
@@ -149,11 +146,7 @@ fun PlaybackSpeedMenu(rate: Double, onRateSelected: (Double) -> Unit) {
             Icon(Icons.Filled.Speed, contentDescription = stringResource(Res.string.playbackSpeed), tint = OratureColors.RegularText, modifier = Modifier.size(20.dp))
             Icon(Icons.Filled.ArrowDropUp, contentDescription = null, tint = OratureColors.RegularText, modifier = Modifier.size(16.dp))
         }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false; showCustom = false },
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
+        OratureMenu(expanded = expanded, onDismissRequest = { expanded = false; showCustom = false }) {
             if (showCustom) {
                 CustomRateContent(
                     initialRate = rate,
@@ -180,14 +173,9 @@ fun PlaybackSpeedMenu(rate: Double, onRateSelected: (Double) -> Unit) {
                     }
                 }
                 for (option in PLAYBACK_RATE_OPTIONS) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                formatRate(option),
-                                fontWeight = if (option == rate) FontWeight.Bold else FontWeight.Normal,
-                                color = if (option == rate) OratureColors.Primary else OratureColors.RegularText
-                            )
-                        },
+                    OratureMenuItem(
+                        label = formatRate(option),
+                        color = if (option == rate) OratureColors.Primary else OratureColors.OnSurfacePrimary,
                         onClick = { onRateSelected(option); expanded = false }
                     )
                 }
@@ -195,14 +183,9 @@ fun PlaybackSpeedMenu(rate: Double, onRateSelected: (Double) -> Unit) {
                 // as its own item (JVM: appends a "Custom (0.60x)" item when the current speed
                 // isn't in playbackRateOptions).
                 if (rate !in PLAYBACK_RATE_OPTIONS) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(Res.string.customSpeedRate, stringResource(Res.string.custom), formatRate(rate)),
-                                fontWeight = FontWeight.Bold,
-                                color = OratureColors.Primary
-                            )
-                        },
+                    OratureMenuItem(
+                        label = stringResource(Res.string.customSpeedRate, stringResource(Res.string.custom), formatRate(rate)),
+                        color = OratureColors.Primary,
                         onClick = { onRateSelected(rate); expanded = false }
                     )
                 }
