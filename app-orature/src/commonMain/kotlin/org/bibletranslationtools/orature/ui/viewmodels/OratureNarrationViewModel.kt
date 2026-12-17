@@ -1070,6 +1070,9 @@ class OratureNarrationViewModel(
         val markers = n.totalVerses
         val recorded = n.activeVerses
         val nextIndex = markers.indexOfFirst { it.sort > markers[index].sort && it !in recorded }
+        // Nothing left to record after this verse (e.g. an imported chapter's title before verses
+        // already recorded): Next is a Save. Going on would leave the mic writing with no verse active.
+        if (nextIndex < 0) return save(index)
         when (stateMachine?.getNarrationContext()) {
             NarrationStateType.RECORDING -> {
                 n.finalizeVerse(max(index, 0))
