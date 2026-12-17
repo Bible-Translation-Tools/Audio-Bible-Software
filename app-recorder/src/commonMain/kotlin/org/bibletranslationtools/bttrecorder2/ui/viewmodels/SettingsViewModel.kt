@@ -20,19 +20,12 @@ import org.bibletranslationtools.otter.common.device.AudioSpec
 import org.bibletranslationtools.otter.common.domain.languages.ImportLanguages
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import java.util.Locale
-
-/**
- * One selectable app language. [tag] is a BCP-47 tag; a null tag means "follow
- * the system locale". Only languages with bundled string resources should appear.
- */
-data class AppLanguageOption(val tag: String?, val displayName: String)
 
 sealed interface LangNamesUpdateState {
     data object Idle : LangNamesUpdateState
     data object InProgress : LangNamesUpdateState
     data object Success : LangNamesUpdateState
-    data class Error(val message: String) : LangNamesUpdateState
+    data class Error(val message: String?) : LangNamesUpdateState
 }
 
 data class SettingsUiState(
@@ -42,7 +35,6 @@ data class SettingsUiState(
     val selectedOutputId: String? = null,
     val selectedInputId: String? = null,
     val appLanguageTag: String? = null,
-    val languageOptions: List<AppLanguageOption> = emptyList(),
     val langNamesUrl: String = AppSettings.DEFAULT_LANG_NAMES_URL,
     val langNamesUpdateState: LangNamesUpdateState = LangNamesUpdateState.Idle
 )
@@ -59,17 +51,6 @@ class SettingsViewModel : ViewModel(), KoinComponent {
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     init {
-        // The set of selectable languages is whatever we ship translations for.
-        // Today that's only the default (English); as values-<lang>/strings.xml
-        // files are added, extend this list. "System default" is always offered.
-        _uiState.update {
-            it.copy(
-                languageOptions = listOf(
-                    AppLanguageOption(tag = null, displayName = "System default"),
-                    AppLanguageOption(tag = "en", displayName = "English")
-                )
-            )
-        }
         loadDevices()
         launchLogged {
             appPreferences.appSettings.collect { settings: AppSettings ->
@@ -112,21 +93,9 @@ class SettingsViewModel : ViewModel(), KoinComponent {
         launchLogged { appPreferences.setInputDeviceId(device.id) }
     }
 
+    /** Persists the UI language; App applies it to the whole UI. A null tag follows the system. */
     fun setAppLanguage(tag: String?) {
-        // Persist, then apply to the JVM default locale (both targets are JVM).
-        // Visible UI re-localization additionally requires bundled translations
-        // and, on some platforms, an app restart.
-        launchLogged {
-            appPreferences.setAppLanguageTag(tag)
-            applyLocale(tag)
-        }
-    }
-
-    private fun applyLocale(tag: String?) {
-        runCatching {
-            val locale = if (tag.isNullOrBlank()) Locale.getDefault() else Locale.forLanguageTag(tag)
-            Locale.setDefault(locale)
-        }
+        launchLogged { appPreferences.setAppLanguageTag(tag) }
     }
 
     fun setLangNamesUrl(url: String) {
@@ -148,7 +117,7 @@ class SettingsViewModel : ViewModel(), KoinComponent {
                         langNamesUpdateState = if (result.isSuccess) {
                             LangNamesUpdateState.Success
                         } else {
-                            LangNamesUpdateState.Error(result.exceptionOrNull()?.message ?: "Unknown error")
+                            LangNamesUpdateState.Error(result.exceptionOrNull()?.message)
                         }
                     )
                 }

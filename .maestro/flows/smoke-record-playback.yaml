@@ -13,19 +13,20 @@ appId: org.bibletranslationtools.recorder2
     text: "Record Chapter"
     index: 0
 
+# The record button names the action it will take: idle, that is "Start recording".
 - extendedWaitUntil:
-    visible: "Record transport"
+    visible: "Start recording"
     timeout: 3000
 # loadTarget is async and does real work before the header can render: it walks every chapter of
 # the book (all 50 of Genesis) and loads each one's chunks, then sets sourceLabel/bookLabel. The
-# static "Record transport" above paints immediately; this header lags behind that IO, and 3s is not
+# static record button above paints immediately; this header lags behind that IO, and 3s is not
 # enough on the CI emulator (it is on desktop). Give it room, matching the generous waits the rest of
 # the suite uses — a real empty-header regression still fails, just later.
 - extendedWaitUntil:
     visible: ".*Genesis.*|.*ULB.*"
     timeout: 60000
 
-- tapOn: "Record transport"
+- tapOn: "Start recording"
 
 # Soft-pass: Stop may not appear on emulator mic; still require transport present.
 - runFlow:
@@ -41,7 +42,7 @@ appId: org.bibletranslationtools.recorder2
     when:
       notVisible: "Play/Pause"
     commands:
-      - assertVisible: "Record transport"
+      - assertVisible: "Start recording|Pause recording|Resume recording"
 
 # Leave recorder (mirrors @After teardown).
 - runFlow:
@@ -51,7 +52,7 @@ appId: org.bibletranslationtools.recorder2
       - tapOn: "Back"
 - runFlow:
     when:
-      visible: "Record transport"
+      visible: "Start recording|Pause recording|Resume recording"
     commands:
       - pressKey: back
 - extendedWaitUntil:

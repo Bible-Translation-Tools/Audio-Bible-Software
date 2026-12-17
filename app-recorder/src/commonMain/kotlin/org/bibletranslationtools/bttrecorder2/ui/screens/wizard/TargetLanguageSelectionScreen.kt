@@ -1,5 +1,8 @@
 package org.bibletranslationtools.bttrecorder2.ui.screens.wizard
 
+import org.bibletranslationtools.shared.resources.Res
+import org.jetbrains.compose.resources.stringResource
+import org.bibletranslationtools.shared.resources.wizard_choose_target_language
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -34,7 +37,7 @@ fun TargetLanguageSelectionScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            text = "Choose Target Language",
+            text = stringResource(Res.string.wizard_choose_target_language),
             style = MaterialTheme.typography.titleMedium,
             fontStyle = FontStyle.Italic,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

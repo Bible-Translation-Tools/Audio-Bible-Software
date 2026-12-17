@@ -1,5 +1,8 @@
 package org.bibletranslationtools.bttrecorder2.ui.screens
 
+import org.bibletranslationtools.shared.resources.Res
+import org.jetbrains.compose.resources.stringResource
+import org.bibletranslationtools.shared.resources.app_title
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -10,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.jetbrains.compose.resources.getString // For string resources from shared module
 
 
 @Composable
@@ -27,7 +29,7 @@ fun SplashScreen() {
         ) {
 
             Text(
-                text = "Translation Recorder", // Use shared string resource
+                text = stringResource(Res.string.app_title),
                 color = MaterialTheme.colorScheme.onPrimary, // Text color based on theme
                 fontSize = 32.sp, // Replace with your dimension value
                 modifier = Modifier

@@ -1,5 +1,10 @@
 package org.bibletranslationtools.bttrecorder2.ui.navigation
 
+import org.bibletranslationtools.shared.resources.Res
+import org.jetbrains.compose.resources.stringResource
+import org.bibletranslationtools.shared.resources.recorder_blocked_by_backup_title
+import org.bibletranslationtools.shared.resources.recorder_blocked_by_backup_message
+import org.bibletranslationtools.shared.resources.action_back
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -307,13 +312,13 @@ private fun RecorderBlockedByExportScreen(onBackClick: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(24.dp)
         ) {
-            Text("This project is being backed up.")
+            Text(stringResource(Res.string.recorder_blocked_by_backup_title))
             Text(
-                text = "Recording is paused until the backup finishes.",
+                text = stringResource(Res.string.recorder_blocked_by_backup_message),
                 modifier = Modifier.padding(top = 8.dp)
             )
             TextButton(onClick = onBackClick, modifier = Modifier.padding(top = 16.dp)) {
-                Text("Back")
+                Text(stringResource(Res.string.action_back))
             }
         }
     }

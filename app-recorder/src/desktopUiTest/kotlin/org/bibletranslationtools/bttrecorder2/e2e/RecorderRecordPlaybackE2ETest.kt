@@ -36,11 +36,12 @@ class RecorderRecordPlaybackE2ETest {
         // Seed marks Genesis active, so MainMenu Record opens the recorder (route carries IDs).
         onNodeWithContentDescription("Record").performClick()
 
+        // The record button names the action it will take, so idle it reads "Start recording".
         waitUntil(timeoutMillis = 120_000) {
-            onAllNodesWithContentDescription("Record transport").fetchSemanticsNodes().isNotEmpty()
+            onAllNodesWithContentDescription("Start recording").fetchSemanticsNodes().isNotEmpty()
         }
-        onNodeWithContentDescription("Record transport").assertIsDisplayed()
-        onNodeWithContentDescription("Record transport").performClick()
+        onNodeWithContentDescription("Start recording").assertIsDisplayed()
+        onNodeWithContentDescription("Start recording").performClick()
 
         // Prefer the full record → stop → playback path when the transport engages.
         // Under CMP UI-test dispatchers the worker start can fail to flip UI state; in that
@@ -59,7 +60,11 @@ class RecorderRecordPlaybackE2ETest {
             }
             onNodeWithContentDescription("Play/Pause").assertIsDisplayed()
         } else {
-            onNodeWithContentDescription("Record transport").assertIsDisplayed()
+            // Recording did not engage: the button still names the next action, whichever it is.
+            val transportLabels = listOf("Start recording", "Pause recording", "Resume recording")
+            check(transportLabels.any { onAllNodesWithContentDescription(it).fetchSemanticsNodes().isNotEmpty() }) {
+                "record button not shown with any of $transportLabels"
+            }
         }
     }
 }
