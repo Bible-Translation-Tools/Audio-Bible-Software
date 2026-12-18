@@ -821,6 +821,20 @@ class Narration(
     }
 
     fun close() {
+        // A take still being recorded ends here, as Save ends it. Left open, its verse stayed placed
+        // with no end: the take was lost, and a re-record had already dropped the verse's old audio.
+        if (isRecording.get()) {
+            writer?.pause()
+            flushRecording()
+            // The index isn't used: this finalizes the history's last action, the open take.
+            chapterRepresentation.finalizeVerse(0, history)
+            // Before the reader is closed and the scratch file trimmed below.
+            NarrationTakeModifier.modifyAudioDataNow(
+                takeToModify,
+                chapterRepresentation.getAudioFileReader(),
+                activeVerses
+            )
+        }
         scope.cancel()
         chapterRepresentation.activeVersesListener = null
         player.stop()

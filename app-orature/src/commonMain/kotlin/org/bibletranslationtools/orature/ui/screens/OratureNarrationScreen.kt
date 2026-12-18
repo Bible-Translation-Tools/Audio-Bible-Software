@@ -122,6 +122,7 @@ fun OratureNarrationScreen(
                 s != NarrationStateType.RECORDING && s != NarrationStateType.RECORDING_AGAIN &&
                     s != NarrationStateType.RECORDING_AGAIN_PAUSED && s != NarrationStateType.PLAYING
             },
+            chapterEditorsEnabled = !uiState.isTakeInProgress,
             onBack = onBack,
             onUndo = viewModel::onUndo,
             onRedo = viewModel::onRedo,
@@ -247,6 +248,7 @@ private fun NarrationHeader(
     editorConfigured: Boolean,
     markerConfigured: Boolean,
     canImportChapterAudio: Boolean,
+    chapterEditorsEnabled: Boolean,
     onBack: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
@@ -322,17 +324,19 @@ private fun NarrationHeader(
                 onDismissRequest = { menuOpen = false },
                 containerColor = MaterialTheme.colorScheme.surface
             ) {
-                // Plugin items appear when a plugin of that type is configured, and are always
-                // enabled — the chapter take is compiled on demand (JVM: no enableWhen on these).
+                // Plugin items appear when a plugin of that type is configured. The chapter take is
+                // compiled on demand, so they wait until no take is under way.
                 if (editorConfigured) {
                     DropdownMenuItem(
                         text = { Text(stringResource(Res.string.openChapterIn)) },
+                        enabled = chapterEditorsEnabled,
                         onClick = { menuOpen = false; onOpenChapterInEditor() }
                     )
                 }
                 if (markerConfigured) {
                     DropdownMenuItem(
                         text = { Text(stringResource(Res.string.editVerseMarkers)) },
+                        enabled = chapterEditorsEnabled,
                         onClick = { menuOpen = false; onEditVerseMarkers() }
                     )
                 }

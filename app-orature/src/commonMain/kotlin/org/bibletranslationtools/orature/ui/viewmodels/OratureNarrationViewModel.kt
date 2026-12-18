@@ -158,6 +158,11 @@ data class OratureNarrationUiState(
     val markersEditable: Boolean = false,
     /** Options-menu restart enabled only once recording has started (JVM: IN_PROGRESS/FINISHED). */
     val canRestartChapter: Boolean = false,
+    /**
+     * Recording, re-recording, or paused mid re-record: the mic writer holds an unsaved take. The
+     * chapter editors wait for it, since they'd build the chapter take without that verse.
+     */
+    val isTakeInProgress: Boolean = false,
     val error: String? = null,
     /** True while an external plugin (chapter or verse editor) is open — blocks navigation and
      *  swaps the whole screen for [org.bibletranslationtools.orature.ui.components.OraturePluginOpenedCover]. */
@@ -878,7 +883,8 @@ class OratureNarrationViewModel(
             // JVM's IN_PROGRESS/FINISHED-only, which left partial-but-paused chapters un-restartable).
             canRestartChapter = n.activeVerses.isNotEmpty() &&
                 ctx != NarrationStateType.RECORDING &&
-                ctx != NarrationStateType.RECORDING_AGAIN
+                ctx != NarrationStateType.RECORDING_AGAIN,
+            isTakeInProgress = recordingLike
         )
     }
 
@@ -1243,7 +1249,10 @@ class OratureNarrationViewModel(
     fun markerConfigured(): Boolean = true
 
     /** Open the chapter take in the external editor, then reload (JVM: processChapterWithPlugin). */
-    fun openChapterInEditor() = launchChapterPlugin(pluginFor(record = false))
+    fun openChapterInEditor() {
+        if (_uiState.value.isTakeInProgress) return
+        launchChapterPlugin(pluginFor(record = false))
+    }
 
     /**
      * Edit verse markers on the chapter take. If an external MARKER plugin is selected, launch it
@@ -1251,6 +1260,9 @@ class OratureNarrationViewModel(
      * chapter take, populating the handoff, and signaling the screen to navigate.
      */
     fun editVerseMarkers() {
+        // Mid-take the chapter take would be built without the verse being recorded, and the mic
+        // would keep writing behind the editor; coming back resets the page to not recording.
+        if (_uiState.value.isTakeInProgress) return
         markerPlugin()?.let { launchChapterPlugin(it); return }
         openBuiltInVerseMarkerEditor()
     }
