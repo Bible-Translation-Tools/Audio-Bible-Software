@@ -130,6 +130,23 @@ internal object NarrationTakeModifier {
         bounce.join()
     }
 
+    /**
+     * [modifyAudioData] on the caller's thread: returns once the take is written. For a caller about
+     * to close [reader]'s source, which a background bounce would still be reading.
+     */
+    fun modifyAudioDataNow(take: Take?, reader: AudioFileReader, markers: List<AudioMarker>) {
+        if (take == null) return modifyAudioData(null, reader, markers)
+        synchronized(this) {
+            cancelMarkerUpdateTask()
+            cancelPreviousAudioBounceTask()
+            currentAudioBounceTask = null
+            updateStatus(TaskRunnerStatus.MODIFYING_AUDIO)
+        }
+        // Synchronized: waits for the bounce canceled above to let go of the take file.
+        audioBouncer.bounceAudio(take.file, reader, markers)
+        synchronized(this) { updateStatus(TaskRunnerStatus.IDLE) }
+    }
+
     private fun updateStatus(status: TaskRunnerStatus) {
         isBouncingAudio =
             (status == TaskRunnerStatus.MODIFYING_AUDIO)

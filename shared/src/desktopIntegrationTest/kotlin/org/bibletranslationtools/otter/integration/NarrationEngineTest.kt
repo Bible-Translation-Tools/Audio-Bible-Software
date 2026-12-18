@@ -71,14 +71,14 @@ class NarrationEngineTest {
         env.close()
     }
 
-    private fun narration(): Narration {
+    private fun narration(recorder: IAudioRecorder = FakeRecorder()): Narration {
         val tempFiles = env.koinGet<ITempFileProvider>()
         return Narration(
             tempFiles,
             SplitAudioOnCues(tempFiles),
             AudioFileUtils(tempFiles),
             AudioBouncer(),
-            FakeRecorder(),
+            recorder,
             FakePlayer(),
             workbook,
             chapter
@@ -265,6 +265,41 @@ class NarrationEngineTest {
 
         assertEquals(expectedLocations(markers, longer), narration.locations())
         assertTrue(narration.hasUndo(), "reloading can be undone")
+    }
+
+    /**
+     * Leaving the page or chapter mid re-record closes the narration with the take still open. It
+     * used to stay open on disk: the verse kept a start and no end, so its old audio was gone and it
+     * had none of its own. Closing now ends the take as Save would.
+     */
+    @Test
+    fun `closing mid re-record keeps the new take`() = runBlocking<Unit> {
+        narration().apply { initialize(); importChapterAudioFile(chapterAudio(totalVerses)) }.close()
+        val mic = MicRecorder()
+        val narration = narration(mic)
+        narration.initialize()
+        narration.startMicrophone()
+        val verse = narration.totalVerses[3].formattedLabel
+
+        narration.onRecordAgain(3)
+        repeat(20) { mic.packets.emit(samples(441, value = 99)) } // 20 packets of 441 frames
+        Thread.sleep(200) // the writer collects on its own scope
+        narration.close()
+        narrations -= narration
+
+        val reopened = narration().apply { initialize() }
+        val node = reopened.activeVerses.single { it.formattedLabel == verse }
+        val frames = reopened.getSectionAsFile(reopened.totalVerses.indexOfFirst { it.formattedLabel == verse })
+            .let { OratureAudioFile(it).totalFrames }
+        assertEquals(20 * 441, frames, "the re-recorded verse holds the new take ($node)")
+    }
+
+    private class MicRecorder : IAudioRecorder {
+        val packets = kotlinx.coroutines.flow.MutableSharedFlow<ByteArray>(extraBufferCapacity = 64)
+        override fun start(spec: AudioSpec) = Unit
+        override fun pause() = Unit
+        override fun stop() = Unit
+        override fun getAudioStream(): Flow<ByteArray> = packets
     }
 
     private class FakeRecorder : IAudioRecorder {
