@@ -731,7 +731,7 @@ class OratureNarrationViewModel(
             //
             // Running it here makes reopening the chapter the repair, which is what a user trying
             // to fix this reaches for anyway. It is a no-op when the take is already there.
-            syncChapterTake(chapter.sort)
+            syncChapterTake()
 
             // Mic runs for the whole narration session; the writer only captures while a verse
             // is recording. Guard so a missing input device doesn't crash the page.
@@ -793,7 +793,7 @@ class OratureNarrationViewModel(
             activeVersesJob = launchLogged {
                 prepared.narration.onActiveVersesUpdated.collect {
                     launchLogged {
-                        refreshVerses(); updateMarkers(); syncChapterTake(chapter.sort)
+                        refreshVerses(); updateMarkers(); syncChapterTake()
                         // The chapter audio changed (new/re-recorded/edited verse) — rebuild the
                         // frame-stable playback cache so the next play reflects it.
                         buildChapterPeakCache()
@@ -874,6 +874,10 @@ class OratureNarrationViewModel(
             canRedo = n.hasRedo() && !recordingLike,
             scrollEnabled = scrollEnabled,
             markersEditable = markersEditable,
+            chapters = _uiState.value.chapters.map {
+                if (it.sort != _uiState.value.activeChapterSort || recordingContext) it
+                else it.copy(completed = n.allVersesRecorded())
+            },
             // Restart whenever anything is recorded and we're not mid-take (more permissive than
             // JVM's IN_PROGRESS/FINISHED-only, which left partial-but-paused chapters un-restartable).
             canRestartChapter = n.activeVerses.isNotEmpty() &&
@@ -911,15 +915,13 @@ class OratureNarrationViewModel(
      * recorded" line (JVM: createPotentiallyFinishedChapterTake). createChapterTake bounces the
      * active verses into a WAV and inserts+selects it (persisted by the workbook repo); deleting
      * soft-deletes it when the chapter is no longer complete. Skipped mid-record.
-     * Also sets [chapterSort]'s check mark in the chapter grid.
      */
-    private fun syncChapterTake(chapterSort: Int) {
+    private fun syncChapterTake() {
         val n = narration ?: return
         val ctx = stateMachine?.getNarrationContext()
         if (ctx == NarrationStateType.RECORDING || ctx == NarrationStateType.RECORDING_AGAIN) return
 
         val allRecorded = n.allVersesRecorded()
-        showChapterCompleted(chapterSort, allRecorded)
         val existing = chapterTake?.let { kept ->
             workbookDataStore.activeChapter.value?.audio?.take(kept.id) ?: kept
         }
@@ -940,15 +942,6 @@ class OratureNarrationViewModel(
 
     private fun Narration.allVersesRecorded(): Boolean =
         activeVerses.isNotEmpty() && activeVerses.size == totalVerses.size
-
-    /** Set [chapterSort]'s check mark in the chapter grid, which the book's open only snapshots. */
-    private fun showChapterCompleted(chapterSort: Int, completed: Boolean) {
-        _uiState.value = _uiState.value.copy(
-            chapters = _uiState.value.chapters.map {
-                if (it.sort == chapterSort) it.copy(completed = completed) else it
-            }
-        )
-    }
 
     // ---- waveform (AudioScene composite of recorded + live) ------------------------------
 
@@ -1123,11 +1116,6 @@ class OratureNarrationViewModel(
             performTransition(NarrationStateTransition.FINISH_SAVE)
         }
         updateMarkers()
-        // onSaveRecording above re-emitted the active verses while the state machine still read
-        // RECORDING, so syncChapterTake skipped them and the grid kept its old check mark until
-        // the book was reopened. Only the check mark is refreshed here: the chapter take must not
-        // be compiled yet, because the last verse's audio is still being written.
-        _uiState.value.activeChapterSort?.let { showChapterCompleted(it, n.allVersesRecorded()) }
     }
 
     /** Header Undo (JVM: undo() → resetNarratableList + clear live-record data). */
@@ -1165,7 +1153,7 @@ class OratureNarrationViewModel(
         n.onResetAll()
         _audioScene.value?.clear()
         resetNarratableList()
-        _uiState.value.activeChapterSort?.let(::syncChapterTake)
+        syncChapterTake()
     }
 
     /** Verse-marker drag begin (JVM: startMoveMarker → MOVING_MARKER). */
