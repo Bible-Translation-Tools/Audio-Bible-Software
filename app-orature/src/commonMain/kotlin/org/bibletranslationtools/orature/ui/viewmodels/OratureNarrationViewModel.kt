@@ -874,6 +874,10 @@ class OratureNarrationViewModel(
             canRedo = n.hasRedo() && !recordingLike,
             scrollEnabled = scrollEnabled,
             markersEditable = markersEditable,
+            chapters = _uiState.value.chapters.map {
+                if (it.sort != _uiState.value.activeChapterSort || recordingContext) it
+                else it.copy(completed = n.allVersesRecorded())
+            },
             // Restart whenever anything is recorded and we're not mid-take (more permissive than
             // JVM's IN_PROGRESS/FINISHED-only, which left partial-but-paused chapters un-restartable).
             canRestartChapter = n.activeVerses.isNotEmpty() &&
@@ -917,7 +921,7 @@ class OratureNarrationViewModel(
         val ctx = stateMachine?.getNarrationContext()
         if (ctx == NarrationStateType.RECORDING || ctx == NarrationStateType.RECORDING_AGAIN) return
 
-        val allRecorded = n.activeVerses.isNotEmpty() && n.activeVerses.size == n.totalVerses.size
+        val allRecorded = n.allVersesRecorded()
         val existing = chapterTake?.let { kept ->
             workbookDataStore.activeChapter.value?.audio?.take(kept.id) ?: kept
         }
@@ -935,6 +939,9 @@ class OratureNarrationViewModel(
             }
         }
     }
+
+    private fun Narration.allVersesRecorded(): Boolean =
+        activeVerses.isNotEmpty() && activeVerses.size == totalVerses.size
 
     // ---- waveform (AudioScene composite of recorded + live) ------------------------------
 
