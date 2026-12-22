@@ -1,5 +1,7 @@
 package org.bibletranslationtools.bttrecorder2.services
 
+import org.bibletranslationtools.otter.common.data.primitives.BOOK_TITLE_SORT
+import org.bibletranslationtools.otter.common.data.primitives.CHAPTER_TITLE_SORT
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -105,6 +107,24 @@ class UnitTargetLoaderTest {
         val requested = loaded.targets[loaded.requestedIndex]
         assertEquals(1, requested.chapter.sort)
         assertEquals(2, requested.chunk?.sort)
+    }
+
+    /**
+     * The chapter title's sort is -1, which the routes once used for "the whole chapter". Asking
+     * for it must open the title, and only a null unit the chapter.
+     */
+    @Test
+    fun `the chapter title's sort resolves to the title, not to the chapter`() = runTest {
+        stubProject(listOf(chapter(1, listOf(chunk(BOOK_TITLE_SORT), chunk(CHAPTER_TITLE_SORT), chunk(1)))))
+
+        val loaded = loader.load(sourceId, targetId, chapterNumber = 1, unitNumber = CHAPTER_TITLE_SORT)!!
+
+        assertEquals(CHAPTER_TITLE_SORT, loaded.targets[loaded.requestedIndex].chunk?.sort)
+        assertEquals(
+            listOf(null, BOOK_TITLE_SORT, CHAPTER_TITLE_SORT, 1),
+            loaded.targets.map { it.chunk?.sort },
+            "titles come before the verses, the book title first"
+        )
     }
 
     /**

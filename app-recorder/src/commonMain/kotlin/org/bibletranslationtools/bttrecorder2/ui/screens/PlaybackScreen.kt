@@ -136,7 +136,7 @@ import org.bibletranslationtools.shared.resources.playback_markers_remaining_lab
 fun PlaybackScreen(
     viewModel: PlaybackViewModel,
     onBackClick: () -> Unit,
-    onNavigateToRecorder: (sourceId: Int, targetId: Int, chapterNumber: Int, unitNumber: Int) -> Unit = { _, _, _, _ -> }
+    onNavigateToRecorder: (sourceId: Int, targetId: Int, chapterNumber: Int, unitNumber: Int?) -> Unit = { _, _, _, _ -> }
 ) {
     // PERF counter (no-op unless PLAYBACK_PERF_STATS): steady playback should not
     // recompose this screen at all — position flows through the display clock, read

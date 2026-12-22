@@ -31,7 +31,8 @@ data class RecorderRoute(
     val sourceId: Int,
     val targetId: Int,
     val chapterNumber: Int,
-    val unitNumber: Int
+    /** The unit's sort, or null for the whole chapter. Not -1: that is the chapter title's sort. */
+    val unitNumber: Int? = null
 )
 
 @Serializable
@@ -39,6 +40,7 @@ data class PlaybackRoute(
     val sourceId: Int,
     val targetId: Int,
     val chapterNumber: Int,
-    val unitNumber: Int,
+    /** The unit's sort, or null for the whole chapter. */
+    val unitNumber: Int? = null,
     val takeNumber: Int? = null
 )

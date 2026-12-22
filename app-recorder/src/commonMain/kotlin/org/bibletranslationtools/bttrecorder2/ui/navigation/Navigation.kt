@@ -82,10 +82,10 @@ fun Navigation(
                             RecorderRoute(nav.workbookSourceId, nav.workbookTargetId, nav.chapterSort, nav.unitSort)
                         )
                         nav.hasActiveChapter -> navController.navigate(
-                            RecorderRoute(nav.workbookSourceId, nav.workbookTargetId, nav.chapterSort, -1)
+                            RecorderRoute(nav.workbookSourceId, nav.workbookTargetId, nav.chapterSort)
                         )
                         nav.hasActiveWorkbook -> navController.navigate(
-                            RecorderRoute(nav.workbookSourceId, nav.workbookTargetId, -1, -1)
+                            RecorderRoute(nav.workbookSourceId, nav.workbookTargetId, -1)
                         )
                         else -> navController.navigate(ProjectManagementRoute)
                     }
@@ -135,8 +135,7 @@ fun Navigation(
                         RecorderRoute(
                             sourceId = sourceId,
                             targetId = targetId,
-                            chapterNumber = chapterSort,
-                            unitNumber = -1
+                            chapterNumber = chapterSort
                         )
                     )
                 },
@@ -146,7 +145,6 @@ fun Navigation(
                             sourceId = sourceId,
                             targetId = targetId,
                             chapterNumber = chapterSort,
-                            unitNumber = -1,       // chapter target (loadTarget maps -1 → whole chapter)
                             takeNumber = takeNumber
                         )
                     )
@@ -191,8 +189,7 @@ fun Navigation(
             val sourceId = route.sourceId
             val targetId = route.targetId
             val chapterNumber = route.chapterNumber
-            val unitNumArg = route.unitNumber
-            val unitNumber = if (unitNumArg == -1) null else unitNumArg
+            val unitNumber = route.unitNumber
 
             // Block entry into the recorder if the user is currently exporting
             // a backup for this exact workbook. Allowing recording would mean
@@ -228,7 +225,7 @@ fun Navigation(
                             sourceId = sourceId,
                             targetId = targetId,
                             chapterNumber = chapterNumber,
-                            unitNumber = unitNumArg,
+                            unitNumber = unitNumber,
                             takeNumber = takeNumber
                         )
                     ) {

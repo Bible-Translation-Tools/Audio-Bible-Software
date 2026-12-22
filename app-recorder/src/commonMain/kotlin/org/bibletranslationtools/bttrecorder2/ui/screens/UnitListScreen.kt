@@ -49,6 +49,7 @@ import org.bibletranslationtools.bttrecorder2.ui.components.ProjectManagementTop
 import org.bibletranslationtools.bttrecorder2.ui.components.SearchFilterBar
 import org.bibletranslationtools.bttrecorder2.ui.components.SortHeaderCell
 import org.bibletranslationtools.bttrecorder2.ui.components.TakePlayer
+import org.bibletranslationtools.bttrecorder2.ui.components.titleUnitLabel
 import org.bibletranslationtools.bttrecorder2.ui.components.typeLabel
 import org.bibletranslationtools.bttrecorder2.ui.viewmodels.SortDirection
 import org.bibletranslationtools.bttrecorder2.ui.viewmodels.UnitListUiState
@@ -212,7 +213,9 @@ fun UnitListContent(
                 )
             }
             // Search matches the label as shown ("Verse 3"), so the number alone or with the word works.
-            val labels = units.associate { it.unit.sort to stringResource(Res.string.unit_verse_label, it.unit.title) }
+            val sourceBookTitle = uiState.workbook?.source?.title.orEmpty()
+            val chapterNumber = uiState.chapter?.sort?.toString().orEmpty()
+            val labels = units.associate { it.unit.sort to unitLabel(it.unit, sourceBookTitle, chapterNumber) }
             val shownUnits = units.filter { labels.getValue(it.unit.sort).contains(query.trim(), ignoreCase = true) }
             // Hoisted above the load-state branches so the scroll position is
             // retained across load transitions and back-navigation (e.g. returning
@@ -276,7 +279,7 @@ fun UnitListContent(
                                     ?: "00:00:00"
 
                                 UnitCard(
-                                    unit = unit,
+                                    label = labels.getValue(unit.sort),
                                     currentTake = currentTake,
                                     currentIndex = currentIndex,
                                     takes = takes,
@@ -335,7 +338,8 @@ private fun VerseSortHeader(direction: SortDirection, onSort: () -> Unit) {
 
 @Composable
 fun UnitCard(
-    unit: Chunk,
+    /** The unit's name: "Verse 3", or a title's name. */
+    label: String,
     currentTake: Take?,
     currentIndex: Int,
     takes: List<Take>,
@@ -367,7 +371,7 @@ fun UnitCard(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Text(
-                text = stringResource(Res.string.unit_verse_label, unit.title),
+                text = label,
                 style = MaterialTheme.typography.titleLarge,
                 color = if (hasTakes) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
                 modifier = Modifier.weight(1f)
@@ -424,7 +428,7 @@ fun UnitCardPreview() {
         MockData.createMockTake(3)
     )
     UnitCard(
-        unit = MockData.createMockChunk(1, "1", hasAudio = true),
+        label = "Verse 1",
         currentTake = takes.first(),
         currentIndex = 0,
         takes = takes,
@@ -443,3 +447,9 @@ fun UnitCardPreview() {
         onRecord = {}
     )
 }
+
+/** A unit's name in the list: "Verse 3", or the name of the title it is. */
+@Composable
+private fun unitLabel(unit: Chunk, sourceBookTitle: String, chapterNumber: String): String =
+    titleUnitLabel(unit.sort, sourceBookTitle, chapterNumber)
+        ?: stringResource(Res.string.unit_verse_label, unit.title)

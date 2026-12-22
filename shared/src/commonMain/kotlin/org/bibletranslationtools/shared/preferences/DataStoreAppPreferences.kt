@@ -17,7 +17,7 @@ class DataStoreAppPreferences(dirPath: String) : IAppPreferences {
                 workbookSourceId = prefs[KEY_SOURCE_ID] ?: -1,
                 workbookTargetId = prefs[KEY_TARGET_ID] ?: -1,
                 chapterSort = prefs[KEY_CHAPTER_SORT] ?: -1,
-                unitSort = prefs[KEY_UNIT_SORT] ?: -1
+                unitSort = prefs[KEY_UNIT_SORT]
             )
         }
         .catch { emit(ActiveNavState()) }

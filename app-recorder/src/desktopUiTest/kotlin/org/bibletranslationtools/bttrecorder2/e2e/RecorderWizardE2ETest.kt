@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.e2e
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
@@ -14,6 +15,7 @@ import org.bibletranslationtools.bttrecorder2.ui.App
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -140,9 +142,11 @@ class RecorderWizardE2ETest {
         //
         // The timeout IS the regression signal, so it is caught and given the reason: an empty chapter
         // shows no verses and no error, so there is nothing else for the wait to observe.
+        // The trailing space keeps the card's "Verses" sort header, which is there before the rows
+        // are, from matching.
         try {
             waitUntil(timeoutMillis = 60_000) {
-                onAllNodesWithText("Verse", substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                onAllNodesWithText("Verse ", substring = true).fetchSemanticsNodes().isNotEmpty() ||
                     onAllNodesWithText("No active chapter").fetchSemanticsNodes().isNotEmpty()
             }
         } catch (timeout: ComposeTimeoutException) {
@@ -156,5 +160,12 @@ class RecorderWizardE2ETest {
             onAllNodesWithText("No active chapter").fetchSemanticsNodes().isEmpty(),
             "the verse list must not open on a chapter the prefs write has not persisted yet"
         )
+        // The titles are rows to record, above the verses: the book title under the source book's
+        // name (chapter 1 only), then the chapter title. Read after the card's last column header,
+        // because both names are also on the screens underneath.
+        val texts = onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+            .flatMap { node -> node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text } }
+        val rows = texts.drop(texts.lastIndexOf("Takes") + 1).filter { it.isNotBlank() }
+        assertEquals(listOf("Genesis", "Chapter 1", "Verse 1"), rows.take(3))
     }
 }

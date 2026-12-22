@@ -206,6 +206,7 @@
     <string name="cd_previous_take">Previous Take</string>
     <string name="cd_next_take">Next Take</string>
     <string name="unit_verse_label">Verse %1$s</string>
+    <string name="unit_chapter_title_label">Chapter %1$s</string>
     <string name="unit_take_position">Take %1$d of %2$d</string>
     <string name="unit_take_count">x%1$d</string>
 

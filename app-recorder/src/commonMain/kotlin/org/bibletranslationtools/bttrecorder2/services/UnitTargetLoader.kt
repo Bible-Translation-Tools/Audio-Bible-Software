@@ -1,6 +1,7 @@
 package org.bibletranslationtools.bttrecorder2.services
 
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
+import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
@@ -20,6 +21,13 @@ data class UnitTarget(
     val recordable: Recordable
         get() = chunk ?: chapter
 }
+
+/**
+ * Whether this chunk is a unit of its chapter: a verse, or a title (the chapter title, and in
+ * chapter 1 the book title). Progress and compiling count these; chapter-meta content is not one.
+ */
+val Chunk.isUnit: Boolean
+    get() = contentType == ContentType.TEXT || contentType == ContentType.TITLE
 
 /**
  * Turns the navigation arguments a screen is opened with — source/target collection ids plus a

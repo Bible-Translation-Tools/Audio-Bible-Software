@@ -15,6 +15,8 @@ import kotlinx.coroutines.test.setMain
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.otter.common.data.primitives.Collection
+import org.bibletranslationtools.otter.common.data.primitives.BOOK_TITLE_SORT
+import org.bibletranslationtools.otter.common.data.primitives.CHAPTER_TITLE_SORT
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.MimeType
 import org.bibletranslationtools.otter.common.data.workbook.AssociatedAudio
@@ -160,7 +162,7 @@ class UnitListViewModelTest : KoinTest {
      */
     private fun stubNavigation(
         chapters: List<Chapter>,
-        nav: ActiveNavState = ActiveNavState(sourceId, targetId, chapterSort, unitSort = -1),
+        nav: ActiveNavState = ActiveNavState(sourceId, targetId, chapterSort),
         sourceCollection: Collection? = mockk(),
         targetCollection: Collection? = mockk()
     ): Workbook {
@@ -217,6 +219,26 @@ class UnitListViewModelTest : KoinTest {
             listOf(2),
             viewModel.uiState.value.units.map { it.unit.sort },
             "only TEXT chunks are verses"
+        )
+    }
+
+    /** Titles are recorded like verses, so they are rows: the book title, then the chapter title. */
+    @Test
+    fun `loadUnits lists the titles with the verses`() = runTest(testDispatcher) {
+        val chunks = listOf(
+            chunk(sort = BOOK_TITLE_SORT, contentType = ContentType.TITLE),
+            chunk(sort = CHAPTER_TITLE_SORT, contentType = ContentType.TITLE),
+            chunk(sort = 1)
+        )
+        stubNavigation(listOf(chapter(chapterSort, layoutOf(chunks))))
+        val viewModel = UnitListViewModel(testDispatcher)
+
+        viewModel.loadUnits()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(BOOK_TITLE_SORT, CHAPTER_TITLE_SORT, 1),
+            viewModel.uiState.value.units.map { it.unit.sort }
         )
     }
 

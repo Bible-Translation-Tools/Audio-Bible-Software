@@ -25,7 +25,12 @@ import org.wycliffeassociates.resourcecontainer.entity.Media
 import java.io.File
 import org.slf4j.LoggerFactory
 import org.bibletranslationtools.otter.common.audio.AudioFileFormat
+import org.bibletranslationtools.otter.common.data.audio.AudioMarker
+import org.bibletranslationtools.otter.common.data.audio.BookMarker
+import org.bibletranslationtools.otter.common.data.audio.ChapterMarker
 import org.bibletranslationtools.otter.common.data.audio.ChunkMarker
+import org.bibletranslationtools.otter.common.data.primitives.BOOK_TITLE_SORT
+import org.bibletranslationtools.otter.common.data.primitives.CHAPTER_TITLE_SORT
 import org.bibletranslationtools.otter.common.data.workbook.Book
 import org.bibletranslationtools.otter.common.data.audio.OratureCueType
 import org.bibletranslationtools.otter.common.data.audio.VerseMarker
@@ -34,6 +39,26 @@ import org.bibletranslationtools.otter.common.api.persistence.IDirectoryProvider
 import java.io.InputStream
 
 data class SourceAudio(val file: File, val start: Int, val end: Int)
+
+/**
+ * Where a title is read in a chapter's audio, as start and end frames: from its own marker (the
+ * book marker for [BOOK_TITLE_SORT], [chapter]'s chapter marker for [CHAPTER_TITLE_SORT]) to the
+ * next marker of any kind, or to the end. Null when [markers] has no marker for that title, or
+ * the next marker is at the same place: the title was not read, and what follows is not it.
+ */
+internal fun titleSection(markers: List<AudioMarker>, totalFrames: Int, titleSort: Int, chapter: Int): Pair<Int, Int>? {
+    // In reading order: by place, and where places are equal book, chapter, then verses.
+    val ordered = markers.sortedWith(compareBy({ it.location }, { it.sort }))
+    val index = when (titleSort) {
+        BOOK_TITLE_SORT -> ordered.indexOfFirst { it is BookMarker }
+        CHAPTER_TITLE_SORT -> ordered.indexOfFirst { it is ChapterMarker && it.chapterNumber == chapter }
+        else -> -1
+    }
+    if (index < 0) return null
+    val start = ordered[index].location
+    val end = ordered.getOrNull(index + 1)?.location ?: totalFrames
+    return if (end > start) start to end else null
+}
 
 class SourceAudioAccessor(
     val directoryProvider: IDirectoryProvider,
@@ -157,6 +182,20 @@ class SourceAudioAccessor(
         }
         return getVerse(chapter, verse, target)
     }
+
+    /**
+     * The source audio of a title of [chapter] ([titleSort] is the title unit's sort), found by its
+     * book or chapter marker: first in the audio the user imported for the chapter, then in the
+     * source's own. Null when neither has that marker.
+     */
+    fun getTitle(chapter: Int, titleSort: Int, target: Book?): SourceAudio? =
+        sequenceOf({ getUserMarkedChapter(chapter, target) }, { getChapter(chapter, target) })
+            .mapNotNull { find -> find()?.file }
+            .firstNotNullOfOrNull { file ->
+                val audio = OratureAudioFile(file)
+                titleSection(audio.getMarkers(), audio.totalFrames, titleSort, chapter)
+                    ?.let { (start, end) -> SourceAudio(file, start, end) }
+            }
 
     private fun getVerse(chapter: Int, chunk: Int, target: Book?): SourceAudio? {
         val file = getChapter(chapter, target)?.file

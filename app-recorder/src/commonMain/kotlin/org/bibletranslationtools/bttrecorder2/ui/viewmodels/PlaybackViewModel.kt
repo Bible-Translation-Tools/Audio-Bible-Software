@@ -143,13 +143,13 @@ class PlaybackViewModel(
             val sourceId: Int,
             val targetId: Int,
             val chapterNumber: Int,
-            val unitNumber: Int
+            val unitNumber: Int?
         ) : NavEvent()
         data class Insert(
             val sourceId: Int,
             val targetId: Int,
             val chapterNumber: Int,
-            val unitNumber: Int
+            val unitNumber: Int?
         ) : NavEvent()
 
         /** Leave the editor and return to the unit list. */
@@ -335,18 +335,16 @@ class PlaybackViewModel(
         sourceId: Int,
         targetId: Int,
         chapterNumber: Int,
-        unitNumber: Int,
+        unitNumber: Int?,
         takeNumber: Int?
     ) {
         requestedTakeNumber = takeNumber
         launchLogged(Dispatchers.IO) {
-            // -1 is this screen's navigation encoding for "no specific unit" — the chapter-level
-            // target. UnitTargetLoader takes a nullable unit instead.
             val loaded = unitTargetLoader.load(
                 sourceId = sourceId,
                 targetId = targetId,
                 chapterNumber = chapterNumber,
-                unitNumber = if (unitNumber == -1) null else unitNumber
+                unitNumber = unitNumber
             ) ?: return@launchLogged
 
             workbook = loaded.workbook
@@ -777,7 +775,7 @@ class PlaybackViewModel(
                 sourceId = wb.source.collectionId,
                 targetId = wb.target.collectionId,
                 chapterNumber = target.chapter.sort,
-                unitNumber = target.chunk?.sort ?: 0
+                unitNumber = target.chunk?.sort
             )
         )
     }
@@ -790,7 +788,7 @@ class PlaybackViewModel(
                 sourceId = wb.source.collectionId,
                 targetId = wb.target.collectionId,
                 chapterNumber = target.chapter.sort,
-                unitNumber = target.chunk?.sort ?: 0
+                unitNumber = target.chunk?.sort
             )
         )
     }
