@@ -12,12 +12,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnection
 import org.bibletranslationtools.otter.common.device.AudioPlayerConnectionFactory
-import org.bibletranslationtools.otter.common.device.AudioPlayerEvent
 import org.bibletranslationtools.otter.common.device.IAudioPlayer
 import org.bibletranslationtools.otter.common.domain.audio.OratureAudioFile
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.SourceAudio
@@ -111,7 +111,11 @@ class SourceAudioPlayerController(
 
         val accessor = workbook.sourceAudioAccessor
         val source = try {
-            if (chunk != null) {
+            if (chunk?.contentType == ContentType.TITLE) {
+                // A title is found by its book or chapter marker, and has no source audio without
+                // one. Looked up as a verse it would play verse 1's, the verse its row starts at.
+                accessor.getTitle(chapter.sort, chunk.sort, workbook.target)
+            } else if (chunk != null) {
                 // A chapter held back on an upgrade keeps its old verses while its book refers to
                 // a newer edition: look its verse up in the reference's numbering. Null means the
                 // reference has no counterpart for it here.

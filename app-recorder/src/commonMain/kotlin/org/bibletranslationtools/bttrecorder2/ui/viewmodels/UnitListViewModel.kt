@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.bttrecorder2.services.isUnit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,7 +17,6 @@ import org.bibletranslationtools.shared.preferences.IAppPreferences
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.shared.ui.notSavedMessage
-import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Chunk
 import org.bibletranslationtools.otter.common.data.workbook.Workbook
@@ -219,11 +219,9 @@ class UnitListViewModel(
                 _uiState.update { it.copy(workbook = workbook, chapter = chapter) }
 
                 observedChunks(chapter).collect { allChunks ->
-                    // Drop the chapter-meta chunk so the unit list only shows individual
-                    // verses. The chapter's compiled take lives on `chapter.audio` (see
-                    // ChapterTranslationBuilder) and the chapter list owns its UI; this
-                    // screen is exclusively for per-verse takes.
-                    val chunks = allChunks.filter { it.contentType == ContentType.TEXT }
+                    // The chapter's units: its verses and its titles. The chapter's own take is
+                    // not one of them; it lives on `chapter.audio` and the chapter list owns its UI.
+                    val chunks = allChunks.filter { it.isUnit }
 
                     val units = chunks.map { chunk ->
                         UnitUiModel(

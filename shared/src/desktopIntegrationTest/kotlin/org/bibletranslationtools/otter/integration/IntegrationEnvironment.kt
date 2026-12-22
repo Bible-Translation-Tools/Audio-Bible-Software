@@ -33,6 +33,7 @@ import org.bibletranslationtools.otter.common.domain.collections.CreateProject
 import org.bibletranslationtools.otter.common.domain.collections.DeleteProject
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookDescriptorRepository
 import org.bibletranslationtools.otter.common.domain.languages.ImportLanguages
+import org.bibletranslationtools.otter.common.domain.project.exporter.ExportOptions
 import org.bibletranslationtools.otter.common.domain.project.importer.RCImporterFactory
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.ImportResult
 import org.bibletranslationtools.otter.common.initialization.AuditSourceStructure
@@ -387,8 +388,11 @@ class IntegrationEnvironment private constructor(
             .map { it.start }
             .sorted()
 
-    /** Backs [project] up as the app's export does, into a file in this environment's temp directory. */
-    fun backup(project: Collection): File {
+    /**
+     * Backs [project] up as the app's export does, into a file in this environment's temp directory:
+     * the whole book, or only [chapters] when the user chose some.
+     */
+    fun backup(project: Collection, chapters: List<Int>? = null): File {
         val descriptor = runBlocking { koin.get<IWorkbookDescriptorRepository>().getAll() }.single { it.targetCollection.id == project.id }
         val workbook = koin.get<IWorkbookRepository>().get(descriptor.sourceCollection, descriptor.targetCollection)!!
         val accessor = workbook.projectFilesAccessor
@@ -407,7 +411,7 @@ class IntegrationEnvironment private constructor(
                 override fun onNotifySuccess(project: Collection, file: File) { produced = file }
                 override fun onError(project: Collection) = Unit
             },
-            null
+            chapters?.let { ExportOptions(it) }
         ) }
         assertEquals(ExportResult.SUCCESS, result, "backing up ${project.slug}")
         runBlocking { koin.get<IWorkbookRepository>().closeWorkbook(workbook) }

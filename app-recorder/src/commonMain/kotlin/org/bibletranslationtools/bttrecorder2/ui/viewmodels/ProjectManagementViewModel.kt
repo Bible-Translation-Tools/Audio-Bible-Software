@@ -175,8 +175,9 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
     }
 
     /**
-     * The share of the book's verses recorded. A chapter with a take of its own, recorded or compiled,
-     * counts all its verses, as the chapter list counts it done (ChapterUiModel.completion).
+     * The share of the book's units recorded: its verses and its titles. A chapter with a take of its
+     * own, recorded or compiled, counts all its units, as the chapter list counts it done
+     * (ChapterUiModel.completion).
      *
      * Read with plain queries, one per chapter, not through a Workbook: building one loads the whole
      * book, source and target, through subscriptions the repository owns, so cancelling could not stop it.
@@ -186,14 +187,14 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
         var total = 0
         collectionRepository.getChildren(descriptor.targetCollection).forEach { chapter ->
             val contents = contentRepository.getByCollection(chapter)
-            val verses = contents.filter { it.type == ContentType.TEXT }
+            val units = contents.filter { it.type == ContentType.TEXT || it.type == ContentType.TITLE }
             val chapterContent = contents.firstOrNull { it.type == ContentType.META }
             val hasChapterTake = chapterContent != null && (
                 chapterContent.selectedTake?.deleted == null && chapterContent.selectedTake != null ||
                     takeRepository.getByContent(chapterContent).isNotEmpty()
                 )
-            total += verses.size
-            recorded += if (hasChapterTake) verses.size else verses.count { it.selectedTake?.deleted == null && it.selectedTake != null }
+            total += units.size
+            recorded += if (hasChapterTake) units.size else units.count { it.selectedTake?.deleted == null && it.selectedTake != null }
         }
         return if (total == 0) 0.0 else recorded.toDouble() / total
     }

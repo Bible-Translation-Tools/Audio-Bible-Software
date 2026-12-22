@@ -87,8 +87,12 @@ class RecorderViewModel(
     data class TargetUiState(
         val sourceLabel: String = "",
         val bookLabel: String = "",
+        /** The source book's title, which names the book title unit. */
+        val sourceBookTitle: String = "",
         val chapterValue: String = "",
         val unitValue: String = "",
+        /** The current unit's sort, null on the whole-chapter target. Tells the screen a title from a verse. */
+        val unitSort: Int? = null,
         val title: String = "",
         val subtitle: String = "",
         val canGoPreviousChapter: Boolean = false,
@@ -165,11 +169,11 @@ class RecorderViewModel(
                 ?: return@launchLogged
 
             // When the requested target isn't found (e.g. entering from the
-            // project-list mic or the home Record button with no specific verse),
-            // fall back to the first *verse* rather than the chapter-meta target,
-            // matching the original recorder which opened on the first recordable
-            // unit. Chapter-level entry (unitNumber == null + matching chapter)
-            // still resolves explicitly in the loader, so this only affects no-match.
+            // project-list mic or the home Record button with no specific unit),
+            // fall back to the book's first *unit* (its book title) rather than the
+            // chapter-meta target, matching the original recorder which opened on the
+            // first recordable unit. Chapter-level entry (unitNumber == null + matching
+            // chapter) still resolves explicitly in the loader, so this only affects no-match.
             val safeInitialIndex = when {
                 loaded.requestedIndex >= 0 -> loaded.requestedIndex
                 else -> loaded.targets.indexOfFirst { it.chunk != null }.takeIf { it >= 0 } ?: 0
@@ -297,8 +301,10 @@ class RecorderViewModel(
         _targetUi.value = TargetUiState(
             sourceLabel = wb.source.resourceMetadata.identifier.uppercase(),
             bookLabel = wb.target.label,
+            sourceBookTitle = wb.source.title,
             chapterValue = chapterValue,
             unitValue = unitValue,
+            unitSort = target.chunk?.sort,
             title = title,
             subtitle = subtitle,
             canGoPreviousChapter = chapterSorts.any { it < target.chapter.sort } && _recordingState.value == RecordingUiState.Idle,

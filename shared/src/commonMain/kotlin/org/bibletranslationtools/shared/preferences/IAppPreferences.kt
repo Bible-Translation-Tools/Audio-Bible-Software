@@ -6,11 +6,12 @@ data class ActiveNavState(
     val workbookSourceId: Int = -1,
     val workbookTargetId: Int = -1,
     val chapterSort: Int = -1,
-    val unitSort: Int = -1
+    /** Null when no unit is active. Not -1 as the others: that is the chapter title's sort. */
+    val unitSort: Int? = null
 ) {
     val hasActiveWorkbook get() = workbookSourceId != -1 && workbookTargetId != -1
     val hasActiveChapter get() = hasActiveWorkbook && chapterSort != -1
-    val hasActiveUnit get() = hasActiveChapter && unitSort != -1
+    val hasActiveUnit get() = hasActiveChapter && unitSort != null
 }
 
 /** Which color scheme the app renders with. SYSTEM follows the OS dark-mode setting. */

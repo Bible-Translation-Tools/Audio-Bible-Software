@@ -1,5 +1,6 @@
 package org.bibletranslationtools.bttrecorder2.ui.viewmodels
 
+import org.bibletranslationtools.bttrecorder2.services.isUnit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -18,7 +19,6 @@ import kotlinx.coroutines.withContext
 import org.bibletranslationtools.otter.common.api.persistence.repositories.ICollectionRepository
 import org.bibletranslationtools.otter.common.api.persistence.repositories.IWorkbookRepository
 import org.bibletranslationtools.shared.ui.notSavedMessage
-import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.workbook.Chapter
 import org.bibletranslationtools.otter.common.data.workbook.Take
 import org.bibletranslationtools.otter.common.data.workbook.TakeId
@@ -188,18 +188,17 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
                 coroutineScope {
                     workbook.target.chapters().forEach { chapter ->
                         // Observe two streams per chapter:
-                        //   1. The chunks flow — drives verse-level progress + canCompile.
+                        //   1. The chunks flow — drives unit-level progress + canCompile.
                         //   2. The chapter's own selected-take flow — drives hasChapterTake.
                         // Both update the same `ChapterUiModel` row, so we merge by always
                         // recomputing from the latest known values.
                         launch {
                             chapter.observableFlowChunks.collect { allChunks ->
-                                // Progress + compile-readiness are about verses only.
-                                // The chapter-meta chunk would otherwise inflate the
-                                // denominator and break "every verse recorded" logic.
-                                val verses = allChunks.filter { it.contentType == ContentType.TEXT }
-                                val total = verses.size
-                                val started = verses.count { it.hasSelectedAudio() }
+                                // Progress and compile-readiness count every unit: the verses and
+                                // the titles (chapter title, and the book title in chapter 1).
+                                val units = allChunks.filter { it.isUnit }
+                                val total = units.size
+                                val started = units.count { it.hasSelectedAudio() }
                                 val progress = if (total > 0) started.toFloat() / total else 0f
                                 val hasContent = started > 0
                                 val canCompile = total > 0 && started == total
@@ -268,7 +267,7 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
     }
 
     /**
-     * Recomputes each existing chapter row's verse-level state (hasContent,
+     * Recomputes each existing chapter row's unit-level state (hasContent,
      * progress, canCompile) from the current chunk selections, updating rows in
      * place (no list clear, so the LazyColumn scroll position is preserved). Called
      * on screen re-entry to reflect verse takes recorded while away, which the
@@ -279,9 +278,9 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         if (rows.isEmpty()) return
         launchLogged(Dispatchers.IO) {
             rows.forEach { row ->
-                val verses = row.chapter.chunksSuspend().filter { it.contentType == ContentType.TEXT }
-                val total = verses.size
-                val started = verses.count { it.hasSelectedAudio() }
+                val units = row.chapter.chunksSuspend().filter { it.isUnit }
+                val total = units.size
+                val started = units.count { it.hasSelectedAudio() }
                 updateChapterRow(row.chapter) { existing ->
                     existing.copy(
                         hasContent = started > 0,

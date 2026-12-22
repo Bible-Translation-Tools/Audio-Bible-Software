@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.shared.audio.engine.SourceAudioPlayerController
+import org.bibletranslationtools.bttrecorder2.ui.components.titleUnitLabel
 import org.bibletranslationtools.bttrecorder2.ui.recorder.WaveformView
 import org.bibletranslationtools.bttrecorder2.ui.theme.TranslationRecorderTheme
 import org.bibletranslationtools.bttrecorder2.ui.viewmodels.RecorderViewModel
@@ -133,7 +135,8 @@ fun RecorderScreen(
             Spacer(Modifier.width(12.dp))
             StepperControl(
                 label = stringResource(Res.string.recorder_label_verse),
-                value = targetUi.unitValue,
+                value = titleUnitLabel(targetUi.unitSort, targetUi.sourceBookTitle, targetUi.chapterValue)
+                    ?: targetUi.unitValue,
                 onMinus = viewModel::goPreviousUnit,
                 onPlus = viewModel::goNextUnit,
                 minusEnabled = targetUi.canGoPreviousUnit,
@@ -249,11 +252,13 @@ private fun StepperControl(
         Box(
             modifier = Modifier
                 .height(36.dp)
-                .width(44.dp)
-                .background(Color(0xFF1E1E1E), RoundedCornerShape(3.dp)),
+                // Wider than a number only for a title's name.
+                .widthIn(min = 44.dp)
+                .background(Color(0xFF1E1E1E), RoundedCornerShape(3.dp))
+                .padding(horizontal = 6.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(value, color = Color.White)
+            Text(value, color = Color.White, maxLines = 1)
         }
         IconButton(onClick = onPlus, enabled = plusEnabled, modifier = Modifier.size(36.dp)) {
             Icon(

@@ -1010,6 +1010,9 @@ class OngoingProjectImporter(
         fun matches(content: Content): Boolean {
             // If type isn't specified in filename, match on TEXT.
             if (content.type != (type ?: ContentType.TEXT)) return false
+            // A book or chapter title is named by its sort, which is negative. Its start is the
+            // chapter's first verse, so the verse number in its name is not one to match on.
+            if (type == ContentType.TITLE && sort != null && sort < 0) return content.sort == sort
             // If verse number isn't specified in filename, assume chapter helps or meta.
             // start is not unique for chunks, as it refers to verse ranges
             val number = when (content.labelKey) {

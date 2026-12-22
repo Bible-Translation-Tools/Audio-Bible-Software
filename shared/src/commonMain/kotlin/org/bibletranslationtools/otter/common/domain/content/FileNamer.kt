@@ -99,8 +99,9 @@ class FileNamer(
         const val DEFAULT_RC_SLUG = "reg"
         val takeFilenamePattern: Pattern = run {
             val chapter = """_c(\d+)"""
-            val verse = """(?:_v(\d+))?"""
-            val sort = """(?:_s(\d+))?"""
+            // Negative for a book or chapter title, named by its sort: `_v-1_s-1_title`.
+            val verse = """(?:_v(-?\d+))?"""
+            val sort = """(?:_s(-?\d+))?"""
             val type = """(?:_([A-Za-z]+))?"""
             val take = """_t(\d+)"""
             val extensionDelim = """\."""
