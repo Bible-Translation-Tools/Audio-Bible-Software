@@ -11,6 +11,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -23,6 +24,7 @@ import org.bibletranslationtools.otter.common.api.persistence.repositories.IWork
 import org.bibletranslationtools.otter.common.data.primitives.ContentType
 import org.bibletranslationtools.otter.common.data.primitives.Language
 import org.bibletranslationtools.otter.common.data.workbook.WorkbookDescriptor
+import org.bibletranslationtools.otter.common.domain.collections.DeleteProject
 import org.bibletranslationtools.otter.common.domain.project.ImportProjectUseCase
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.DescribeSourceEditions
 import org.bibletranslationtools.otter.common.domain.resourcecontainer.ImportResult
@@ -80,6 +82,7 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
     private val takeRepository: ITakeRepository by inject()
     private val workbookRepository: IWorkbookRepository by inject()
     private val workbookDescriptorRepository: IWorkbookDescriptorRepository by inject()
+    private val deleteProject: DeleteProject by inject()
     private val importProjectUseCase: ImportProjectUseCase by inject()
     private val directoryProvider: ITempFileProvider by inject()
     private val describeSourceEditions: DescribeSourceEditions by inject()
@@ -297,10 +300,15 @@ class ProjectManagementViewModel : ViewModel(), KoinComponent {
             try {
                 withContext(Dispatchers.IO) {
                     // Closed first: an open workbook saves what it has and refuses later changes,
-                    // so nothing writes into the project's files while they are deleted. Only an
-                    // open one is closed, so a project whose books cannot be built still deletes.
+                    // so nothing writes into the project's files while they are deleted.
                     workbookRepository.closeOpenWorkbook(workbook.targetCollection.id)
-                    workbookDescriptorRepository.delete(listOf(workbook))
+                    // The book's rows, takes and files go too, not only its entry in the list:
+                    // left behind, they came back doubled when the same book was created again.
+                    deleteProject.deleteProjects(listOf(workbook))
+                }
+                // The main menu would otherwise keep offering the deleted book.
+                if (appPreferences.navState.first().workbookTargetId == workbook.targetCollection.id) {
+                    appPreferences.clearActiveWorkbook()
                 }
                 loadWorkbooks()
             } catch (e: CancellationException) {
