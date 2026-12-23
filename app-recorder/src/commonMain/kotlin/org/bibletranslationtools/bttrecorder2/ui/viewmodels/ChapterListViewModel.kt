@@ -339,7 +339,8 @@ class ChapterListViewModel : ViewModel(), KoinComponent {
         _uiState.update { it.copy(compilingChapterSort = chapter.sort, error = null) }
         launchLogged {
             try {
-                val result = chapterTranslationBuilder.getOrCompile(workbook, chapter)
+                // Compile was asked for: a verse re-recorded since the last compile must get in.
+                val result = chapterTranslationBuilder.getOrCompile(workbook, chapter, recompile = true)
                 result.notSavedMessage()?.let { message -> _uiState.update { it.copy(saveError = message) } }
             } catch (e: CancellationException) {
                 throw e

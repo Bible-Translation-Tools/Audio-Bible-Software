@@ -44,8 +44,17 @@ class ChapterTranslationBuilder(
      * will be returned. Otherwise, the candidate take will be selected and returned.
      * The take comes in the [SaveResult] of saving it. Runs on [Dispatchers.IO], so it is safe to
      * call from any thread.
+     *
+     * A selected take that was already verified is kept even when the chunks' audio has changed
+     * since, so opening Chapter Review does not replace a take that has its verse markers.
+     * [recompile] is for an explicit Compile: the selected take is kept only when its file already
+     * holds exactly this audio.
      */
-    suspend fun getOrCompile(workbook: Workbook, chapter: Chapter): SaveResult<Take> = withContext(Dispatchers.IO) {
+    suspend fun getOrCompile(
+        workbook: Workbook,
+        chapter: Chapter,
+        recompile: Boolean = false
+    ): SaveResult<Take> = withContext(Dispatchers.IO) {
         try {
             val takes = chapter.chunksSuspend()
                 .filter { it.hasSelectedAudio() }
@@ -55,7 +64,7 @@ class ChapterTranslationBuilder(
             val compiled = concatenateAudio.execute(takes, includeMarkers = false)
             try {
                 val checksum = computeFileChecksum(compiled)
-                val result = if (checksum != null && !needNewChapterTake(checksum, chapter)) {
+                val result = if (checksum != null && !needNewChapterTake(checksum, chapter, recompile)) {
                     // The chapter's take already holds this audio. It is not added again.
                     val existing = chapter.audio.getSelectedTake()!!
                     chapter.audio.setChecking(existing, TakeCheckingState(CheckingStatus.VERSE, existing.checksum()))
@@ -118,9 +127,11 @@ class ChapterTranslationBuilder(
      * @param checksum computed from the newly compiled take
      * @param chapter chapter to be compared with
      */
-    private fun needNewChapterTake(checksum: String, chapter: Chapter): Boolean {
-        return chapter.audio.getSelectedTake()?.checking?.let {
+    private fun needNewChapterTake(checksum: String, chapter: Chapter, recompile: Boolean): Boolean {
+        val selected = chapter.audio.getSelectedTake() ?: return true
+        if (recompile) return checksum != selected.checksum()
+        return selected.checking.let {
             checksum != it.checksum && it.status != CheckingStatus.VERSE
-        } ?: true
+        }
     }
 }
