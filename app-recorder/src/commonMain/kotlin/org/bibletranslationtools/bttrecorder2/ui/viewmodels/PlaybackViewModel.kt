@@ -62,6 +62,7 @@ import org.bibletranslationtools.otter.common.domain.narration.AudioScene
 import org.bibletranslationtools.otter.common.recorder.ActiveRecordingRenderer
 import org.jetbrains.compose.resources.getString
 import org.bibletranslationtools.shared.resources.Res
+import org.bibletranslationtools.shared.resources.err_markers_pending_edits
 import org.bibletranslationtools.shared.resources.err_no_edits_to_save
 import org.bibletranslationtools.shared.resources.err_save_edited_take
 import org.bibletranslationtools.shared.resources.err_save_verse_markers
@@ -694,6 +695,13 @@ class PlaybackViewModel(
 
     fun enterVerseMarkerMode() {
         if (_uiState.value.selectedTake == null) return
+        // Markers are placed on the audio as shown and written into the take's file as it is. With
+        // a cut or an insert pending the two differ, so every marker after it would land off by
+        // its length.
+        if (editSession?.hasEdits() == true) {
+            launchLogged { updateState { it.copy(error = getString(Res.string.err_markers_pending_edits)) } }
+            return
+        }
         // Start fresh (like the original): one marker per spec this take covers,
         // counting down from that total. The first marker (book/chapter/verse 1) is
         // auto-placed at frame 0.

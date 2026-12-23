@@ -276,6 +276,7 @@
     <string name="err_no_edits_to_save">No edits to save</string>
     <string name="err_save_edited_take">Failed to save edited take</string>
     <string name="err_save_verse_markers">Failed to save verse markers</string>
+    <string name="err_markers_pending_edits">Save or undo your edits before placing verse markers</string>
     <string name="err_load_take">Failed to load take</string>
     <string name="err_source_collection_not_found">Source collection not found</string>
     <string name="err_delete_project">Failed to delete project</string>
