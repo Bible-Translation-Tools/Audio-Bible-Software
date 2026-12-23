@@ -215,6 +215,8 @@
     <string name="recorder_initializing_audio">Initializing Audio…</string>
     <string name="recorder_stop">Stop</string>
     <string name="recorder_saving">Saving…</string>
+    <string name="recorder_discard_title">Discard recording?</string>
+    <string name="recorder_discard_message">This recording has not been saved. If you leave now, it will be lost.</string>
     <string name="cd_record_transport">Record transport</string>
 
     <!-- ───────────── Playback / editor ───────────── -->

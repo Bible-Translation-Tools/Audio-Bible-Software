@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import org.bibletranslationtools.shared.audio.engine.SourceAudioPlayerController
+import org.bibletranslationtools.shared.ui.platform.PlatformBackHandler
 import org.bibletranslationtools.bttrecorder2.ui.recorder.WaveformView
 import org.bibletranslationtools.bttrecorder2.ui.theme.TranslationRecorderTheme
 import org.bibletranslationtools.bttrecorder2.ui.viewmodels.RecorderViewModel
@@ -56,7 +59,11 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
 import org.bibletranslationtools.shared.resources.Res
 import org.bibletranslationtools.shared.resources.action_back
+import org.bibletranslationtools.shared.resources.action_cancel
+import org.bibletranslationtools.shared.resources.action_discard
 import org.bibletranslationtools.shared.resources.cd_record_transport
+import org.bibletranslationtools.shared.resources.recorder_discard_message
+import org.bibletranslationtools.shared.resources.recorder_discard_title
 import org.bibletranslationtools.shared.resources.recorder_initializing_audio
 import org.bibletranslationtools.shared.resources.recorder_label_chapter
 import org.bibletranslationtools.shared.resources.recorder_label_verse
@@ -101,6 +108,8 @@ fun RecorderScreen(
         }
     }
 
+    val onBack = recorderBackAction(state, onAsk = viewModel::pauseRecording, onLeave = onBackClick)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -113,7 +122,7 @@ fun RecorderScreen(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBackClick, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.ArrowBack, contentDescription = stringResource(Res.string.action_back), tint = Color.White)
             }
             Text(
@@ -426,4 +435,52 @@ private fun SourceAudioRow(
             )
         }
     }
+}
+
+/**
+ * What Back does on the recorder page, for the arrow and Android's system back alike. Leaving the
+ * page deletes the audio recorded so far, so with a recording running or paused it asks first, and
+ * calls [onAsk] so the recording is paused while the question is open. While a stopped recording
+ * is being saved it waits: the page leaves for Playback by itself.
+ *
+ * Esc on desktop is not covered: it goes to the navigation host, which leaves the page.
+ */
+@Composable
+internal fun recorderBackAction(
+    state: RecorderViewModel.RecordingUiState,
+    onAsk: () -> Unit,
+    onLeave: () -> Unit
+): () -> Unit {
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val onBack = {
+        when (state) {
+            RecorderViewModel.RecordingUiState.Idle -> onLeave()
+            RecorderViewModel.RecordingUiState.Recording,
+            RecorderViewModel.RecordingUiState.Paused -> {
+                onAsk()
+                confirmDiscard = true
+            }
+            RecorderViewModel.RecordingUiState.Review -> Unit
+        }
+    }
+    // Only while there is something to ask about, so an idle page keeps the system's own back.
+    PlatformBackHandler(enabled = state != RecorderViewModel.RecordingUiState.Idle, onBack = onBack)
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(Res.string.recorder_discard_title)) },
+            text = { Text(stringResource(Res.string.recorder_discard_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    onLeave()
+                }) { Text(stringResource(Res.string.action_discard)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(Res.string.action_cancel)) }
+            }
+        )
+    }
+    return onBack
 }
